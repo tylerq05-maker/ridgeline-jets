@@ -330,7 +330,7 @@
   setTimeout(() => fetchModel(REG["fa18e:blueangels"].url).catch(() => {}), 0);
   Mo.register("f16", { url: SF + "f16.glb", rotY: 0, credit: "F16-C Falcon by Carlos.Maciel (CC BY 4.0)" });
   Mo.register("a10", { url: SF + "a10.glb", rotY: Math.PI, credit: "A10 Thunderbolt II by blarg (CC BY 4.0)" });
-  Mo.register("fa18e", { url: SF + "fa18e.glb", rotY: -1.0751, credit: "US Navy F/A-18E Super Hornet by johnnokomis (CC BY 4.0)" });
+  Mo.register("fa18e", { url: SF + "fa18f.glb", rotY: Math.PI / 2, hide: /landingOn/i, credit: "Boeing F/A-18F Super Hornet by bohmerang (CC BY-NC-SA 4.0)" });
   Mo.register("f14", { url: SF + "f14.glb", rotY: Math.PI, engineSearch: 1.7, credit: "F-14 TOMCAT by Ryan.Qin (CC BY 4.0)" });
   // F-15C file disabled: its rig is posed inconsistently (tails, intakes and canopy float off the airframe and the
   // tails hang below it in flight), so the built-in F-15 is used until a cleaner model is downloaded
