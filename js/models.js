@@ -207,6 +207,61 @@
     return per.get(key);
   }
 
+  /* The procedural airframe's engine nozzles, lip rings and lamp bulbs sit where ITS engines and wingtips are, which
+   * rarely match the file's: left alone they show as a second set of nozzles poking out of the model and bulbs
+   * floating off the wingtips. They are hidden (the file has its own nozzles; ac-lights.js re-places the glowing
+   * lamps on the file's real wingtips), and each exhaust plume is moved onto the file's own nozzle exit, found by
+   * casting rays forward from behind the jet around the procedural engine's position. */
+  const _ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _dir = new THREE.Vector3(), _q = new THREE.Quaternion();
+  function seatEngines(g, holder, wide) {
+    const U = g.userData, d = U.dims; wide = wide || 1; // wide: search further out, for files whose engines sit well off the procedural ones
+    for (const f of U.flames || []) { if (f.nozzle) f.nozzle.visible = false; if (f.lip) f.lip.visible = false; }
+    if (U.nav && U.nav.meshes) for (const m of U.nav.meshes) if (m.isMesh && m.geometry && m.geometry.type === "SphereGeometry") m.visible = false;
+    const meshes = [];
+    holder.traverse((m) => { if (m.isMesh && m.visible) { const mt = Array.isArray(m.material) ? m.material[0] : m.material; if (!mt || !mt.userData.rjGlass) meshes.push(m); } });
+    if (!meshes.length) return;
+    g.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
+    g.getWorldQuaternion(_q); _dir.set(0, 0, -1).applyQuaternion(_q);
+    const scale = new THREE.Vector3().setFromMatrixScale(g.matrixWorld).x || 1;
+    const fls = U.flames || [], found = fls.map((f) => {
+      if (f.small) return null;
+      const fp = f.flame.position, r = f.r, R = r * 1.6 * wide, hits = [];
+      for (let iy = -6; iy <= 6; iy++) for (let ix = -6; ix <= 6; ix++) {
+        const x = fp.x + (ix / 6) * R, y = fp.y + (iy / 6) * R;
+        if (Math.hypot(x - fp.x, y - fp.y) > R) continue;
+        _o.set(x, y, d.maxZ + 30).applyMatrix4(g.matrixWorld);
+        _ray.set(_o, _dir); _ray.far = (d.len + 60) * scale;
+        const h = _ray.intersectObjects(meshes, false)[0];
+        if (h) { const lp = h.point.clone().applyMatrix4(inv); if (lp.z > d.maxZ - d.len * 0.3) hits.push(lp); }
+      }
+      if (hits.length < 6) return null; // nothing that looks like an engine there: keep the procedural position
+      // the nozzle exit is the rearmost ring of surface around the engine axis
+      let zMax = -Infinity; for (const h of hits) zMax = Math.max(zMax, h.z);
+      const rim = hits.filter((h) => h.z > zMax - r * 0.9);
+      let cx = 0, cy = 0; for (const h of rim) { cx += h.x; cy += h.y; } cx /= rim.length; cy /= rim.length;
+      // only trust a centre near the procedural one (a tail fin or stabilator edge can be the rearmost thing in view)
+      if (Math.hypot(cx - fp.x, cy - fp.y) > r * 1.2 * wide) { cx = fp.x; cy = fp.y; }
+      return [cx, cy, zMax - r * 0.15];
+    });
+    // twin engines stay mirror images: average a left/right pair, or mirror the side that was found onto the other
+    fls.forEach((f, i) => {
+      const p = f.flame.position;
+      const j = fls.findIndex((g2, k) => k !== i && Math.abs(g2.flame.position.x + p.x) < 0.05 && Math.abs(g2.flame.position.y - p.y) < 0.05 && Math.abs(g2.flame.position.z - p.z) < 0.05 && Math.abs(p.x) > 0.05);
+      if (j < 0 || i > j) return;
+      const A = found[i], B = found[j];
+      if (!A && !B) return;
+      const ax = A ? Math.abs(A[0]) : Math.abs(B[0]), bx = B ? Math.abs(B[0]) : ax, x = (ax + bx) / 2;
+      const y = ((A || B)[1] + (B || A)[1]) / 2, z = ((A || B)[2] + (B || A)[2]) / 2;
+      found[i] = [Math.sign(p.x) * x, y, z]; found[j] = [-Math.sign(p.x) * x, y, z];
+    });
+    fls.forEach((f, i) => {
+      const P = found[i]; if (!P) return;
+      f.flame.position.set(P[0], P[1], P[2]); f.glow.position.set(P[0], P[1], P[2] - 0.02);
+      if (U.nozzles && U.nozzles[i]) U.nozzles[i].set(P[0], P[1], P[2] + f.r * 0.3);
+    });
+  }
+
   /** Called by RJ.buildAircraft after the procedural build. Never throws; the procedural model stays on failure. */
   Mo.apply = function (g, id, livery) {
     const o = REG[id + ":" + livery] || REG[id]; // a paint-specific model (e.g. "fa18e:blueangels") wins
@@ -252,6 +307,7 @@
         if (!/gear/i.test(q.name || "") || (q.parent && /gear/i.test(q.parent.name || ""))) return;
         if (q.isBone) q.scale.setScalar(1e-4); else q.visible = false;
       });
+      try { seatEngines(g, holder, o.engineSearch); } catch (e) { console.warn("engine exhausts of " + id + " left in place", e && e.message); }
       try { rigSurfaces(g, skin); } catch (e) { console.warn("control surfaces of " + id + " left static", e && e.message); }
       if (RJ.acLights) RJ.acLights.refit(g, ac, holder); // lamps onto the real model's wingtips, spine and tail
     }).catch((e) => console.warn("Aircraft model " + id + " unavailable; using the procedural airframe", e && e.message ? e.message : e));
@@ -275,7 +331,7 @@
   Mo.register("f16", { url: SF + "f16.glb", rotY: 0, credit: "F16-C Falcon by Carlos.Maciel (CC BY 4.0)" });
   Mo.register("a10", { url: SF + "a10.glb", rotY: Math.PI, credit: "A10 Thunderbolt II by blarg (CC BY 4.0)" });
   Mo.register("fa18e", { url: SF + "fa18e.glb", rotY: -1.0751, credit: "US Navy F/A-18E Super Hornet by johnnokomis (CC BY 4.0)" });
-  Mo.register("f14", { url: SF + "f14.glb", rotY: Math.PI, credit: "F-14 TOMCAT by Ryan.Qin (CC BY 4.0)" });
+  Mo.register("f14", { url: SF + "f14.glb", rotY: Math.PI, engineSearch: 1.7, credit: "F-14 TOMCAT by Ryan.Qin (CC BY 4.0)" });
   // F-15C file disabled: its rig is posed inconsistently (tails, intakes and canopy float off the airframe and the
   // tails hang below it in flight), so the built-in F-15 is used until a cleaner model is downloaded
   // Mo.register("f15c", { url: SF + "f15c.glb", auto: true, credit: "F 15C Desert by Uxman (CC BY 4.0)" });
