@@ -314,7 +314,7 @@
       RJ.ui.showResults({
         eyebrow: `Ace Campaign · ${CP.ACES.indexOf(A) + 1} of 10 · ${pl.spec.short}`,
         title: this.win ? "ACE DOWN" : "SHOT DOWN", win: this.win,
-        sub: this.win ? `${A.name} is down.${first ? ` Unlocked: the ${A.paint.name.replace("Ace: ", "")} paint scheme in the hangar.` : ""}${next && first ? ` Next: ${next.name}.` : ""}` : `${A.name} wins this round. ${A.trick}`,
+        sub: this.win ? `${A.name} is down.${first ? ` Unlocked: ${A.paint.name.replace("Ace: ", "")} paint scheme in the hangar.` : ""}${next && first ? ` Next: ${next.name}.` : ""}` : `${A.name} wins this round. ${A.trick}`,
         stats: [["Kills", this.kills], ["Time", RJ.fmtTime(this.t)], ["Gun accuracy", `${acc}%`], ["Missiles hit", `${st.mslHits}/${st.msl}`], ["Damage taken", RJ.fmtInt(st.dmgTaken)]],
         xp, unlocked
       });
