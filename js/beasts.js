@@ -657,7 +657,7 @@
         this.roll = RJ.damp(this.roll, -turn / Math.max(dt, 1e-3) * 0.6, 2, dt);
         this.pitch = RJ.damp(this.pitch, this.rear || 0, 3, dt);
       } else {
-        const floor = RJ.world.ground(this.pos.x, this.pos.z) + this.H * 1.2 + 300;
+        const floor = RJ.world.ground(this.pos.x, this.pos.z) + this.H * 0.55 + 300;
         const wantY = Math.max(floor, pl ? (d.chaser ? pl.pos.y + 200 : Math.max(pl.pos.y + 400, d.alt + RJ.world.ground(this.pos.x, this.pos.z) * 0)) : d.alt);
         const cl = Math.max(floor, (d.id === "riftmoth" ? Math.max(wantY, (RJ.world.cloudTop || 0) + 900) : wantY));
         this.pos.y = RJ.damp(this.pos.y, cl, d.chaser ? 0.6 : 0.25, dt);
