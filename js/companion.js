@@ -595,7 +595,9 @@
     const ft = Math.round(pl.pos.y * 3.28084); if (ft > (MEM.best.alt || 0) + 500) { MEM.best.alt = ft; saveMem(); }
     if (pl.incoming.length > p.inc) {
       const m = pl.incoming[pl.incoming.length - 1], h = clock(pl, m.pos);
-      C.say(pick([`Missile, ${h} o'clock! Flares and break ${h <= 6 ? "right" : "left"}!`, `Missile inbound, ${h} o'clock. Flares, now, sir!`, `Launch, ${h} o'clock! Break hard and pop flares!`]), 3);
+      const rad = m.seeker === "radar" || m.seeker === "heavy";
+      C.say(rad ? pick([`Radar missile, ${h} o'clock! Chaff, and put it on your beam!`, `Launch, ${h} o'clock, radar guided! Turn ninety degrees to it and chaff!`, `Missile, ${h} o'clock! It's radar: chaff and notch it, sir!`])
+        : pick([`Missile, ${h} o'clock! Flares and break ${h <= 6 ? "right" : "left"}!`, `Heat seeker, ${h} o'clock. Flares, now, sir!`, `Launch, ${h} o'clock! Break hard and pop flares!`]), 3);
       note1("missile inbound"); C.cool.missileClear = 0;
     }
     if (p.inc > 0 && pl.incoming.length === 0) event("missileClear", 20, 2, ["Missile defeated. You may breathe, sir.", "It's gone wide. Nicely done.", "Clear. That was closer than I'd like."], "evaded a missile");
@@ -670,4 +672,6 @@
   // the radio and nav modules still call say(); keep the waypoint announcement quiet when Arthur set it himself
   const say0 = C.say;
   C.say = function (text, pri, opts) { if (C._quietNav && /^Waypoint set|Autopilot/i.test(text || "")) return false; return say0(text, pri, opts); };
+  /** Coaching hook for other modules: a line with its own cooldown on the shared speech channel. */
+  C.coach = function (key, cd, pri, lines, note) { if (S().compOn) event(key, cd, pri, lines, note); };
 })(window.RJ);

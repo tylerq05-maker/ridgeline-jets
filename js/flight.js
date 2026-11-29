@@ -62,6 +62,7 @@
       this.q.setFromAxisAngle(UP, yaw);
       this.speed = speed != null ? speed : this.spec.flight.vmax * 0.45;
       this.ctl.pitch = this.ctl.roll = this.ctl.yaw = 0; this.gS = 1; this.trap = null;
+      this.gBent = 1; this.ostress = 0; this.osLv = 0; this.spinning = 0; this.overG = false;
       if (opts.ground) {
         this.state = "ground"; this.speed = 0; this.throttle = 0; this.gearDown = true; this.gearT = 1;
         this.pos.y = RJ.world.ground(pos.x, pos.z) + this.gearH + 0.35;
@@ -162,15 +163,19 @@
       let neutral = 1;
       if (this.assist) neutral = this.up.y > 0.05 ? Math.min(1 / Math.max(this.up.y, 0.35), F.gmax * 0.6, 2.8) : Math.max(0, this.up.y + 1) * 0.5;
       const p = this.ctl.pitch;
-      const gCmd = p >= 0 ? neutral + p * (F.gmax - neutral) : neutral + p * (neutral + 3);
+      // G-limiter: the player can switch it off (0 key) for ~30 % more pull, at the price of overstressing the airframe;
+      // a bent airframe (gBent) is limited from then on
+      const gmx = F.gmax * (this.gOver ? 1.3 : 1) * (this.gBent || 1);
+      const gCmd = p >= 0 ? neutral + p * (gmx - neutral) : neutral + p * (neutral + 3);
       // thrust vectoring: the nozzles add pitch force on top of wing lift, so TVC jets out-turn others when slow
       const tvcG = F.tvc ? 0.45 * this.throttle * F.mil / RJ.G0 * (1 + this.abLevel * 0.6) : 0;
-      let gLim = RJ.clamp(gCmd, -Math.min(3, liftG * 0.6), Math.min(F.gmax, liftG + tvcG));
+      let gLim = RJ.clamp(gCmd, -Math.min(3, liftG * 0.6), Math.min(gmx, liftG + tvcG));
       if (this.mnvG != null) gLim = Math.min(gLim, this.mnvG); // maneuver unloads the wing
       // G onset: load builds over a fraction of a second (longer for big airplanes), no instant snaps
       this.gS = this.gS == null ? gLim : RJ.damp(this.gS, gLim, 7 / inert, dt);
       const gAct = this.gS;
       this.g = gAct;
+      if (this.isPlayer && F.gmax > 5) this.overstress(gAct, F, dt);
 
       // ---- lift + gravity bend the flight path ----
       const aL = tv.copy(this.up).multiplyScalar(gAct * RJ.G0);
@@ -217,6 +222,22 @@
         this.q.multiply(tq.setFromAxisAngle(AY, this.dropDir * sev * 0.5 * dt));
       } else if (this.stallT === 0) this.dropDir = 0;
       if (F.torque) this.q.multiply(tq.setFromAxisAngle(AY, F.torque * 0.22 * this.throttle * RJ.clamp(1.6 - v / (F.vstall * 2), 0, 1) * dt));
+      // spin: holding an older airframe in the stall with rudder (or a big wing drop) autorotates it. Recovery:
+      // stick neutral and opposite rudder (or, with assists on, simply let go of the stick for a couple of seconds)
+      if (!this.spinning && this.isPlayer && (F.depart || 0) >= 0.3 && this.stallT > 1.3 && liftG < 2.2 && (Math.abs(this.ctl.yaw) > 0.4 || F.depart >= 0.75 && this.stallT > 2)) {
+        this.spinning = this.dropDir || (this.ctl.yaw >= 0 ? 1 : -1); this.spinK = 0; this.spinRec = 0;
+        RJ.emit("spin", { ac: this, on: true });
+      }
+      if (this.spinning) {
+        const sd = this.spinning, k = (this.spinK = Math.min(1, this.spinK + dt * 0.7));
+        this.q.multiply(tq.setFromAxisAngle(AY, sd * 1.9 * k * dt));
+        this.q.multiply(tq.setFromAxisAngle(AZ, -sd * 1.2 * k * dt));
+        const pa = Math.asin(RJ.clamp(this.fwd.y, -1, 1));
+        if (pa > -0.85) this.q.multiply(tq.setFromAxisAngle(AX, -(pa + 0.85) * 1.6 * k * dt));
+        const opp = inp.yaw * -sd > 0.3, calm = Math.abs(inp.pitch) < 0.25;
+        this.spinRec = calm && (opp || (this.assist && Math.abs(inp.yaw) < 0.25)) ? this.spinRec + dt : 0;
+        if (this.spinRec > (opp ? 0.9 : 2.4) || v > F.vstall * 2.4 / Math.sqrt(Math.max(rho, 0.05))) { this.spinning = 0; this.stallT = 0; RJ.emit("spin", { ac: this, on: false }); }
+      }
       this.q.normalize();
       this.updateBasis();
 
@@ -234,6 +255,9 @@
       if (F.x99 && RJ.x99) this.speed = RJ.x99.speedStep(this, dt);
       else this.speed += (thrust - parasite - induced - wave - RJ.G0 * this.fwd.y) * dt;
       this.speed = Math.max(this.speed, 12);
+      if (this.spinning) this.speed = RJ.damp(this.speed, F.vstall * 1.15 / Math.sqrt(Math.max(rho * this.massK(), 0.05)), 0.8, dt); // stalled: the wing gives no lift, the jet falls flat
+      // smoothed acceleration for the HUD's speed-trend line
+      this._acc = RJ.damp(this._acc || 0, (this.speed - (this._lastV != null ? this._lastV : this.speed)) / Math.max(dt, 1e-4), 3, dt); this._lastV = this.speed;
       this.vel.copy(this.fwd).multiplyScalar(this.speed);
       // the air mass moves: wind drifts the ground track (airspeed is relative to the air)
       const Wd = RJ.world, wx = (Wd.wx && Wd.env ? Wd.wx() : {}), wind = (wx.wind || 4) * RJ.clamp(0.6 + alt / 6000, 0.6, 2.2);
@@ -368,7 +392,7 @@
 
     timers(dt) {
       this.mslCd = Math.max(0, this.mslCd - dt);
-      this.flareCd = Math.max(0, this.flareCd - dt);
+      this.flareCd = Math.max(0, this.flareCd - dt); this.chaffCd = Math.max(0, (this.chaffCd || 0) - dt);
       this.bombCd = Math.max(0, this.bombCd - dt);
       this.gunCd = Math.max(0, this.gunCd - dt);
       if (!this.firing) this.gunHeat = Math.max(0, this.gunHeat - dt * 0.28);
@@ -376,6 +400,23 @@
       this.lockedByT = Math.max(0, this.lockedByT - dt);
       if (RJ.vehicles && this.mach > 2.8) RJ.vehicles.heat(this, dt);
       else if (this.heatGlow) this.heatGlow.visible = false;
+    }
+
+    /** Over-G with the limiter off (or a damaged airframe): strain builds; past it the skin wrinkles, the wings bend,
+     * and in the end they fold. */
+    overstress(g, F, dt) {
+      const lim = F.gmax * (this.gBent || 1) * 1.02;
+      this.overG = g > lim;
+      if (this.overG) this.ostress = (this.ostress || 0) + (g - lim) / lim * dt; // ~2 s of a full unlimited pull bends it
+      else this.ostress = Math.max(0, (this.ostress || 0) - dt * 0.02);
+      const lv = this.ostress > 3.4 ? 3 : this.ostress > 1.7 ? 2 : this.ostress > 0.6 ? 1 : 0;
+      if (lv > (this.osLv || 0)) {
+        this.osLv = lv;
+        RJ.emit("overstress", { ac: this, level: lv });
+        if (lv === 1) { this.gBent = 0.93; this.damage(this.maxHp * 0.06, null, "overstress"); }
+        if (lv === 2) { this.gBent = 0.82; this.damage(this.maxHp * 0.18, null, "overstress"); }
+        if (lv === 3) { this.destroy(null, "overstress"); if (RJ.wreck) setTimeout(() => RJ.wreck.tear(this), 0); }
+      }
     }
 
     damage(amount, attacker, kind) {

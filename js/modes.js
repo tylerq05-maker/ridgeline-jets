@@ -496,6 +496,7 @@
       const po = opts || (team === "blue" && this.player ? { role: "wingman", leader: this.player, order: this.wingOrder || "cover" } : null);
       ac.pilot = new RJ.combat.Pilot(ac, skill, po);
       RJ.combat.add(ac);
+      if (RJ.combat.applyAdapt) RJ.combat.applyAdapt();
       return ac;
     }
     nextWave() {
@@ -609,6 +610,7 @@
       RJ.ui.flash(say[0], say[1], 1.6);
       RJ.ui.feed(`${w[0].callsign.split(" ")[0]}: ${{ attack: "Engaging.", cover: "Got your six.", form: "Rejoining.", defend: "Holding over the objective." }[order]}`, "b");
       RJ.audio.beep(1200, 0.06, 0.05);
+      RJ.emit("wingOrder", { order, wingmen: w, target: pl.target });
     }
     hudExtras() { return {}; }
     status() {

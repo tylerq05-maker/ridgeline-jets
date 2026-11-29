@@ -263,6 +263,18 @@
   }
 
   /** Called by RJ.buildAircraft after the procedural build. Never throws; the procedural model stays on failure. */
+  /* Ace paint schemes (campaign.js, "ace_*"): the file's own skin is kept for its panel detail and tinted with the
+   * ace's colours (body on light surfaces, trim on mid-tone ones); glass, lights and dark parts stay as they are. */
+  const tintCache = new Map();
+  function tint(mt, PJ, key) {
+    if (!mt || !mt.isMeshStandardMaterial || mt.userData.rjGlass || (mt.emissive && mt.emissive.getHex() > 0x202020 && !mt.map)) return mt;
+    const c = mt.color, lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    if (lum < 0.08 && !mt.map) return mt;
+    const k = key + ":" + mt.uuid;
+    let t = tintCache.get(k);
+    if (!t) { t = mt.clone(); t.color.setHex(lum > 0.35 || mt.map ? PJ.body : PJ.trim); if (mt.map) t.color.multiplyScalar(1.35); tintCache.set(k, t); }
+    return t;
+  }
   Mo.apply = function (g, id, livery) {
     const o = REG[id + ":" + livery] || REG[id]; // a paint-specific model (e.g. "fa18e:blueangels") wins
     if (!o) return;
@@ -290,6 +302,8 @@
         m.castShadow = true; m.receiveShadow = true;
         if (Array.isArray(m.material)) m.material = m.material.map((mt) => repaint(pbr(mt, ac), o, M));
         else m.material = repaint(pbr(m.material, ac), o, M);
+        const PJ = /^ace_/.test(livery || "") && RJ.PAINTS && RJ.PAINTS[livery];
+        if (PJ && !o.repaint) m.material = Array.isArray(m.material) ? m.material.map((mt) => tint(mt, PJ, livery)) : tint(m.material, PJ, livery);
         const mats = Array.isArray(m.material) ? m.material : [m.material];
         if (mats.some((mt) => mt.userData.rjGlass)) m.castShadow = false;
         if (RJ.lighting && RJ.lighting.track) RJ.lighting.track(mats);

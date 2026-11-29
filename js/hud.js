@@ -7,7 +7,7 @@
   const COLORS = { green: "#8dffb0", amber: "#ffc04a", white: "#e8f2ff" };
   const RED = "#ff5a4f", BLUE = "#6cc4ff", YEL = "#ffb81c";
   let cv, x, W = 0, Hh = 0, DPR = 1;
-  const tv = V3(), tv2 = V3();
+  const tv = V3(), tv2 = V3(), tv3 = V3();
 
   H.init = function (canvas) { cv = canvas; x = cv.getContext("2d"); H.resize(); };
   H.resize = function () {
@@ -178,6 +178,7 @@
     if (pl.alive && RJ.atlas && RJ.atlas.built && !s.noLandmarks) landmarkMarkers(pl, cam);
     if (pl.alive) {
       warnings(pl, s, cam);
+      if (RJ.bfm) RJ.bfm.hud(x, { W, Hh, proj, text, edgeArrow, pl, cam, C, small, s });
       radar(pl, s, C, small);
       health(pl, C, small);
     }
@@ -237,6 +238,26 @@
       x.restore();
     };
     if (!small) { tape(lx, kt, 10, 5, -1); tape(rx, ft, 100, 5, 1); }
+    // corner speed (Merge Update): the indicated speed this jet turns best at. Inside the bracket you out-rate a
+    // faster or slower jet; the trend line shows where your speed will be in 4 s at the current pull.
+    const F0 = pl.spec.flight;
+    if (F0.gmax > 5 && !F0.model && pl.state === "flying") {
+      const cornerKt = (F0.corner || F0.vstall * Math.sqrt(F0.gmax) * 1.05) / Math.sqrt(pl.massK ? pl.massK() : 1) * SU[1];
+      const h = small ? 140 : 210, ppu = h / 80, dy = (cornerKt - kt) * ppu;
+      const near = Math.abs(kt - cornerKt) < cornerKt * 0.08;
+      x.save(); x.strokeStyle = near ? "#8dffb0" : YEL; x.fillStyle = x.strokeStyle; x.lineWidth = 2;
+      if (Math.abs(dy) < h / 2 - 6) {
+        const yy = cy - dy, bx = lx + 44;
+        x.beginPath(); x.moveTo(bx, yy); x.lineTo(bx + 8, yy - 6); x.lineTo(bx + 8, yy + 6); x.closePath(); x.fill();
+        x.beginPath(); x.moveTo(bx + 3, yy - cornerKt * 0.08 * ppu); x.lineTo(bx + 3, yy + cornerKt * 0.08 * ppu); x.stroke();
+        text("C", bx + 11, yy + 4, "left", 11);
+      } else text(dy > 0 ? "▲C" : "▼C", lx + 50, cy + (dy > 0 ? -h / 2 + 10 : h / 2 - 2), "left", 11);
+      // speed trend
+      const acc = pl._acc || 0, tr = RJ.clamp(acc * 4 * SU[1] * ppu, -h / 2 + 18, h / 2 - 18);
+      if (Math.abs(tr) > 2) { x.strokeStyle = C; x.lineWidth = 2.4; x.beginPath(); x.moveTo(lx + 42, cy); x.lineTo(lx + 42, cy - tr); x.stroke(); }
+      x.restore();
+      if (RJ.game.mode && RJ.game.mode.kind === "fight") text(near ? "CORNER" : kt < cornerKt ? "SLOW" : "FAST", lx, cy - 22, "center", 11);
+    }
     const box = (px, val, lab, align) => {
       x.fillStyle = "rgba(0,0,0,0.35)"; x.fillRect(px - 42, cy - 15, 84, 28); x.fillStyle = x.strokeStyle;
       x.strokeRect(px - 42, cy - 15, 84, 28);
@@ -286,13 +307,23 @@
     if (pl.fuel != null) parts.push(`FUEL ${Math.round(pl.fuel / pl.spec.flight.fuel * 100)}%`);
     else if (F0.mFuel) parts.push(`FUEL ${Math.round(pl.fuelKg / F0.mFuel * 100)}% ${RJ.fmtInt(pl.fuelKg)} KG · ${(pl.fuelFlow || 0).toFixed(1)} KG/S`);
     const g = pl.spec.gun;
-    if (g && !g.turret && !s.bombMode) parts.push(pl.overheated ? "GUN HOT" : `GUN ${Math.round((1 - pl.gunHeat) * 100)}%`);
+    if (g && !g.turret && !s.bombMode) {
+      const rnd = RJ.combat.ammoOf ? RJ.combat.ammoOf(pl) : null;
+      parts.push(pl.overheated ? "GUN HOT" : rnd != null ? `GUN ${RJ.game.mode && RJ.game.mode.infAmmo ? "∞" : rnd} ${pl.gunHeat > 0.3 ? "HEAT " + Math.round(pl.gunHeat * 100) + "%" : ""}`.trim() : `GUN ${Math.round((1 - pl.gunHeat) * 100)}%`);
+    }
     if (g && g.turret) parts.push(pl.firing ? "TAIL GUN FIRING" : "TAIL GUN AUTO");
     if (s.bombMode) parts.push(`BOMBS ${pl.bombs}`);
     if (pl.gearT > 0.02 && !pl.spec.flight.model) parts.push(pl.gearT > 0.98 ? "GEAR DOWN" : "GEAR TRANSIT");
     if (pl.input && pl.input.brake) parts.push(pl.onGround ? "WHEEL BRAKES" : "SPEED BRAKE");
-    if (pl.spec.msl.n) parts.push(`MSL ${RJ.game.mode && RJ.game.mode.infMsl ? "∞" : pl.missiles}`);
-    if (pl.spec.flares) parts.push(`FLR ${pl.flares}`);
+    if (pl.spec.msl.n) {
+      const inf = RJ.game.mode && RJ.game.mode.infMsl, av = RJ.combat.avail && !pl.spec.x99 ? RJ.combat.avail(pl) : null;
+      if (av && av.ir && (av.radar || pl.spec.msl.n > av.ir)) {
+        const sel = RJ.combat.kindFor(pl, pl.target);
+        parts.push(`${sel === "ir" ? "▸" : ""}SRM ${inf ? "∞" : av.ir}  ${sel === "radar" ? "▸" : ""}MRM ${inf ? "∞" : av.radar}`);
+      } else parts.push(`${av && av.ir ? "SRM" : "MSL"} ${inf ? "∞" : pl.missiles}`);
+    }
+    if (pl.spec.flares) parts.push(`FLR ${pl.flares}  CHF ${pl.chaff == null ? pl.spec.flares : pl.chaff}`);
+    if (pl.gOver) parts.push("G-LIM OFF");
     text(parts.join("   "), W / 2, y, "center", small ? 12 : 14);
     if (pl.vstatus) text(pl.vstatus, W / 2, y - (pl.overheated ? 40 : 20), "center", small ? 12 : 13);
     if (pl.overheated) { x.fillStyle = RED; text("GUN OVERHEAT", W / 2, y - 20, "center", 13); x.fillStyle = x.strokeStyle; }
@@ -308,7 +339,8 @@
       const r = RJ.clamp(5000 / d, 12, 30);
       x.strokeRect(p.x - r, p.y - r, r * 2, r * 2);
       text(`${t.spec.short}  ${(d / 1000).toFixed(1)} km`, p.x, p.y - r - 8, "center", 12);
-      text(`${closing >= 0 ? "+" : ""}${Math.round(closing)} ${SU[0].toLowerCase()}`, p.x, p.y + r + 14, "center", 11);
+      const asp = RJ.bfm ? RJ.bfm.aspect(pl, t) : null;
+      text(`Vc ${closing >= 0 ? "+" : ""}${Math.round(closing)}${asp ? "  ASP " + Math.round(asp.aa) + asp.side : ""}`, p.x, p.y + r + 14, "center", 11);
       if (pl.spec.msl.n && pl.missiles > 0) {
         if (pl.locked) {
           x.lineWidth = 2.5; x.beginPath(); x.arc(p.x, p.y, r + 10, 0, Math.PI * 2); x.stroke(); x.lineWidth = 1.6;
@@ -319,20 +351,40 @@
           x.strokeRect(-rr / 1.4, -rr / 1.4, rr * 1.41, rr * 1.41); x.restore();
         }
       }
-      // gun lead indicator
+      // lead-computing gun sight: where to put the pipper so the rounds meet him (his motion, yours, bullet drop),
+      // with a range ring that unwinds as you close and a SHOOT cue when the pipper sits on the jet in gun range
       const g = pl.spec.gun;
-      if (g && !g.turret && d < 1600) {
+      if (g && !g.turret && d < 2200 && pl.spec.hudStyle !== "gunsight") {
         const rel = tv.copy(t.pos).sub(pl.pos);
         let tof = d / g.speed;
-        for (let k = 0; k < 2; k++) { const aim = tv2.copy(rel).addScaledVector(t.vel, tof).addScaledVector(pl.vel, -tof); tof = aim.length() / g.speed; }
+        for (let k = 0; k < 3; k++) { const aim = tv2.copy(rel).addScaledVector(t.vel, tof).addScaledVector(pl.vel, -tof); tof = aim.length() / g.speed; }
         const aimPt = tv2.copy(rel).addScaledVector(t.vel, tof).addScaledVector(pl.vel, -tof);
         aimPt.y += 0.5 * RJ.G0 * tof * tof;
-        const lp = proj(aimPt.normalize().multiplyScalar(d).add(pl.pos), cam);
-        if (lp.on) {
-          x.beginPath(); x.arc(lp.x, lp.y, 9, 0, Math.PI * 2); x.moveTo(lp.x, lp.y - 13); x.lineTo(lp.x, lp.y - 9); x.stroke();
-          x.beginPath(); x.arc(lp.x, lp.y, 2, 0, Math.PI * 2); x.fill();
-        }
-      }
+        // LCOS pipper: where your rounds will be when they reach his range = gun line + (him - lead point).
+        // Put the pipper on him and the bullets hit; it swings with your own turn and his.
+        const lp0 = proj(aimPt.normalize().multiplyScalar(d).add(pl.pos), cam);
+        const bore = proj(tv.copy(pl.pos).addScaledVector(tv3.set(0, 0, -1).applyQuaternion(pl.mesh.quaternion), d), cam);
+        if (lp0.on && bore.on && p.on) {
+          let lx = bore.x + (p.x - lp0.x), ly = bore.y + (p.y - lp0.y);
+          if (H._lpT === t && H._lp) { lx = RJ.lerp(H._lp.x, lx, 0.5); ly = RJ.lerp(H._lp.y, ly, 0.5); }
+          H._lp = { x: lx, y: ly }; H._lpT = t;
+          const pxr = (Hh / 2) / Math.tan(cam.fov * DEG / 2);
+          const hitR = Math.max(5, t.radius * 1.15 / Math.max(d, 1) * pxr);
+          const err = Math.hypot(lx - p.x, ly - p.y);
+          const shoot = d < 1150 && err < hitR + 4;
+          const R = 22, rng = RJ.clamp(d / 2000, 0, 1);
+          x.strokeStyle = shoot ? "#ffffff" : C; x.fillStyle = x.strokeStyle;
+          x.lineWidth = 1.4; x.beginPath(); x.arc(lx, ly, R, 0, Math.PI * 2); x.stroke();
+          x.lineWidth = 3.2; x.beginPath(); x.arc(lx, ly, R - 3.5, -Math.PI / 2, -Math.PI / 2 + rng * Math.PI * 2); x.stroke();
+          x.lineWidth = 1.6;
+          const ta = -Math.PI / 2 + (1150 / 2000) * Math.PI * 2; // gun-range tick: the arc inside it means "in range"
+          x.beginPath(); x.moveTo(lx + Math.cos(ta) * (R + 1), ly + Math.sin(ta) * (R + 1)); x.lineTo(lx + Math.cos(ta) * (R + 6), ly + Math.sin(ta) * (R + 6)); x.stroke();
+          x.beginPath(); x.arc(lx, ly, 2.2, 0, Math.PI * 2); x.fill();
+          if (shoot && Math.floor(performance.now() / 160) % 2) text("SHOOT", lx, ly - R - 8, "center", 13);
+          H.shootCue = shoot;
+          x.strokeStyle = RED; x.fillStyle = RED;
+        } else H.shootCue = false;
+      } else H.shootCue = false;
     } else edgeArrow(p, RED, `${(d / 1000).toFixed(1)} km`);
     x.strokeStyle = C; x.fillStyle = C;
   }

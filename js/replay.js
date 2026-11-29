@@ -38,7 +38,7 @@
       pack(ac, data, i * NF);
     });
     const ms = RJ.combat.missiles.map((m) => [m._rid || (m._rid = ++R.rid), m.pos.x, m.pos.y, m.pos.z, m.t < m.burn ? 1 : 0]);
-    const fl = RJ.combat.flares.length ? RJ.combat.flares.map((f) => [f.p.x, f.p.y, f.p.z]) : null;
+    const fl = RJ.combat.flares.length ? RJ.combat.flares.filter((f) => !f.chaff).map((f) => [f.p.x, f.p.y, f.p.z]) : null;
     R.frames.push({ t: R.t, ids, data, ms, fl, idx: null });
     while (R.frames.length && R.t - R.frames[0].t > R.maxT) R.frames.shift();
     while (R.events.length && R.t - R.events[0].t > R.maxT + 1) R.events.shift();

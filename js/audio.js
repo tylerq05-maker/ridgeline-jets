@@ -768,12 +768,15 @@
     if (mode === "locking") { AU.toneOsc.frequency.setValueAtTime(900, t); P(AU.toneGain.gain, (Math.floor(performance.now() / 90) % 2) * 0.07, 0.005); }
   };
   /** Warning: null | 'lock' (being locked) | 'missile' (inbound). */
-  AU.warn = function (mode) {
+  AU.warn = function (mode, u) {
     if (!AU.ctx) return;
     const ms = performance.now();
     if (!mode) { P(AU.warnGain.gain, 0, 0.02); return; }
     if (mode === "missile") {
-      AU.warnOsc.frequency.setValueAtTime(Math.floor(ms / 110) % 2 ? 1300 : 950, AU.ctx.currentTime);
+      // urgency (0..1, from the shortest time to impact): the warble quickens and climbs as the missile closes
+      u = RJ.clamp(u || 0, 0, 1);
+      const per = 120 - 75 * u;
+      AU.warnOsc.frequency.setValueAtTime(Math.floor(ms / per) % 2 ? 1250 + 550 * u : 900 + 380 * u, AU.ctx.currentTime);
       P(AU.warnGain.gain, 0.06, 0.005);
     } else {
       AU.warnOsc.frequency.setValueAtTime(620, AU.ctx.currentTime);

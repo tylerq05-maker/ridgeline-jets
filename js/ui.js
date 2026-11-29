@@ -5,7 +5,7 @@
   const UI = {};
   RJ.ui = UI;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const SCREENS = ["scr-loading", "scr-main", "scr-free", "scr-fight", "scr-hangar", "scr-settings", "scr-career", "scr-pause", "scr-results", "scr-chal", "scr-atlas", "scr-mp", "scr-controls"];
+  const SCREENS = UI.SCREENS = ["scr-loading", "scr-main", "scr-free", "scr-fight", "scr-hangar", "scr-settings", "scr-career", "scr-pause", "scr-results", "scr-chal", "scr-atlas", "scr-mp", "scr-controls"];
 
   UI.show = function (id) {
     SCREENS.forEach((s) => ($(s).hidden = s !== id));
@@ -35,10 +35,14 @@
         card("Fight", [
           row(kb("guns"), "<b>Guns</b>: hold to fire"),
           row(kb("missile"), "<b>Missile</b>: fires at your locked target"),
-          row(kb("target"), "<b>Next target</b>: switch your lock"),
-          row(kb("flares"), "<b>Flares</b>: drop them when a missile is coming"),
+          row(kb("target"), "<b>Next target</b>: tap to switch · <b>hold</b> to lock the biggest threat"),
+          row(kb("camera"), "<b>Padlock</b>: hold to keep your eyes on your target (tap: change camera)"),
+          row(kb("weapon"), "<b>Switch missile</b>: SRM heat seeker / MRM radar missile"),
+          row(kb("flares"), "<b>Flares</b>: beat heat-seeking missiles"),
+          row(kb("chaff"), "<b>Chaff</b>: beat radar missiles (and turn 90° to them: the notch)"),
+          row(kb("glimit"), "<b>G-limiter</b> off / on: more pull, but you can bend the airframe"),
           row(kb("mslcam"), "<b>Missile cam</b>: ride your last missile to the target"),
-          row(kb("weapon") + kb("dodge"), "<b>X-99 only</b>: next special weapon / vector-dodge")]) +
+          row(kb("dodge"), "<b>X-99 only</b>: vector-dodge")]) +
         card("Stunts", [
           row(kb("cobra"), "<b>Pugachev's Cobra</b> (F-22, Super Hornet, YF-23)"),
           row(kb("kulbit"), "<b>Kulbit</b>: backflip in place (F-22)"),
@@ -107,7 +111,9 @@
           row(k("GUN"), "<b>Guns</b>: hold"),
           row(k("MSL"), "<b>Missile</b>"),
           row(k("TGT"), "<b>Next target</b>"),
-          row(k("FLR"), "<b>Flares</b>")]) +
+          row(k("FLR") + k("CHF"), "<b>Flares / chaff</b>"),
+          row(k("WPN"), "<b>Switch missile</b> (heat / radar)"),
+          row(k("PAD"), "<b>Padlock</b>: hold to watch your target")]) +
         card("Everything else", [
           row(k("CAM"), "<b>Change camera</b>"),
           row(k("🎙"), "<b>Talk to Arthur</b> (hold for typing)"),
@@ -126,7 +132,10 @@
           row(k("A"), "<b>Guns</b>"),
           row(k("B"), "<b>Missile</b>"),
           row(k("X"), "<b>Flares</b>"),
-          row(k("Y"), "<b>Next target</b>")]) +
+          row(k("Y"), "<b>Next target</b>"),
+          row(k("D-pad ↓"), "<b>Chaff</b>"),
+          row(k("D-pad ←"), "<b>Padlock</b> (hold)"),
+          row(k("D-pad →"), "<b>Lock the biggest threat</b>")]) +
         card("Other", [
           row(k("Back"), "<b>Change camera</b>"),
           row(k("Start"), "<b>Pause</b>"),
@@ -548,6 +557,9 @@
       h += row("Camera shake", "Afterburner, guns, G-load, turbulence, the sound barrier and explosions", toggle("shake"));
       h += row("Sonic boom camera", "Replay the boom from outside without taking control away", chipCtl("boomCam", [["inset", "Inset view"], ["full", "Full screen"], ["off", "Off"]]));
       h += row("Kill cam", "Slow-motion shot of the wreck when your missile or guns score a kill (skipped when you're low or under attack)", toggle("killCam"));
+      h += row("Gamepad rumble", "Hits, near misses, blasts and the gun shake your controller", toggle("rumble"));
+      h += row("Adaptive enemies", "Dogfight pilots get sharper while you keep winning and ease off when you keep losing", toggle("adaptive"));
+      h += row("Radio voices", "Wingmen and bandits speak their radio calls (always written in the feed)", toggle("radioVoice"));
       h += row("Speed units", "Mach is always shown", chipCtl("units", [["mph", "MPH"], ["kt", "Knots"], ["kmh", "km/h"]]));
       h += row("Show HUD", null, toggle("hud"));
       h += row("Challenge ghosts", `Your best run flown as a translucent jet (${RJ.keyLabel(RJ.settings.keys.ghost)} toggles in flight)`, toggle("ghosts"));
@@ -677,6 +689,7 @@
     hold("t-gun", "gun"); hold("t-ab", "ab"); hold("t-brk", "brake");
     const tap = (id, action) => $(id).addEventListener("pointerdown", (e) => { e.preventDefault(); RJ.input.touchEdges.add(action); });
     tap("t-msl", "missile"); tap("t-flr", "flares"); tap("t-tgt", "target"); tap("t-cam", "camera"); tap("t-gear", "gear");
+    if ($("t-chf")) { tap("t-chf", "chaff"); tap("t-wpn", "weapon"); hold("t-pad", "padlock"); }
     for (const box of ["hg-wpn", "hg-bomb"]) $(box).addEventListener("click", (e) => {
       const b = e.target.closest("[data-kind]"); if (!b || !RJ.weapons) return;
       UI.click();
@@ -729,14 +742,14 @@
     const leaveHangar = () => {
       RJ.state.mode = "menu";
       const f = UI.hangar.from;
-      if (f === "free") { UI.renderFree(); UI.show("scr-free"); } else if (f === "fight") { UI.renderFight(); UI.show("scr-fight"); } else if (f === "chal") { UI.renderChal(); UI.show("scr-chal"); } else if (f === "mp") { UI.renderMP(); UI.show("scr-mp"); } else { UI.refreshMain(); UI.show("scr-main"); }
+      if (f === "free") { UI.renderFree(); UI.show("scr-free"); } else if (f === "fight") { UI.renderFight(); UI.show("scr-fight"); } else if (f === "aces" && RJ.campaign) { RJ.campaign.show(); } else if (f === "chal") { UI.renderChal(); UI.show("scr-chal"); } else if (f === "mp") { UI.renderMP(); UI.show("scr-mp"); } else { UI.refreshMain(); UI.show("scr-main"); }
     };
     $("hg-back").onclick = () => { UI.click(); leaveHangar(); };
     $("hg-select").onclick = () => {
       UI.click();
       const id = UI.hangar.sel, f = UI.hangar.from;
       if (f === "free") UI.freeSel.aircraft = id;
-      else if (f === "fight") UI.fightSel.aircraft = id;
+      else if (f === "fight" || f === "aces") UI.fightSel.aircraft = id;
       else if (f === "chal") UI.chalSel.aircraft = id;
       else if (f === "mp") { RJ.settings.aircraft = id; RJ.saveSettings(); if (RJ.mp.inLobby()) RJ.mp.set({ ac: id }); }
       if (RJ.isUnlocked(id) && f !== "free") { RJ.settings.aircraft = id; RJ.saveSettings(); }

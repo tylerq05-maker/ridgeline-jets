@@ -44,10 +44,11 @@
     C.missiles.forEach((m) => RJ.scene.remove(m.mesh)); C.missiles = [];
     if (RJ.missileFx) RJ.missileFx.clear();
     C.bombs.forEach((b) => RJ.scene.remove(b.mesh)); C.bombs = [];
-    if (RJ.missileFx) C.flares.forEach((f) => RJ.missileFx.flareEnd(f));
+    if (RJ.missileFx) C.flares.forEach((f) => { if (!f.chaff) RJ.missileFx.flareEnd(f); });
     C.flares = [];
     if (C.crowdMesh) C.crowdMesh.visible = false;
     if (RJ.airspace) RJ.airspace.clear();
+    if (RJ.wreck) RJ.wreck.clear();
     for (const b of C.bullets) b.life = 0;
     C.tracers.count = 0;
   };
@@ -74,6 +75,7 @@
     const g = ac.spec.gun;
     ac.firing = false;
     if (!g || g.turret || !ac.alive || !ac.input.guns || ac.overheated) return false;
+    if (ac.isPlayer && C.ammoOf(ac) <= 0) { if (!ac._dryT || ac.time - ac._dryT > 2) { ac._dryT = ac.time; RJ.emit("gunsEmpty", ac); } return false; }
     ac.firing = true;
     ac.gunAcc = (ac.gunAcc || 0) + dt * g.rate;
     let fired = 0;
@@ -82,6 +84,7 @@
       // nose pointed off the flight path (Cobra, post-stall): the gun fires where the nose points
       spawnBullet(ac, aimDir || ((ac.mnvP || ac.mnvY) ? _nose.set(0, 0, -1).applyQuaternion(ac.mesh.quaternion) : ac.fwd), g, fired);
       fired++;
+      if (ac.isPlayer && !(RJ.game.mode && RJ.game.mode.infAmmo)) { ac.ammo--; if (ac.ammo <= 0) { ac.firing = false; break; } }
       ac.gunHeat += g.heat;
       if (ac.gunHeat >= 1) { ac.gunHeat = 1; ac.overheated = true; ac.firing = false; break; }
     }
@@ -97,6 +100,14 @@
     ac.stats.shots++;
     if (k === 0) RJ.fx.muzzle(b.p, ac.vel, g.brrt ? 3.5 : 2);
   }
+  /* Real magazines (rounds) for the player's gun: what each airframe actually carries. */
+  const ROUNDS = { f22: 480, f35a: 181, f15ex: 940, f16: 511, fa18e: 412, f15c: 940, a10: 1174, f14: 675, f4: 639, p51: 1880, yf23: 480, su57: 150 };
+  C.ammoOf = function (ac) {
+    const g = ac.spec.gun; if (!g || g.turret) return 0;
+    if (ac.ammo == null) ac.ammo = ac.ammoMax = ROUNDS[ac.id] || Math.round(g.rate * 5.5);
+    return ac.ammo;
+  };
+  C.rearmGun = (ac) => { ac.ammo = null; C.ammoOf(ac); };
   /** Rear turret (B-52): auto-fires at the nearest enemy behind. */
   function turret(ac, dt) {
     const g = ac.spec.gun;
@@ -176,25 +187,113 @@
     if (C.tracers.instanceColor) C.tracers.instanceColor.needsUpdate = true;
   }
 
+  /* ======================= MISSILE KINDS (Merge Update) =======================
+   * Every missile is a heat seeker (SRM: short range, quick lock, wide off-boresight on AIM-9X jets, fooled by
+   * flares, can't be notched) or a radar missile (MRM: long range, slower lock, fooled by chaff and by "notching":
+   * flying at 90° to it so your speed toward it drops into the radar's Doppler blind spot). Mixed loadouts carry a
+   * share of each; the player picks with the weapon key, AI pilots pick by range. Motors burn out and the missile
+   * coasts, slowing with drag (thicker air low down, every hard turn costs it energy), so a missile fired too far
+   * away or at a fleeing target runs out of energy and falls short: the launch zone on the HUD shows where it won't. */
+  const KIN = {
+    ir: { boost: 420, boostT: 1.3, sus: 140, burn: 2.4, top: 950, cd: 3.4e-4, life: 13, vmin: 260, g: 40, rmin: 300 },
+    radar: { boost: 330, boostT: 1.5, sus: 150, burn: 4.6, top: 1250, cd: 2.0e-4, life: 26, vmin: 280, g: 32, rmin: 800 },
+    heavy: { boost: 280, boostT: 2.0, sus: 130, burn: 7.0, top: 1450, cd: 1.3e-4, life: 36, vmin: 300, g: 22, rmin: 1400 }
+  };
+  C.KIN = KIN;
+  const mslName = (ac) => ((ac.spec.msl && ac.spec.msl.name) || "").toLowerCase();
+  /** How many of each kind this airframe carries: { ir, radar }. */
+  C.loadout = function (ac) {
+    if (ac._lo) return ac._lo;
+    const n = (ac.spec.msl && ac.spec.msl.n) || 0, nm = mslName(ac);
+    const ir = /aim-9|sidewinder|r-73/.test(nm), rad = /aim-120|aim-7|amraam|aim-54|phoenix|aim-47|r-77|defensive|fictional|hypersonic|missiles/.test(nm);
+    let a = 0;
+    if (ir && rad) a = Math.min(n - 1, Math.max(2, Math.round(n / 3))); else if (ir) a = n;
+    ac._lo = { ir: a, radar: n - a };
+    ac._usedIr = 0; ac._usedRd = 0;
+    return ac._lo;
+  };
+  /** Missiles of each kind still on the rails (follows ac.missiles when something rearms the jet). */
+  C.avail = function (ac) {
+    const lo = C.loadout(ac);
+    let ir = lo.ir - ac._usedIr, rd = lo.radar - ac._usedRd;
+    while (ir + rd < ac.missiles && (ac._usedRd > 0 || ac._usedIr > 0)) { if (ac._usedRd > 0) { ac._usedRd--; rd++; } else { ac._usedIr--; ir++; } }
+    while (ir + rd > ac.missiles && (ir > 0 || rd > 0)) { if (rd > 0 && rd >= ir) { ac._usedRd++; rd--; } else { ac._usedIr++; ir--; } }
+    return { ir, radar: rd };
+  };
+  /** The missile type (missilefx) a kind fires on this jet. */
+  function typeForKind(ac, kind) {
+    const nm = mslName(ac);
+    if (kind === "ir") return "ir";
+    if (/aim-54|phoenix|aim-47/.test(nm)) return "heavy";
+    if (/hypersonic|proton|concussion/.test(nm)) return "exp";
+    return "radar";
+  }
+  /** Seeker of a fired missile type: ir | radar | special (X-99 and sci-fi weapons keep their own rules). */
+  C.seekerOfType = function (type) {
+    if (!type) return "radar";
+    let base = type;
+    if (/^w_/.test(type) && RJ.weapons) { const w = RJ.weapons.byId(type.slice(2)); base = w ? w.base : "radar"; }
+    if (base === "ir") return "ir";
+    if (base === "radar") return "radar";
+    if (base === "heavy") return "heavy";
+    return "special";
+  };
+  /** Seeker field of view, lock range and lock time for a kind on this jet. */
+  C.seekerFor = function (ac, kind) {
+    const m = ac.spec.msl || {}, nm = mslName(ac);
+    if (m.cone >= 180) return { cone: m.cone, range: m.range, lock: m.lock };
+    if (kind === "ir") {
+      const x9 = /9x/.test(nm), hmd = x9 && ac.isPlayer && RJ.bfm && RJ.bfm.padlock;
+      return { cone: x9 ? (hmd ? 90 : 60) : 28, range: Math.min(m.range || 4000, x9 ? 5200 : 3800), lock: (m.lock || 1) * 0.55, hmd };
+    }
+    return { cone: m.cone || 35, range: m.range || 6000, lock: m.lock || 1 };
+  };
+  /** The kind the jet will fire next: the player's selection, or for AI the best for this shot. */
+  C.kindFor = function (ac, t) {
+    const av = C.avail(ac);
+    if (!av.ir && !av.radar) return null;
+    if (!av.ir) return "radar";
+    if (!av.radar) return "ir";
+    if (ac.isPlayer && ac.wsel) return ac.wsel;
+    if (!t) return "radar";
+    const d = t.pos.distanceTo(ac.pos), s = C.seekerFor(ac, "ir");
+    const ang = Math.acos(RJ.clamp(tv.copy(t.pos).sub(ac.pos).normalize().dot(ac.fwd), -1, 1)) / DEG;
+    return d < s.range * 0.8 && ang < s.cone ? "ir" : "radar";
+  };
+  /** Player: step the selected missile (SRM ↔ MRM). */
+  C.selectWeapon = function (ac) {
+    const av = C.avail(ac);
+    if (!av.ir || !av.radar) { RJ.ui.flash(av.ir ? "SRM ONLY" : av.radar ? "MRM ONLY" : "NO MISSILES", av.ir ? "Heat seekers" : av.radar ? "Radar missiles" : null, 0.9); ac.wsel = av.ir ? "ir" : "radar"; return; }
+    ac.wsel = (ac.wsel || "radar") === "radar" ? "ir" : "radar";
+    ac.lockT = 0; ac.locked = false;
+    RJ.ui.flash(ac.wsel === "ir" ? "SRM · HEAT SEEKER" : "MRM · RADAR MISSILE", ac.wsel === "ir" ? "Short range, quick lock, beats chaff" : "Long range, beats flares", 1.1);
+    RJ.audio.beep(ac.wsel === "ir" ? 1500 : 900, 0.05, 0.05);
+  };
+
   /* ======================= LOCK-ON ======================= */
   /** Is target inside ac's missile seeker cone and range? */
-  C.inSeeker = function (ac, t) {
+  C.inSeeker = function (ac, t, kind) {
     const m = ac.spec.msl;
     if (!m || !m.n || !t || !t.alive) return false;
+    kind = kind || C.kindFor(ac, t) || "radar";
+    const sk = C.seekerFor(ac, kind);
     const as = ac.isPlayer && C.lockAssist; // Free Flight: a friendlier seeker for the player
     const d = tv.copy(t.pos).sub(ac.pos);
     const dist = d.length();
-    if (dist > m.range * (as ? as.range : 1)) return false;
+    if (dist > sk.range * (as ? as.range : 1)) return false;
     const ang = Math.acos(RJ.clamp(d.dot(ac.fwd) / dist, -1, 1)) / DEG;
-    return ang <= m.cone * (as ? as.cone : 1);
+    return ang <= sk.cone * (as ? as.cone : 1);
   };
   function updateLock(ac, dt) {
     const m = ac.spec.msl;
     if (!m || !m.n || ac.missiles <= 0) { ac.lockT = 0; ac.locked = false; return; }
     const t = ac.target;
-    if (t && t.alive && C.inSeeker(ac, t)) {
-      const resist = (t.spec.stealth || 1) * (t.spec.jammer ? 2 : 1);
-      ac.lockT = Math.min(1, ac.lockT + dt / (m.lock * resist * (ac.isPlayer && C.lockAssist ? C.lockAssist.time : 1)));
+    const kind = t ? C.kindFor(ac, t) : null;
+    if (t && t.alive && kind && C.inSeeker(ac, t, kind)) {
+      // stealth hides you from radar, not from a heat seeker; a jammer only fights radar
+      const resist = kind === "ir" ? 1 : (t.spec.stealth || 1) * (t.stealthX || 1) * (t.spec.jammer ? 2 : 1);
+      ac.lockKind = kind;
+      ac.lockT = Math.min(1, ac.lockT + dt / (C.seekerFor(ac, kind).lock * resist * (ac.isPlayer && C.lockAssist ? C.lockAssist.time : 1)));
       t.lockedByT = Math.max(t.lockedByT, 0.25);
       ac.locked = ac.lockT >= 1;
     } else { ac.lockT = Math.max(0, ac.lockT - dt * 2); ac.locked = false; }
@@ -227,15 +326,23 @@
     const m = ac.spec.msl;
     if (!m || ac.missiles <= 0 || ac.mslCd > 0 || !ac.alive) return false;
     if (!ac.locked || !ac.target || !ac.target.alive) return false;
-    if (!(ac.isPlayer && RJ.game.mode && RJ.game.mode.infMsl)) ac.missiles--;
+    const kind = C.kindFor(ac, ac.target) || "radar";
+    if (!(ac.isPlayer && RJ.game.mode && RJ.game.mode.infMsl)) { C.avail(ac); ac.missiles--; if (kind === "ir") ac._usedIr++; else ac._usedRd++; }
     ac.mslCd = 1.1; ac.stats.msl++;
-    return C.launchMissile(ac, ac.target);
+    ac._mslKind = kind;
+    const ok = C.launchMissile(ac, ac.target);
+    ac._mslKind = null; ac.lockT = Math.min(ac.lockT, 0.999); ac.locked = C.kindFor(ac, ac.target) === kind && ac.locked; // the next shot of another kind locks afresh
+    return ok;
   };
   /** Put a missile in the air from ac toward target (no lock or ammo checks: also used for network copies). */
   C.launchMissile = function (ac, target) {
     const m = ac.spec.msl || {};
     if (!target) return false;
-    const MF = RJ.missileFx, wpn = MF && ac._wpn, type = MF ? (wpn ? wpn.fx : MF.typeFor(ac)) : null;
+    const MF = RJ.missileFx, kind0 = ac._mslKind;
+    let wpn = MF && ac._wpn;
+    // the hangar-selected missile model flies for its own kind of shot (a Sidewinder pick for heat shots, an AMRAAM for radar)
+    if (wpn && kind0 && C.seekerOfType(wpn.fx) !== (kind0 === "ir" ? "ir" : C.seekerOfType(typeForKind(ac, kind0)))) wpn = null;
+    const type = MF ? (wpn ? wpn.fx : kind0 && !ac._mslType ? typeForKind(ac, kind0) : MF.typeFor(ac)) : null;
     const mesh = MF ? MF.mesh(type) : C.missileTpl.clone();
     if (wpn) RJ.weapons.dress(mesh, wpn); // the hangar-selected missile model, with its own motor and trail
     RJ.scene.add(mesh);
@@ -246,10 +353,13 @@
       speed: ac.speed, top: (m.speed || 950), t: 0, burn: 3.2, life: 16, decoyed: null, lost: false, trailT: 0, ign: 0,
       gLimit: m.speed ? 25 : 32, dmg: m.speed ? 95 : 80
     };
+    msl.seeker = C.seekerOfType(type);
+    msl.kin = msl.seeker === "special" ? null : KIN[msl.seeker === "heavy" ? "heavy" : msl.seeker];
+    if (msl.kin) { msl.burn = msl.kin.burn; msl.life = msl.kin.life; msl.notchT = 0; msl.top = m.speed && msl.seeker !== "ir" ? Math.max(msl.kin.top, m.speed) : msl.kin.top; }
     mesh.position.copy(p); mesh.quaternion.setFromUnitVectors(Z, tv.copy(ac.fwd).negate()); // leaves the rail pointing where the jet points
     if (MF) MF.launch(msl); // per-type turn limit, ignition delay, release puff
     if (ac._mslTune) ac._mslTune(msl); // X-99 specials: speed, damage, blast radius
-    if (ac.isPlayer && C.lockAssist) msl.burn *= C.lockAssist.burn; // Free Flight: the motor burns long enough to reach the longer lock range
+    if (ac.isPlayer && C.lockAssist) { msl.burn *= C.lockAssist.burn; msl.assist = true; } // Free Flight: the motor burns long enough to reach the longer lock range
     if (m.cone >= 180) {
       // all-aspect defensive launch: eject the missile toward the target so its seeker starts on it
       msl.vel.copy(target.pos).sub(p).normalize().multiplyScalar(Math.max(ac.speed * 0.6, 180));
@@ -278,8 +388,17 @@
         if (m.pos.y < RJ.world.ground(m.pos.x, m.pos.z)) detonate(m, i, null); // dropped low: it can hit the ground before the motor lights
         continue;
       }
-      // motor: accelerate during burn (a hard kick in the first second of boost), then coast and bleed speed
-      if (m.t < m.burn) m.speed = Math.min(m.top + m.owner.speed * 0.3, m.speed + (m.t - (m.ign || 0) < 1.2 ? 330 : 200) * dt);
+      const K = m.kin;
+      if (K) {
+        // boost, sustain, then coast: drag grows with speed² and air density, gravity pulls on climbs, every hard
+        // turn costs energy (induced drag): a missile that has to chase a turning, fleeing jet slows down fast
+        const bt = m.t - (m.ign || 0), rr = RJ.rho(m.pos.y);
+        const thrust = m.t < m.burn ? (bt < K.boostT ? K.boost : K.sus) : 0;
+        const drag = K.cd * rr * m.speed * m.speed * (m.assist ? 0.55 : 1) + (m.turnG || 0) * RJ.G0 * 0.09;
+        m.speed += (thrust - drag - RJ.G0 * (m.vel.y / Math.max(m.speed, 1))) * dt;
+        if (m.t < m.burn) m.speed = Math.min(m.speed, m.top + m.owner.speed * 0.3);
+        m.speed = Math.max(120, m.speed);
+      } else if (m.t < m.burn) m.speed = Math.min(m.top + m.owner.speed * 0.3, m.speed + (m.t - (m.ign || 0) < 1.2 ? 330 : 200) * dt);
       else m.speed = Math.max(150, m.speed - (40 + m.speed * 0.04) * dt * (0.4 + RJ.rho(m.pos.y)));
       const tgtObj = m.decoyed || m.target;
       let tpos = null, tvel = null;
@@ -291,34 +410,58 @@
         const dist = rel.length();
         // seeker gimbal limit: beaming / hard breaks can defeat the missile
         const off = Math.acos(RJ.clamp(rel.dot(dir) / dist, -1, 1));
-        if (off > 75 * DEG && m.t > 0.6) m.lost = true;
-        // flares: each live flare inside the seeker cone has a chance to seduce it
-        if (!m.decoyed && m.t > 0.3) {
+        if (off > 75 * DEG && m.t > 0.6) { m.lost = true; m._how = m._how || "evaded"; }
+        const sk = m.seeker || "special", T = m.target;
+        // beam factor: 1 when the target flies at 90° to the missile's line of sight (flares and chaff separate from
+        // a crossing jet; a radar sees no Doppler from it), 0 when it flies straight at or away from the missile
+        const radial = !m.decoyed && T && T.alive ? T.vel.dot(rel) / Math.max(dist, 1) : 0;
+        const beam = T && T.speed > 1 ? 1 - Math.min(1, Math.abs(radial) / T.speed) : 0;
+        // decoys: flares seduce heat seekers, chaff seduces radar missiles (X-99 / sci-fi specials: either)
+        if (!m.decoyed && m.t > 0.3 && T) {
           for (const f of C.flares) {
-            if (f.life <= 0 || f.tested.has(m) || f.owner !== m.target) continue;
+            if (f.life <= 0 || f.tested.has(m) || f.owner !== T) continue;
+            const isChaff = !!f.chaff;
+            if (sk === "ir" && isChaff || (sk === "radar" || sk === "heavy") && !isChaff) continue;
             const fr = tv3.copy(f.p).sub(m.pos); const fd = fr.length();
             if (fd > dist * 1.25 + 200) continue;
+            // decoys only work on the missile's own seeker, in its last few kilometres (until then it is guided on the
+            // launcher's data): chaff inside ~3 km, flares inside ~2.5 km. Untested decoys stay live for a later look.
+            if (sk !== "special" && fd > (isChaff ? 3000 : 2500)) continue;
             f.tested.add(m);
             const fang = Math.acos(RJ.clamp(fr.dot(dir) / fd, -1, 1));
-            const jam = m.target.spec.jammer ? 0.15 : 0;
-            if (fang < 30 * DEG && Math.random() < (C.crowd ? 0.24 : 0.38) + jam) { m.decoyed = f; break; }
+            const jam = T.spec.jammer ? 0.15 : 0;
+            let pk = sk === "special" ? (C.crowd ? 0.24 : 0.38) : isChaff ? 0.12 + 0.55 * beam * beam : (C.crowd ? 0.2 : 0.3) + 0.2 * beam;
+            if (sk === "ir" && /9x/.test(mslName(m.owner))) pk *= 0.8; // imaging seeker: harder to fool
+            if (fang < 30 * DEG && Math.random() < pk + jam) { m.decoyed = f; m._how = isChaff ? "chaff" : "flares"; break; }
           }
         }
+        // the notch: a radar missile loses a target whose closing speed toward it stays near zero (beaming it),
+        // quicker when it is looking down at a jet over the ground clutter
+        if ((sk === "radar" || sk === "heavy") && !m.decoyed && T && T.alive && m.t > 1) {
+          const lookDown = T.pos.y < m.pos.y - 150 && T.agl < 4000;
+          if (Math.abs(radial) < 55) m.notchT += dt * (lookDown ? 1.6 : 1); else m.notchT = Math.max(0, m.notchT - dt * 1.5);
+          if (m.notchT > 1.2) { m.lost = true; m._how = "notched"; }
+        }
+        // out of energy: once the motor is out a missile that can't stay well above the target's speed is finished
+        if (m.kin && m.t > m.burn && !m.lost && T && m.speed < Math.max(m.kin.vmin, T.speed * 1.12)) { m.lost = true; m._how = "energy"; }
         // proportional navigation toward a lead point
         const closing = Math.max(80, m.speed - tvel.dot(rel) / Math.max(dist, 1));
         const tgo = dist / closing;
         const aim = tv3.copy(tpos).addScaledVector(tvel, tgo * 0.9).sub(m.pos).normalize();
-        let maxTurn = (m.gLimit * RJ.G0 / Math.max(m.speed, 100)) * dt;
+        // turn performance follows dynamic pressure: a slow missile in thin air can barely turn
+        const qf = m.kin ? RJ.clamp(RJ.rho(m.pos.y) * (m.speed / 650) * (m.speed / 650) * 1.4, 0.15, 1) : 1;
+        let maxTurn = (m.gLimit * qf * RJ.G0 / Math.max(m.speed, 100)) * dt;
         if (m.target && m.target.spec.jammer && !m.decoyed) maxTurn *= 0.6;
         const ang = Math.acos(RJ.clamp(aim.dot(dir), -1, 1));
         if (ang > 1e-4) dir.lerp(aim, Math.min(1, maxTurn / ang)).normalize();
         m.turn = RJ.damp(m.turn || 0, maxTurn > 0 ? Math.min(ang, maxTurn) / maxTurn : 0, 8, dt); // 1 = pulling at the limit
+        m.turnG = (Math.min(ang, maxTurn) / Math.max(dt, 1e-4)) * m.speed / RJ.G0;
         // proximity fuse
         if (dist < (m.decoyed ? 10 : 14 + (m.target ? m.target.radius * 0.4 : 0))) { detonate(m, i, m.decoyed ? null : m.target); continue; }
       }
       // defeated (seduced by a flare or the seeker lost the target): no longer a threat, self-destructs shortly
       if ((m.lost || m.decoyed) && !m._defeated && m.target && m.target.alive) {
-        m._defeated = m.decoyed ? "flares" : "evaded";
+        m._defeated = m.decoyed ? (m._how || "flares") : (m._how || "evaded");
         m.life = Math.min(m.life, m.decoyed ? 3.2 : 2.2);
         const k = m.target.incoming.indexOf(m); if (k >= 0) m.target.incoming.splice(k, 1);
         RJ.emit("missileDefeated", { msl: m, by: m.owner, target: m.target, how: m._defeated });
@@ -378,10 +521,38 @@
     RJ.emit("flares", ac);
     return true;
   };
+  /** Chaff: a cloud of foil that radar missiles see as a jet; it hangs in the air (no heat, heavy drag). */
+  C.dropChaff = function (ac) {
+    if (!ac.alive || ac.chaffCd > 0) return false;
+    if (ac.chaff == null) ac.chaff = ac.spec.flares || 0;
+    if (ac.chaff <= 0) return false;
+    ac.chaffCd = 0.5;
+    const n = Math.min(2, ac.chaff);
+    for (let k = 0; k < n; k++) {
+      ac.chaff--; ac.stats.chaff = (ac.stats.chaff || 0) + 1;
+      const side = k ? 1 : -1;
+      const v = ac.vel.clone().multiplyScalar(0.35).addScaledVector(ac.right, side * 14).addScaledVector(ac.up, -10);
+      C.flares.push({ p: ac.pos.clone(), v, life: 3.6, owner: ac, tested: new Set(), chaff: true, fxT: 0 });
+    }
+    RJ.emit("chaff", ac);
+    return true;
+  };
   function updateFlares(dt) {
     for (let i = C.flares.length - 1; i >= 0; i--) {
       const f = C.flares[i];
       f.life -= dt;
+      if (f.chaff) {
+        if (f.life <= 0) { C.flares.splice(i, 1); continue; }
+        // foil: brakes to a near stop and drifts down, glittering, as a slowly spreading grey bloom
+        f.v.y -= RJ.G0 * 0.15 * dt; f.v.multiplyScalar(Math.pow(0.08, dt)); f.p.addScaledVector(f.v, dt);
+        f.fxT -= dt;
+        if (f.fxT <= 0 && RJ.fx && (!RJ.camera || f.p.distanceTo(RJ.camera.position) < 3000)) {
+          f.fxT = 0.12;
+          RJ.fx.smoke(f.p, f.v, 3 + (3.6 - f.life) * 2.2, 0.95, 1.6, 0.22);
+          if (RJ.fx.spark) for (let k = 0; k < 2; k++) RJ.fx.spark(tv.set(f.p.x + (Math.random() - 0.5) * 8, f.p.y + (Math.random() - 0.5) * 6, f.p.z + (Math.random() - 0.5) * 8), f.v);
+        }
+        continue;
+      }
       if (f.life <= 0) { if (RJ.missileFx) RJ.missileFx.flareEnd(f); C.flares.splice(i, 1); continue; }
       f.v.y -= RJ.G0 * dt; f.v.multiplyScalar(Math.pow(0.4, dt));
       f.p.addScaledVector(f.v, dt);
@@ -467,6 +638,45 @@
     return best;
   };
   C.STYLES = STYLES;
+  /* Personalities (Merge Update): on top of the fighting style, how the man in the cockpit behaves.
+   * mslMul: how readily he shoots · shootOut: how far past the launch zone he'll still fire · gunMul: guns range
+   * bugout: airframe health below which he runs for home · evadeMul: how seriously he takes threats. */
+  const PERSONAS = {
+    aggressive: { name: "aggressive", mslMul: 1.0, shootOut: 1.0, gunMul: 1.25, bugout: 0.1, evadeMul: 0.85 },
+    cautious: { name: "cautious", mslMul: 0.85, shootOut: 0.85, gunMul: 0.9, bugout: 0.42, evadeMul: 1.15 },
+    missile: { name: "missile-happy", mslMul: 1.9, shootOut: 1.25, gunMul: 0.8, bugout: 0.25, evadeMul: 1 },
+    steady: { name: "steady", mslMul: 1.0, shootOut: 0.95, gunMul: 1.0, bugout: 0.25, evadeMul: 1 }
+  };
+  C.PERSONAS = PERSONAS;
+  const pickPersona = (style) => {
+    const w = { aggressive: style === "brawler" ? 3 : 1.2, cautious: style === "sniper" ? 2 : 1, missile: style === "sniper" ? 2.5 : style === "boomer" ? 1.2 : 0.6, steady: 1.5 };
+    let tot = 0; for (const k in w) tot += w[k];
+    let r = Math.random() * tot; for (const k in w) { r -= w[k]; if (r <= 0) return k; }
+    return "steady";
+  };
+  /* Adaptive difficulty: in your dogfights the enemy gets sharper while you keep winning and eases off when you
+   * keep getting shot down (a rating from -1 to 1, kept between sessions; off in Settings). */
+  C.adaptK = RJ.clamp(+(RJ.store.get("adapt", 0)) || 0, -1, 1);
+  const lerpSk = (a, b, t) => { const o = {}; for (const k in a) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
+  C.applyAdapt = function () {
+    const pl = RJ.game && RJ.game.mode && RJ.game.mode.player;
+    const on = RJ.settings.adaptive !== false && RJ.game.mode && RJ.game.mode.kind === "fight" && !RJ.game.mode.spectator && !RJ.game.mode.noAdapt;
+    for (const a of C.aircraft) {
+      const P = a.pilot; if (!P || !P.sk0) continue;
+      if (!on || !pl || a.team === pl.team) { P.sk = P.sk0; continue; }
+      const k = C.adaptK * 0.55;
+      P.sk = k >= 0 ? lerpSk(P.sk0, DIFF.ace, k) : lerpSk(P.sk0, DIFF.rookie, -k);
+    }
+  };
+  RJ.on("destroyed", (d) => {
+    const m = RJ.game && RJ.game.mode;
+    if (!m || m.kind !== "fight" || m.spectator || !m.player || RJ.settings.adaptive === false) return;
+    if (d.ac === m.player) C.adaptK = RJ.clamp(C.adaptK - 0.22, -1, 1);
+    else if (d.by === m.player && d.ac.team !== m.player.team) C.adaptK = RJ.clamp(C.adaptK + 0.08, -1, 1);
+    else return;
+    RJ.store.set("adapt", +C.adaptK.toFixed(3));
+    C.applyAdapt();
+  });
   const UPV = V3(0, 1, 0), _a = V3(), _b = V3(), _c = V3(), _los = V3();
   /** Lowest clearance (m) along a straight path from p in direction d for the given distances. */
   function pathClear(p, d, dists, climb) {
@@ -489,6 +699,8 @@
       this.role = opts.role || "fighter";
       this.cap = capsOf(ac);
       this.style = STYLES[opts.style] || STYLES[pickStyle(ac, this.cap)];
+      this.persona = PERSONAS[opts.persona] || PERSONAS[pickPersona(this.style.name)];
+      this.sk0 = this.sk;
       // personal liking for the vertical: the style's, pushed by the jet's thrust/weight
       this.vert = RJ.clamp(this.style.vert * 0.6 + (this.cap.tw - 1.15) * 0.9 + Math.random() * 0.15, 0, 1);
       this.circleT = 0; this.defT = 0; this.mergeT = -99; this.clock = 0; this.tactic = ""; this.brake = false;
@@ -532,9 +744,19 @@
       }
       this.fireWish = false;
       const F = ac.spec.flight, corner = F.vstall * Math.sqrt(F.gmax) * 1.05;
+      const pe = this.persona || PERSONAS.steady;
+      // a badly hurt pilot runs for it (once he's clear and healthy enough he may come back)
+      if (tgt && !threat && this.role === "fighter" && ac.hp / ac.maxHp < pe.bugout && !this.bugDone && ac.time > 10) { this.bugT = RJ.rand(10, 18); this.bugDone = true; }
+      if (this.bugT > 0 && !threat) { this.bugT -= dtT; this.bugOut(tgt); this.avoidTerrain(); return; }
+      // a pair on the same bandit: the second man swings out wide to come in from the other side (the sandwich)
+      this.partner = null;
+      if (tgt && (this.role === "fighter" || this.role === "wingman")) for (const o of C.aircraft) {
+        if (o === ac || !o.alive || o.team !== ac.team || !o.pilot || o.target !== tgt || o.pilot.mode === "evade") continue;
+        if (o.pos.distanceTo(ac.pos) < 4000) { this.partner = o; break; }
+      }
       this.corner = corner;
       const wasDef = this.mode === "evade" || this.mode === "defend";
-      if (threat && (td < 3200 || tgo < 7) && (wasDef || Math.random() < sk.evade)) this.defendMissile(threat, td, tgo, corner);
+      if (threat && (td < 3200 || tgo < 7) && (wasDef || Math.random() < Math.min(1, sk.evade * pe.evadeMul))) this.defendMissile(threat, td, tgo, corner);
       else if (this.phase === "splitS") this.splitS(corner);
       else if (gunner && this.role !== "route" && (wasDef || Math.random() < sk.evade)) this.defendGuns(gunner, gd, corner);
       else if (this.role === "route" || this.role === "strike" || this.role === "runner") this.flyRoute();
@@ -561,6 +783,23 @@
       }
       if (RJ.mnv && this.role !== "route") RJ.mnv.ai(this, threat, tgo, gunner, gd, tgt); // Cobra, Kulbit, post-stall (capable jets)
       this.avoidTerrain();
+    }
+    /** Run away: extend from the bandit at full power, low and fast, jinking now and then. */
+    bugOut(tgt) {
+      const ac = this.ac;
+      this.mode = "bugout"; this.tactic = "bugging out"; this.thr = 1; this.ab = true; this.fireWish = false;
+      const away = _a.copy(ac.pos).sub(tgt ? tgt.pos : ac.pos.clone().addScaledVector(ac.fwd, -100)); away.y = 0;
+      if (away.lengthSq() < 1) away.copy(ac.fwd).setY(0);
+      away.normalize();
+      this.desired.copy(away).addScaledVector(UPV, ac.agl > this.sk.minAgl * 2 + 300 ? -0.12 : 0.05).normalize();
+      if (this.ac.incoming.length && Math.random() < 0.3) C.dropFlares(ac);
+    }
+    /** Countermeasures for this missile: flares for heat seekers, chaff for radar ones. */
+    cm(m) {
+      const sk = m.seeker || "special";
+      if (sk === "ir") return C.dropFlares(this.ac);
+      if (sk === "radar" || sk === "heavy") return C.dropChaff(this.ac);
+      return C.dropFlares(this.ac) || C.dropChaff(this.ac);
     }
     /** Big battles: steer clear of the nearest friendly on a collision course (formation slots excepted). */
     separate() {
@@ -611,7 +850,7 @@
       const ac = this.ac, sk = this.sk;
       this.mode = "evade"; this.phase = null; this.thr = 1; this.ab = true;
       const los = _los.copy(m.pos).sub(ac.pos).normalize(); // toward the missile
-      const ir = m.type === "ir" || m.type === "heat";
+      const ir = m.seeker ? m.seeker === "ir" : m.type === "ir" || m.type === "heat";
       const low = ac.agl < sk.minAgl * 3 + 300;
       if (tgo < 2.1 || td < 600) {
         // last-ditch: pull hard across the missile's flight path in our own lift plane, dumping flares
@@ -625,7 +864,7 @@
         }
         this.tactic = "last-ditch break";
         this.desired.copy(this.ldDir).addScaledVector(ac.fwd, 0.15).normalize();
-        if (Math.random() < sk.flare) C.dropFlares(ac);
+        if (Math.random() < sk.flare) this.cm(m);
         return;
       }
       this.ldM = null;
@@ -635,14 +874,14 @@
         this.desired.copy(los).negate();
         this.desired.y = low ? Math.max(0.08, this.desired.y) : RJ.clamp(this.desired.y, -0.3, 0.1);
         this.desired.normalize();
-        if (tgo < 5.5 && Math.random() < sk.flare * 0.5) C.dropFlares(ac);
+        if (tgo < 5.5 && Math.random() < sk.flare * 0.5) this.cm(m);
       } else {
         // beam (IR) / notch (radar, nose low into the clutter): perpendicular to the line of sight so the seeker must lead hard
         this.tactic = ir ? "beam" : "notch";
         const side = _a.copy(los).cross(UPV).normalize();
         if (side.dot(ac.fwd) < 0) side.negate();
         this.desired.copy(side).addScaledVector(UPV, low ? 0.06 : ir ? -0.12 : -0.3).normalize();
-        if ((ir ? tgo < 4 : tgo < 3) && Math.random() < sk.flare * (ir ? 0.9 : 0.6)) C.dropFlares(ac);
+        if ((ir ? tgo < 4 : tgo < 5) && Math.random() < sk.flare * (ir ? 0.9 : 0.8)) this.cm(m);
       }
     }
     /** Guns defence: break into the attacker (forcing an overshoot), jink out of plane inside guns range. */
@@ -716,11 +955,25 @@
       // gun solution (lead), whatever geometry we're flying
       const gunAim = _b.copy(tgt.pos).addScaledVector(tgt.vel, tof * sk.lead).sub(ac.pos);
       const offG = Math.acos(RJ.clamp(gunAim.dot(ac.fwd) / Math.max(gunAim.length(), 1), -1, 1));
-      this.fireWish = !!g && dist < st.gunRange && offG < sk.aim * (1 + 300 / Math.max(dist, 150));
-      // missiles
+      const pe = this.persona || PERSONAS.steady;
+      this.fireWish = !!g && dist < st.gunRange * pe.gunMul && offG < sk.aim * (1 + 300 / Math.max(dist, 150));
+      // missiles: only inside the launch zone (a missile-happy pilot pushes it), so a smart target can make him wait
       this.mslWait -= sk.react;
-      if (ac.locked && this.mslWait <= 0 && Math.random() < sk.mslRate * st.mslMul) {
-        if (C.fireMissile(ac)) this.mslWait = RJ.rand(5, 10) / (sk.mslRate * st.mslMul);
+      const mm = sk.mslRate * st.mslMul * pe.mslMul;
+      if (ac.locked && this.mslWait <= 0 && Math.random() < mm) {
+        const kind = C.kindFor(ac, tgt), z = RJ.bfm && kind ? RJ.bfm.dlz(ac, tgt, kind) : null;
+        if (!z || dist < z.rmax * pe.shootOut && dist > z.rmin) { if (C.fireMissile(ac)) this.mslWait = RJ.rand(5, 10) / mm; }
+        else this.mslWait = RJ.rand(1, 2.5);
+      }
+      // the sandwich: with a partner on the same bandit, the higher callsign swings out to his beam
+      if (this.partner && this.ac.uid > this.partner.uid && dist > 1800 && dist < 8000 && st.name !== "sniper" && !this.phase) {
+        const side = _c.copy(tgt.vel).cross(UPV); if (side.lengthSq() < 1) side.copy(tgt.right);
+        side.normalize();
+        if (side.dot(_a.copy(ac.pos).sub(tgt.pos)) < 0) side.negate();
+        const aimP = _a.copy(tgt.pos).addScaledVector(side, Math.min(1600, dist * 0.45)).addScaledVector(tgt.vel, 2);
+        this.desired.copy(aimP.sub(ac.pos)).normalize();
+        this.mode = "bracket"; this.tactic = "bracket"; this.thr = 1; this.ab = dist > 4000;
+        return;
       }
       // ---- situation timers ----
       if (-tail > 0.6 && ata > 2.0 && dist < 2500) this.defT += sk.react; else this.defT = Math.max(0, this.defT - sk.react);

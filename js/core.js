@@ -52,19 +52,19 @@ window.RJ = window.RJ || {};
   RJ.DEFAULT_KEYS = {
     pitchUp: "w", pitchDown: "s", rollLeft: "a", rollRight: "d", yawLeft: "q", yawRight: "e",
     throttleUp: "r", throttleDown: "f", afterburner: "shift", airbrake: "b",
-    guns: "space", missile: "x", flares: "c", target: "t", camera: "v", hud: "u", pause: "p", mute: "n", map: "m", hyper: "h", autopilot: "l", gear: "g", retry: "backspace", replay: "k", photo: "o", ghost: "j", wingAttack: "1", wingCover: "2", wingForm: "3", wingDefend: "4", talk: "y", timeflow: "i", weapon: "z", dodge: "alt", cobra: "5", kulbit: "6", psm: "7", mslcam: "8"
+    guns: "space", missile: "x", flares: "c", target: "t", camera: "v", hud: "u", pause: "p", mute: "n", map: "m", hyper: "h", autopilot: "l", gear: "g", retry: "backspace", replay: "k", photo: "o", ghost: "j", wingAttack: "1", wingCover: "2", wingForm: "3", wingDefend: "4", talk: "y", timeflow: "i", weapon: "z", dodge: "alt", cobra: "5", kulbit: "6", psm: "7", mslcam: "8", chaff: "tab", glimit: "0"
   };
   RJ.KEY_ALTS = { pitchUp: "arrowup", pitchDown: "arrowdown", rollLeft: "arrowleft", rollRight: "arrowright", pause: "escape", throttleUp: "pageup", throttleDown: "pagedown" };
   RJ.ACTION_NAMES = {
     pitchUp: "Pitch up (climb)", pitchDown: "Pitch down (dive)", rollLeft: "Roll left", rollRight: "Roll right",
     yawLeft: "Rudder left", yawRight: "Rudder right", throttleUp: "Throttle up", throttleDown: "Throttle down",
     afterburner: "Afterburner (hold)", airbrake: "Air brake (hold)", guns: "Guns / bombs", missile: "Fire missile",
-    flares: "Flares", cobra: "Pugachev's Cobra (F-22, Super Hornet, YF-23)", kulbit: "Kulbit somersault (F-22)", psm: "Post-stall mode on/off (F-22)", mslcam: "Missile cam: ride your last missile to the target", target: "Next target", camera: "Change camera", hud: "Toggle HUD", pause: "Pause", mute: "Mute sound", gear: "Landing gear", retry: "Instant retry (challenges)", replay: "Replay last 60 s", photo: "Photo mode", ghost: "Show/hide ghost", wingAttack: "Wingmen: attack my target", wingCover: "Wingmen: cover me", wingForm: "Wingmen: form up", wingDefend: "Wingmen: defend objective", talk: "Talk to Nova (hold)", map: "Map and waypoints", timeflow: "Pause / resume time of day (Free Flight)", hyper: "HYPERSONIC (Star Wars craft) / HYPERBOOST (X-99)", autopilot: "Autopilot to waypoint", weapon: "Next special weapon (X-99)", dodge: "Vector-dodge (X-99)"
+    flares: "Flares (beat heat-seeking missiles)", chaff: "Chaff (beat radar missiles)", glimit: "G-limiter on/off (more pull, can overstress the airframe)", cobra: "Pugachev's Cobra (F-22, Super Hornet, YF-23)", kulbit: "Kulbit somersault (F-22)", psm: "Post-stall mode on/off (F-22)", mslcam: "Missile cam: ride your last missile to the target", target: "Next target (hold: lock the biggest threat)", camera: "Change camera (hold: padlock your target)", hud: "Toggle HUD", pause: "Pause", mute: "Mute sound", gear: "Landing gear", retry: "Instant retry (challenges)", replay: "Replay last 60 s", photo: "Photo mode", ghost: "Show/hide ghost", wingAttack: "Wingmen: attack my target", wingCover: "Wingmen: cover me", wingForm: "Wingmen: form up", wingDefend: "Wingmen: defend objective", talk: "Talk to Nova (hold)", map: "Map and waypoints", timeflow: "Pause / resume time of day (Free Flight)", hyper: "HYPERSONIC (Star Wars craft) / HYPERBOOST (X-99)", autopilot: "Autopilot to waypoint", weapon: "Switch missile: SRM heat seeker / MRM radar (X-99: next special weapon)", dodge: "Vector-dodge (X-99)"
   };
   const DEFAULTS = {
     quality: "high", shadows: true, viewDist: 1, clouds: 1,
     bloom: true, motionBlur: true, heatHaze: true, dof: true, fxaa: true, aa: "smaa", realSky: false, waterReflect: true, cloudShadows: true, volClouds: true, exposure: 1,
-    master: 0.8, engineVol: 0.8, envVol: 0.7, sfxVol: 0.85, voiceVol: 0.9, voiceName: "", voiceRate: 0.95, voicePitch: 0.96, compOn: true, compChat: "normal", compVol: 0.9, compVoice: "", compMic: true, compFollow: true, novaServer: "", muted: false,
+    master: 0.8, engineVol: 0.8, envVol: 0.7, sfxVol: 0.85, voiceVol: 0.9, voiceName: "", voiceRate: 0.95, voicePitch: 0.96, compOn: true, compChat: "normal", compVol: 0.9, compVoice: "", compMic: true, compFollow: true, novaServer: "", muted: false, rumble: true, adaptive: true, radioVoice: true,
     invert: false, sens: 1, touchSens: 1, assist: true,
     cam: "chase", fov: 68, shake: true, boomCam: "inset", killCam: true,
     hud: true, hudColor: "green", units: "mph", ghosts: true, fpsLimit: "0", showFps: false, dynRes: true, sunFx: true, musicVol: 0.5,
@@ -160,7 +160,7 @@ window.RJ = window.RJ || {};
   addEventListener("keydown", (e) => {
     const k = norm(e);
     if (input.capture) { e.preventDefault(); const fn = input.capture; input.capture = null; fn(k); return; }
-    if (RJ.state && RJ.state.mode === "playing" && (k.startsWith("arrow") || k === "space" || k === "pageup" || k === "pagedown" || k === "backspace")) e.preventDefault();
+    if (RJ.state && RJ.state.mode === "playing" && (k.startsWith("arrow") || k === "space" || k === "pageup" || k === "pagedown" || k === "backspace" || k === "tab")) e.preventDefault();
     if (!e.repeat) input.edges.add(k);
     input.keys.add(k);
     input.active = "keyboard";
@@ -189,7 +189,8 @@ window.RJ = window.RJ || {};
       roll: dz(pad.axes[0] || 0), pitch: dz(pad.axes[1] || 0), yaw: dz(pad.axes[2] || 0),
       thrUp: b(7), thrDown: b(6),
       guns: b(0) > 0.5, ab: b(5) > 0.5, brake: b(4) > 0.5,
-      missile: edge(1), flares: edge(2), target: edge(3), camera: edge(8), pause: edge(9), cobra: edge(10), kulbit: edge(11), psm: edge(12)
+      missile: edge(1), flares: edge(2), target: edge(3), camera: edge(8), pause: edge(9), cobra: edge(10), kulbit: edge(11), psm: edge(12),
+      chaff: edge(13), padlock: b(14) > 0.5, threat: edge(15)
     };
     if (now.some(Boolean) || Math.abs(pad.axes[0] || 0) > 0.3) input.active = "gamepad";
     input.gpPrev = now;

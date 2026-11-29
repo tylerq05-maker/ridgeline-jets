@@ -235,8 +235,19 @@
     let mode = cam.mode;
     if (f.state === "falling" || f.state === "dead") mode = "death";
     if (cam.temp) { cam.temp.t -= dt; if (cam.temp.t <= 0 || mode === "death") { cam.temp = null; cam.set(cam.mode); } else mode = cam.temp.kind === "kill" ? "kill" : cam.temp.kind === "msl" ? "msl" : "boom"; }
-    if (!LOOK.drag) { const k = Math.exp(-dt * 3.5); LOOK.yaw *= k; LOOK.pitch *= k; if (Math.abs(LOOK.yaw) + Math.abs(LOOK.pitch) < 1e-3) LOOK.yaw = LOOK.pitch = 0; }
-    if (mode === "chase") {
+    if (!LOOK.drag && !(RJ.bfm && RJ.bfm.padlock && mode === "cockpit")) { const k = Math.exp(-dt * 3.5); LOOK.yaw *= k; LOOK.pitch *= k; if (Math.abs(LOOK.yaw) + Math.abs(LOOK.pitch) < 1e-3) LOOK.yaw = LOOK.pitch = 0; }
+    const pad = RJ.bfm && RJ.bfm.padlock && f.isPlayer && f.alive && f.target && f.target.alive && !cam.temp;
+    if (pad && mode === "cockpit") {
+      // padlock in the cockpit: your head swings round to keep the bandit in view (the HUD stays up, like a helmet sight)
+      cockpitTarget(f, cp, cq);
+      const hd = RJ.bfm.padHead(f, cp), k = 1 - Math.exp(-dt * 9);
+      LOOK.yaw += (hd.yaw - LOOK.yaw) * k; LOOK.pitch += (hd.pitch - LOOK.pitch) * k;
+    }
+    if (mode === "chase" && pad) {
+      chaseTarget(f, dt, cp, cq); // keeps the chase state warm for the hand-back
+      RJ.bfm.padChase(f, dt, cp, cq, cam.padIn); cam.padIn = false;
+      fov += 4;
+    } else if (mode === "chase") {
       chaseTarget(f, dt, cp, cq);
       if (LOOK.yaw || LOOK.pitch) {
         // swing round the jet: rotate the camera offset about the world vertical, then tilt it, and look back at the jet
@@ -619,6 +630,9 @@
     RJ.replay.reset();
     if (RJ.game.mode) { RJ.game.mode.dispose(); RJ.game.mode = null; }
     RJ.combat.reset();
+    if (RJ.bfm) RJ.bfm.reset();
+    if (RJ.radio) RJ.radio.reset();
+    if (RJ.campaign) RJ.campaign.reset();
     RJ.sonic.reset();
     RJ.audio.stopEngines();
     if (RJ.lever) RJ.lever.hideFx(); if (RJ.nav) RJ.nav.reset();
@@ -634,9 +648,9 @@
     RJ.state.mode = "loading";
     RJ.ui.gameChrome(false);
     RJ.ui.show("scr-loading");
-    setLoad(0, kind === "mp" ? "Joining your squad…" : kind === "fight" ? "Briefing pilots and generating the arena…" : kind === "combatsim" ? "Fuelling both jets and clearing the airspace…" : kind === "drag" ? "Preparing the strip…" : kind === "challenge" ? "Laying out the course…" : "Generating terrain…");
+    setLoad(0, kind === "mp" ? "Joining your squad…" : kind === "fight" || kind === "ace" || kind === "school" ? "Briefing pilots and generating the arena…" : kind === "combatsim" ? "Fuelling both jets and clearing the airspace…" : kind === "drag" ? "Preparing the strip…" : kind === "challenge" ? "Laying out the course…" : "Generating terrain…");
     RJ.fx.clear();
-    const mode = kind === "combatsim" ? new RJ.combatsim.CombatSim(opts) : kind === "drag" ? new RJ.drag.DragRace(opts) : kind === "mp" ? new RJ.mp.Multi(opts) : kind === "free" ? new RJ.modes.FreeFlight(opts) : kind === "challenge" ? new RJ.challenges.Challenge(opts) : RJ.modes.isMission(opts.match) ? new RJ.modes.Mission(opts) : opts.match === "war" && RJ.modes.AirWar ? new RJ.modes.AirWar(opts) : new RJ.modes.Dogfight(opts);
+    const mode = kind === "ace" ? new RJ.campaign.AceFight(opts) : kind === "school" ? new RJ.campaign.Lesson(opts) : kind === "combatsim" ? new RJ.combatsim.CombatSim(opts) : kind === "drag" ? new RJ.drag.DragRace(opts) : kind === "mp" ? new RJ.mp.Multi(opts) : kind === "free" ? new RJ.modes.FreeFlight(opts) : kind === "challenge" ? new RJ.challenges.Challenge(opts) : RJ.modes.isMission(opts.match) ? new RJ.modes.Mission(opts) : opts.match === "war" && RJ.modes.AirWar ? new RJ.modes.AirWar(opts) : new RJ.modes.Dogfight(opts);
     RJ.game.mode = mode;
     try { await mode.setup((p) => setLoad(p)); }
     catch (e) { console.error(e); RJ.ui.toast("Couldn't start the flight: " + e.message); RJ.quitToMenu(); return; }
@@ -733,7 +747,14 @@
     if (I.action("photo")) { RJ.photo.start("playing"); return; }
     if (I.action("timeflow") && RJ.world.cycle) { const C = RJ.world.clock; C.run = !C.run; RJ.ui.flash(C.run ? "TIME FLOWING" : "TIME PAUSED", RJ.world.clockText() + (C.run ? " · " + C.rate + "×" : ""), 1.2); }
     if (I.action("ghost") && mode.kind === "challenge") RJ.ghost.toggle();
-    if (I.action("camera")) cam.cycle();
+    // camera key: tap = next view, hold = padlock your target; target key: tap = next target, hold = threat lock (bfm.js)
+    const fightKeys = !spect && pl.alive && (mode.kind === "fight" || mode.armed);
+    if (spect || !RJ.bfm) { if (I.action("camera")) cam.cycle(); }
+    else {
+      const wasPad = RJ.bfm.padlock;
+      if (RJ.bfm.keys(I, dt, pl, fightKeys).cycleCam) cam.cycle();
+      if (wasPad !== RJ.bfm.padlock) { cam.set(cam.mode); cam.padIn = true; }
+    }
     if (I.action("map")) RJ.nav.toggle();
     if (I.action("hud")) { RJ.settings.hud = !RJ.settings.hud; RJ.saveSettings(); }
     if (I.action("mute")) { RJ.settings.muted = !RJ.settings.muted; RJ.saveSettings(); RJ.ui.flash(RJ.settings.muted ? "SOUND OFF" : "SOUND ON", null, 0.8); if (RJ.ui.soundButtons) RJ.ui.soundButtons(); }
@@ -750,7 +771,7 @@
       if (I.action("gear")) { pl.toggleGear(); if (!pl.spec.flight.model) RJ.ui.flash(pl.gearDown ? "GEAR DOWN" : "GEAR UP", null, 0.8); }
       if (mode.kind === "fight" || mode.armed) { // Free Flight with living airspace: missiles and targeting work too
         if (mode.command) for (const [k, o] of [["wingAttack", "attack"], ["wingCover", "cover"], ["wingForm", "form"], ["wingDefend", "defend"]]) if (I.action(k)) mode.command(o);
-        if (I.action("target")) RJ.combat.cycleTarget(pl);
+        if (!RJ.bfm && I.action("target")) RJ.combat.cycleTarget(pl);
         if (!pl.target || !pl.target.alive) RJ.combat.autoTarget(pl);
         if ((!pl.target || !pl.target.alive) && mode.armed && RJ.airspace.noseTarget) { const t = RJ.airspace.noseTarget(pl); if (t) { pl.target = t; pl.lockT = 0; pl.locked = false; } }
         if (pl.spec.x99 && RJ.x99) { if (I.action("missile")) RJ.x99.fire(pl, false); }
@@ -761,6 +782,9 @@
         }
       } else { I.action("missile"); I.action("target"); }
       if (I.action("flares")) RJ.combat.dropFlares(pl);
+      if (I.action("chaff") && RJ.combat.dropChaff) { if (!RJ.combat.dropChaff(pl) && pl.chaff === 0) RJ.ui.flash("CHAFF OUT", null, 0.8); }
+      if (I.action("glimit") && pl.spec.flight.gmax > 5 && !pl.spec.flight.model) { pl.gOver = !pl.gOver; RJ.ui.flash(pl.gOver ? "G-LIMITER OFF" : "G-LIMITER ON", pl.gOver ? "More pull — watch for overstress" : "Airframe protected", 1.2, pl.gOver); RJ.audio.beep(pl.gOver ? 600 : 1000, 0.08, 0.05); }
+      if (!pl.spec.x99 && I.action("weapon") && (mode.kind === "fight" || mode.armed) && pl.spec.msl.n) RJ.combat.selectWeapon(pl);
       if (I.action("mslcam")) RJ.missileCam(pl);
       if (cam.temp && cam.temp.kind === "msl" && (pl.incoming.length || pl.agl < 120)) { cam.temp = null; cam.set(cam.mode, true); RJ.camSlow = 1; RJ.ui.flash("MISSILE CAM OFF", pl.incoming.length ? "Missile inbound!" : "Low altitude", 1); }
     }
@@ -773,6 +797,7 @@
     while (simAcc >= SIM_DT && steps < SIM_MAX) {
       snapPrev();
       RJ.combat.update(SIM_DT);
+      if (RJ.wreck) RJ.wreck.update(SIM_DT);
       if (mode !== RJ.game.mode) return;
       RJ.sonic.update(SIM_DT, RJ.combat.aircraft);
       mode.update(SIM_DT);
@@ -782,6 +807,7 @@
     }
     if (steps === SIM_MAX) simAcc = Math.min(simAcc, SIM_DT); // too slow to keep up: drop time rather than spiral
     applyInterp(simAcc / SIM_DT);
+    if (RJ.wreck) RJ.wreck.sync();
     if (RJ.combat.crowd) RJ.combat.drawCrowd(camera);
     if (RJ.airspace && RJ.airspace.on) RJ.airspace.draw(camera);
     const player = RJ.game.mode.player;
@@ -822,7 +848,10 @@
     else RJ.audio.tone(null);
     const missileIn = player.alive && player.incoming.length > 0;
     const lockedOn = player.alive && player.lockedByT > 0;
-    RJ.audio.warn(missileIn ? "missile" : lockedOn ? "lock" : null);
+    RJ.audio.warn(missileIn ? "missile" : lockedOn ? "lock" : null, missileIn && RJ.bfm ? RJ.bfm.urgency(player) : 0);
+    if (RJ.bfm && !spect) RJ.bfm.frame(dt, player, camMode);
+    if (RJ.radio && !spect) RJ.radio.update(dt);
+    if (RJ.campaign && !spect) RJ.campaign.frame(dt, player);
     RJ.ui.banner(spect ? null : missileIn ? "missile" : lockedOn ? "lock" : null);
     if (RJ.companion && !spect) RJ.companion.update(dt, player, turb);
     // G-effects
@@ -858,9 +887,9 @@
     if (player.alive && player.state === "flying" && player.agl < 25 && player.speed > 60 && player.gearT < 0.9) pullUp = pullUp || player.vel.y < 0;
     const extras = mode.hudExtras();
     if (spect) { RJ.hud.clear(); mode.hud(dt); RJ.ui.status(mode.status()); RJ.ui.objective(""); return; }
-    RJ.hud.draw(Object.assign({ player: focus === player ? player : focus, camera, camMode: camMode === "boom" || camMode === "kill" || camMode === "msl" || (camMode === "cockpit" && Math.abs(LOOK.yaw) + Math.abs(LOOK.pitch) > 0.3) ? "cinematic" : camMode, cockpit3d: !!overlays, others: RJ.combat.aircraft, pullUp }, focus === player ? extras : {}));
+    RJ.hud.draw(Object.assign({ player: focus === player ? player : focus, camera, camMode: camMode === "boom" || camMode === "kill" || camMode === "msl" || (camMode === "cockpit" && Math.abs(LOOK.yaw) + Math.abs(LOOK.pitch) > 0.3 && !(RJ.bfm && RJ.bfm.padlock)) ? "cinematic" : camMode, cockpit3d: !!overlays, others: RJ.combat.aircraft, pullUp }, focus === player ? extras : {}));
     RJ.ui.status(mode.status());
-    RJ.ui.objective(camMode === "cinematic" ? `Cinematic camera · ${RJ.keyLabel(RJ.settings.keys.camera)} to change view` : mode.objective());
+    RJ.ui.objective(camMode === "kill" ? "" : camMode === "cinematic" ? `Cinematic camera · ${RJ.keyLabel(RJ.settings.keys.camera)} to change view` : mode.objective());
     if (RJ.modes._dirty) { RJ.saveProgress(); RJ.modes._dirty = false; }
   }
   /** Hooks for the replay / photo module (js/replay.js). */
@@ -903,7 +932,7 @@
       RJ.audio.explosion(d, e.big);
       if (d < 600) cam.kick((1 - d / 600) * 1.2 * e.big);
     });
-    RJ.on("missile", (e) => { if (e.by.isPlayer) { RJ.audio.missileLaunch(); RJ.ui.flash("FOX THREE", null, 0.7); } });
+    RJ.on("missile", (e) => { if (e.by.isPlayer) { RJ.audio.missileLaunch(); RJ.ui.flash(RJ.bfm && RJ.bfm.missileKind(e.msl) === "ir" ? "FOX TWO" : "FOX THREE", null, 0.7); } });
     RJ.on("flares", (ac) => { if (ac.isPlayer) RJ.audio.flare(); });
     RJ.on("damage", (e) => { if (e.ac.isPlayer) { dmgFlash = Math.min(1, dmgFlash + 0.25 + e.amount / 60); RJ.audio.hit(); cam.kick(0.3 + e.amount / 80); } });
     RJ.on("hitmarker", () => { RJ.hud.hitFlash = 0.25; RJ.audio.hitMarker(); });
