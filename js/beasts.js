@@ -1130,6 +1130,7 @@
     objective() {
       const pl = this.player; if (!pl || !pl.alive) return "";
       const k = RJ.settings.keys;
+      if (RJ.simple()) return this.t > 30 ? "" : `Shoot the yellow weak points · ${RJ.keyLabel(k.target)} picks the next one · ${RJ.keyLabel(k.flares)} countermeasures`;
       return `Shoot the yellow weak points · ${RJ.keyLabel(k.target)} cycles them · hold ${RJ.keyLabel(k.camera)} to padlock · ${RJ.keyLabel(k.flares)} flares beat fire, ${RJ.keyLabel(k.chaff)} chaff beats lightning`;
     }
     showResults() {

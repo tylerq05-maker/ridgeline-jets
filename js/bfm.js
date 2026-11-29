@@ -208,6 +208,7 @@
     }
     if (B.lastInc.size > 40) { const keep = new Set(pl.incoming); for (const m of B.lastInc) if (!keep.has(m)) B.lastInc.delete(m); }
     for (let i = B.launches.length - 1; i >= 0; i--) { const L = B.launches[i]; L.t += dt; if (L.t > 3 && !pl.incoming.includes(L.m)) B.launches.splice(i, 1); }
+    if (RJ.simple()) simpleHelp(dt, pl, camMode);
     // gun buzz
     if (pl.firing && pl.alive) { gunBuzz -= dt; if (gunBuzz <= 0) { gunBuzz = 0.1; B.rumble(0.08, 0.3, 110); } } else gunBuzz = 0;
     // kill-cam letterbox
@@ -219,6 +220,51 @@
       lb.classList.toggle("on", kill);
       if (kill && B.lastKill) lb.querySelector("b").textContent = B.lastKill;
     }
+  };
+  /* ---------------- simple controls: help that appears by itself ---------------- */
+  const seen = (() => { try { return JSON.parse(localStorage.getItem("rj-tips") || "{}"); } catch (e) { return {}; } })();
+  function tip(id, title, sub) {
+    if (seen[id]) return; seen[id] = 1;
+    try { localStorage.setItem("rj-tips", JSON.stringify(seen)); } catch (e) { /* private window */ }
+    RJ.ui.flash(title, sub, 3.2);
+  }
+  let offT = 0, autoPadT = 0, autoCool = 0;
+  function simpleHelp(dt, pl, camMode) {
+    const m = RJ.game.mode; if (!m || !pl.alive || m.spectator || !(m.kind === "fight" || m.armed)) return;
+    const K = (a) => RJ.keyLabel(RJ.settings.keys[a]);
+    if (pl.incoming.length) tip("cm", "MISSILE INBOUND", `Press ${K("flares")} for countermeasures, then turn hard`);
+    if (pl.locked) tip("lock", "LOCKED ON", `Press ${K("missile")} to fire a missile`);
+    if (pl.target && pl.target.alive && pl.target.pos.distanceTo(pl.pos) < 1100) tip("guns", "IN GUN RANGE", `Hold ${K("guns")}: put the circle on the target`);
+    // a short automatic padlock when your target has been off screen for a while (chase view only)
+    autoCool = Math.max(0, autoCool - dt);
+    const t = pl.target, cam = RJ.camera;
+    if (t && t.alive && cam && camMode === "chase") {
+      const v = tv.copy(t.pos).project(cam), off = v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1;
+      offT = off ? offT + dt : 0;
+      if (!B.padlock && offT > 2.2 && autoCool <= 0 && t.pos.distanceTo(pl.pos) < 6000) { B.padlock = true; B.autoPad = true; autoPadT = 2.2; RJ.emit("padlock", true); if (RJ.view && RJ.view.cam) { RJ.view.cam.set(RJ.view.cam.mode); RJ.view.cam.padIn = true; } }
+    }
+    if (B.autoPad) {
+      autoPadT -= dt;
+      if (autoPadT <= 0 || !t || !t.alive) { B.padlock = false; B.autoPad = false; autoCool = 9; offT = 0; RJ.emit("padlock", false); if (RJ.view && RJ.view.cam) RJ.view.cam.set(RJ.view.cam.mode); }
+    }
+  }
+  /** First flight with simple controls: the six keys you need, on one card. */
+  B.howTo = function () {
+    if (!RJ.simple() || seen.card || RJ.isTouch) return;
+    seen.card = 1; try { localStorage.setItem("rj-tips", JSON.stringify(seen)); } catch (e) { /* none */ }
+    const K = (a) => RJ.keyLabel(RJ.settings.keys[a]);
+    const el = document.createElement("div"); el.id = "howto";
+    el.innerHTML = `<b>HOW TO FIGHT</b><ul>
+      <li><kbd>${K("pitchUp")}</kbd><kbd>${K("rollLeft")}</kbd><kbd>${K("pitchDown")}</kbd><kbd>${K("rollRight")}</kbd> fly</li>
+      <li><kbd>${K("afterburner")}</kbd> afterburner</li><li><kbd>${K("guns")}</kbd> guns</li>
+      <li><kbd>${K("missile")}</kbd> missile, when LOCK shows</li><li><kbd>${K("flares")}</kbd> countermeasures</li><li><kbd>${K("target")}</kbd> next target</li></ul>
+      <small>Click to close · more keys in Settings → Controls → Pro</small>`;
+    const st = document.createElement("style");
+    st.textContent = `#howto{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:40;background:rgba(8,12,18,.86);border:1px solid rgba(141,255,176,.5);border-radius:10px;padding:18px 22px;color:#e8f2ff;font:14px/1.5 system-ui,sans-serif;min-width:260px;cursor:pointer;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+      #howto b{letter-spacing:.18em;color:#8dffb0}#howto ul{list-style:none;margin:10px 0;padding:0;display:grid;gap:6px}#howto kbd{display:inline-block;min-width:22px;text-align:center;margin-right:3px;padding:2px 6px;border:1px solid rgba(255,255,255,.35);border-bottom-width:2px;border-radius:4px;font:12px ui-monospace,monospace}#howto small{opacity:.65}`;
+    document.head.appendChild(st); document.body.appendChild(el);
+    const close = () => { el.remove(); st.remove(); };
+    el.onclick = close; setTimeout(close, 9000);
   };
   RJ.on("destroyed", (d) => {
     if (d.by && d.by.isPlayer && d.ac !== d.by) {
@@ -324,12 +370,17 @@
       if (!pl.incoming.includes(L.m)) continue;
       const m = L.m, d = m.pos.distanceTo(pl.pos), hr = B.clock(pl, m.pos);
       x.fillStyle = RED; x.strokeStyle = RED;
-      if (L.t < 2.5) { if (blink || L.t < 0.6) text(`MISSILE · LAUNCH · ${L.h} O'CLOCK`, W / 2, ly, "center", small ? 16 : 20); }
-      else text(`${L.kind === "ir" ? "HEAT" : "RADAR"} MISSILE  ${hr} O'CLK  ${(d / 1000).toFixed(1)} KM`, W / 2, ly, "center", small ? 12 : 14);
+      if (L.t < 2.5) {
+        // several launches at once: one line ("2 MISSILES"), shown for the newest
+        const fresh = B.launches.filter((q) => q.t < 2.5 && pl.incoming.includes(q.m));
+        if (fresh[fresh.length - 1] !== L) continue;
+        if (blink || L.t < 0.6) text(`${fresh.length > 1 ? fresh.length + " MISSILES" : "MISSILE"} · LAUNCH · ${L.h} O'CLOCK`, W / 2, ly, "center", small ? 16 : 20);
+      }
+      else text(RJ.simple() ? `MISSILE  ${hr} O'CLOCK  ${(d / 1000).toFixed(1)} KM  ·  ${RJ.keyLabel(RJ.settings.keys.flares)} COUNTERMEASURES` : `${L.kind === "ir" ? "HEAT" : "RADAR"} MISSILE  ${hr} O'CLK  ${(d / 1000).toFixed(1)} KM`, W / 2, ly, "center", small ? 12 : 14);
       ly += small ? 20 : 24;
     }
     // 4. target data panel + launch zone
-    if (pl.target && pl.target.alive && fight) { tdBox(x, h); dlzBar(x, h, blink); }
+    if (pl.target && pl.target.alive && fight && !RJ.simple()) { tdBox(x, h); dlzBar(x, h, blink); }
     // energy coaching (Arthur): too slow in a fight, or a shot taken outside the zone
     if (fight && RJ.companion && RJ.companion.coach && pl.target && pl.target.alive) coach(pl);
     // 5. padlock tag
@@ -397,7 +448,7 @@
     const { W, Hh, text, pl, small } = h;
     // wide screens: its own scope above the radar; narrow screens and touch: a threat ring around the radar scope
     const Rr = small ? 52 : 74, rox = RJ.isTouch ? W - Rr - 20 : Rr + 22, roy = RJ.isTouch ? Rr + 96 : Hh - Rr - 26;
-    const own = W >= 1100 && !RJ.isTouch && pl.spec.radar;
+    const own = W >= 1100 && !RJ.isTouch && pl.spec.radar && !RJ.simple();
     const R = own ? 56 : Rr + 16;
     const ox = own ? rox : rox, oy = own ? roy - Rr - R - 16 : roy;
     x.save();

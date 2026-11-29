@@ -665,6 +665,7 @@
     clock.getDelta();
     RJ.audio.welcome(kind);
     if (RJ.companion && !mode.spectator && !mode.customFrame) RJ.companion.start(kind);
+    if (RJ.bfm && RJ.bfm.howTo && (mode.kind === "fight") && !mode.spectator) setTimeout(() => { if (RJ.game.mode === mode && RJ.state.mode === "playing") RJ.bfm.howTo(); }, 4200);
     if (RJ.lever.el && !mode.spectator && !mode.customFrame) RJ.lever.el.style.display = "";
   };
   RJ.restartGame = function () { const c = RJ.game.config; if (c) RJ.startGame(c.kind, c.opts); };
@@ -772,7 +773,7 @@
       if (mode.kind === "fight" || mode.armed) { // Free Flight with living airspace: missiles and targeting work too
         if (mode.command) for (const [k, o] of [["wingAttack", "attack"], ["wingCover", "cover"], ["wingForm", "form"], ["wingDefend", "defend"]]) if (I.action(k)) mode.command(o);
         if (!RJ.bfm && I.action("target")) RJ.combat.cycleTarget(pl);
-        if (!pl.target || !pl.target.alive) RJ.combat.autoTarget(pl);
+        if (!pl.target || !pl.target.alive) { const t = RJ.simple() && RJ.bfm ? RJ.bfm.threat(pl) : null; if (t) { pl.target = t; pl.lockT = 0; pl.locked = false; } else RJ.combat.autoTarget(pl); }
         if ((!pl.target || !pl.target.alive) && mode.armed && RJ.airspace.noseTarget) { const t = RJ.airspace.noseTarget(pl); if (t) { pl.target = t; pl.lockT = 0; pl.locked = false; } }
         if (pl.spec.x99 && RJ.x99) { if (I.action("missile")) RJ.x99.fire(pl, false); }
         else if (I.action("missile")) {
@@ -781,10 +782,12 @@
           else if (!RJ.combat.fireMissile(pl)) { RJ.audio.beep(300, 0.12); if (!pl.locked) RJ.ui.flash("NO LOCK", "Keep the target in the seeker cone", 0.9); }
         }
       } else { I.action("missile"); I.action("target"); }
-      if (I.action("flares")) RJ.combat.dropFlares(pl);
-      if (I.action("chaff") && RJ.combat.dropChaff) { if (!RJ.combat.dropChaff(pl) && pl.chaff === 0) RJ.ui.flash("CHAFF OUT", null, 0.8); }
-      if (I.action("glimit") && pl.spec.flight.gmax > 5 && !pl.spec.flight.model) { pl.gOver = !pl.gOver; RJ.ui.flash(pl.gOver ? "G-LIMITER OFF" : "G-LIMITER ON", pl.gOver ? "More pull — watch for overstress" : "Airframe protected", 1.2, pl.gOver); RJ.audio.beep(pl.gOver ? 600 : 1000, 0.08, 0.05); }
-      if (!pl.spec.x99 && I.action("weapon") && (mode.kind === "fight" || mode.armed) && pl.spec.msl.n) RJ.combat.selectWeapon(pl);
+      const simple = RJ.simple();
+      if (I.action("flares")) { RJ.combat.dropFlares(pl); if (simple && RJ.combat.dropChaff) RJ.combat.dropChaff(pl); } // simple: one key drops flares and chaff
+      if (simple) { pl.gOver = false; I.action("chaff"); I.action("glimit"); if (!pl.spec.x99) { I.action("weapon"); pl.wsel = pl.wselLesson || null; } }
+      if (!simple && I.action("chaff") && RJ.combat.dropChaff) { if (!RJ.combat.dropChaff(pl) && pl.chaff === 0) RJ.ui.flash("CHAFF OUT", null, 0.8); }
+      if (!simple && I.action("glimit") && pl.spec.flight.gmax > 5 && !pl.spec.flight.model) { pl.gOver = !pl.gOver; RJ.ui.flash(pl.gOver ? "G-LIMITER OFF" : "G-LIMITER ON", pl.gOver ? "More pull — watch for overstress" : "Airframe protected", 1.2, pl.gOver); RJ.audio.beep(pl.gOver ? 600 : 1000, 0.08, 0.05); }
+      if (!simple && !pl.spec.x99 && I.action("weapon") && (mode.kind === "fight" || mode.armed) && pl.spec.msl.n) RJ.combat.selectWeapon(pl);
       if (I.action("mslcam")) RJ.missileCam(pl);
       if (cam.temp && cam.temp.kind === "msl" && (pl.incoming.length || pl.agl < 120)) { cam.temp = null; cam.set(cam.mode, true); RJ.camSlow = 1; RJ.ui.flash("MISSILE CAM OFF", pl.incoming.length ? "Missile inbound!" : "Low altitude", 1); }
     }

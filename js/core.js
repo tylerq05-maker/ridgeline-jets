@@ -64,7 +64,7 @@ window.RJ = window.RJ || {};
   const DEFAULTS = {
     quality: "high", shadows: true, viewDist: 1, clouds: 1,
     bloom: true, motionBlur: true, heatHaze: true, dof: true, fxaa: true, aa: "smaa", realSky: false, waterReflect: true, cloudShadows: true, volClouds: true, exposure: 1,
-    master: 0.8, engineVol: 0.8, envVol: 0.7, sfxVol: 0.85, voiceVol: 0.9, voiceName: "", voiceRate: 0.95, voicePitch: 0.96, compOn: true, compChat: "normal", compVol: 0.9, compVoice: "", compMic: true, compFollow: true, novaServer: "", muted: false, rumble: true, adaptive: true, radioVoice: true,
+    master: 0.8, engineVol: 0.8, envVol: 0.7, sfxVol: 0.85, voiceVol: 0.9, voiceName: "", voiceRate: 0.95, voicePitch: 0.96, compOn: true, compChat: "normal", compVol: 0.9, compVoice: "", compMic: true, compFollow: true, novaServer: "", muted: false, controls: "simple", rumble: true, adaptive: true, radioVoice: true,
     invert: false, sens: 1, touchSens: 1, assist: true,
     cam: "chase", fov: 68, shake: true, boomCam: "inset", killCam: true,
     hud: true, hudColor: "green", units: "mph", ghosts: true, fpsLimit: "0", showFps: false, dynRes: true, sunFx: true, musicVol: 0.5,
@@ -79,7 +79,11 @@ window.RJ = window.RJ || {};
   if (!["low", "medium", "high", "ultra"].includes(RJ.settings.quality)) RJ.settings.quality = "high";
   /** Speed in the player's chosen unit. */
   RJ.speedUnit = () => ({ mph: ["MPH", 2.23694], kt: ["KT", 1.94384], kmh: ["KM/H", 3.6] }[RJ.settings.units] || ["MPH", 2.23694]);
-  RJ.saveSettings = () => { RJ.store.set("settings", RJ.settings); RJ.emit("settings"); };
+  /** Simple controls (the default): one countermeasure key, automatic missile choice, G-limiter always on, a cleaner HUD. */
+  RJ.simple = () => RJ.settings.controls !== "pro";
+  const simpleClass = () => document.body && document.body.classList.toggle("simple-ctl", RJ.simple());
+  if (document.readyState === "loading") addEventListener("DOMContentLoaded", simpleClass); else simpleClass();
+  RJ.saveSettings = () => { simpleClass(); RJ.store.set("settings", RJ.settings); RJ.emit("settings"); };
   RJ.resetKeys = () => { RJ.settings.keys = { ...RJ.DEFAULT_KEYS }; RJ.saveSettings(); };
   RJ.keyLabel = (k) => ({ space: "Space", shift: "Shift", escape: "Esc", arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", pageup: "PgUp", pagedown: "PgDn", backspace: "Backspace", control: "Ctrl", alt: "Alt", enter: "Enter", tab: "Tab" }[k] || (k.length === 1 ? k.toUpperCase() : k));
 

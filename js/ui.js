@@ -32,6 +32,12 @@
           row(kb("afterburner"), "<b>Afterburner</b>: hold for a big burst of speed"),
           row(kb("airbrake"), "<b>Air brake</b>: hold to slow down (wheel brakes on the ground)"),
           row(kb("gear"), "<b>Landing gear</b> up / down")]) +
+        (RJ.simple() ? card("Fight (simple controls)", [
+          row(kb("guns"), "<b>Guns</b>: hold to fire"),
+          row(kb("missile"), "<b>Missile</b>: fires when LOCK shows (the right missile is picked for you)"),
+          row(kb("flares"), "<b>Countermeasures</b>: flares and chaff, when a missile is coming"),
+          row(kb("target"), "<b>Next target</b>"),
+          row(k("Settings"), "Want more? Switch <b>Controls</b> to <b>Pro</b> in Settings")]) :
         card("Fight", [
           row(kb("guns"), "<b>Guns</b>: hold to fire"),
           row(kb("missile"), "<b>Missile</b>: fires at your locked target"),
@@ -42,7 +48,7 @@
           row(kb("chaff"), "<b>Chaff</b>: beat radar missiles (and turn 90° to them: the notch)"),
           row(kb("glimit"), "<b>G-limiter</b> off / on: more pull, but you can bend the airframe"),
           row(kb("mslcam"), "<b>Missile cam</b>: ride your last missile to the target"),
-          row(kb("dodge"), "<b>X-99 only</b>: vector-dodge")]) +
+          row(kb("dodge"), "<b>X-99 only</b>: vector-dodge")])) +
         card("Stunts", [
           row(kb("cobra"), "<b>Pugachev's Cobra</b> (F-22, Super Hornet, YF-23)"),
           row(kb("kulbit"), "<b>Kulbit</b>: backflip in place (F-22)"),
@@ -557,6 +563,7 @@
       h += row("Camera shake", "Afterburner, guns, G-load, turbulence, the sound barrier and explosions", toggle("shake"));
       h += row("Sonic boom camera", "Replay the boom from outside without taking control away", chipCtl("boomCam", [["inset", "Inset view"], ["full", "Full screen"], ["off", "Off"]]));
       h += row("Kill cam", "Slow-motion shot of the wreck when your missile or guns score a kill (skipped when you're low or under attack)", toggle("killCam"));
+      h += row("Controls", "Simple: one countermeasure key, missiles picked for you, cleaner HUD. Pro: flares and chaff apart, missile switching, G-limiter override, full combat HUD", chipCtl("controls", [["simple", "Simple"], ["pro", "Pro"]]));
       h += row("Gamepad rumble", "Hits, near misses, blasts and the gun shake your controller", toggle("rumble"));
       h += row("Adaptive enemies", "Dogfight pilots get sharper while you keep winning and ease off when you keep losing", toggle("adaptive"));
       h += row("Radio voices", "Wingmen and bandits speak their radio calls (always written in the feed)", toggle("radioVoice"));

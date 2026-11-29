@@ -292,7 +292,7 @@
     objective() {
       const pl = this.player; if (!pl || !pl.alive) return "";
       const k = RJ.settings.keys;
-      return `${this.ace.call}: ${this.ace.trick.split(".")[0]}. · ${RJ.keyLabel(k.weapon)} SRM/MRM · ${RJ.keyLabel(k.chaff)} chaff`;
+      return RJ.simple() ? `${this.ace.call}: ${this.ace.trick.split(".")[0]}.` : `${this.ace.call}: ${this.ace.trick.split(".")[0]}. · ${RJ.keyLabel(k.weapon)} SRM/MRM · ${RJ.keyLabel(k.chaff)} chaff`;
     }
     status() {
       const A = RJ.combat.aircraft, red = A.filter((a) => a.alive && a.team === "red").length;
@@ -359,7 +359,7 @@
       if (L.id === "lock") {
         this.d1 = drone(this, base.clone().addScaledVector(fwd, 6500).addScaledVector(side, 300), fwd, 0, "Drone 1");
         this.d2 = drone(this, base.clone().addScaledVector(fwd, 9000).addScaledVector(side, -600).add(V3(0, 200, 0)), fwd, 0, "Drone 2");
-        pl.wsel = "radar";
+        pl.wsel = pl.wselLesson = "radar";
       } else if (L.id === "guns") {
         this.d1 = drone(this, base.clone().addScaledVector(fwd, 900).add(V3(0, 40, 0)), fwd, 0.35, "Drone");
         this.d1.place(this.d1.pos, Math.atan2(-fwd.x, -fwd.z), pl.speed * 0.9);
@@ -386,7 +386,7 @@
       return {
         lock: `Lesson one, sir. Two drones ahead. Lock the first with ${K("target")} and watch the launch zone bar right of centre. When the caret is inside the zone and it says LOCK, fire a radar missile with ${K("missile")}.`,
         guns: `Guns. Close behind the drone. The circle is the gun sight: it shows where your rounds will be. Put it on him and hold ${K("guns")}. It flashes SHOOT when you're on.`,
-        defend: `Missile defence. Someone's about to fire a radar missile at you. When it comes, turn until it's at your three or nine o'clock, and drop chaff with ${K("chaff")}. That's a notch.`,
+        defend: `Missile defence. Someone's about to fire a radar missile at you. When it comes, turn until it's at your three or nine o'clock, and drop countermeasures with ${K(RJ.simple() ? "flares" : "chaff")}. That's a notch.`,
         corner: `Corner speed. The green caret on your speed tape is the speed this jet turns best at. Pull hard, above five G, and use the throttle to stay inside the bracket. Fifteen seconds will do.`,
         bfm: `Your first real fight, sir. Guns only, head-on. Don't turn with him slow. Use the vertical and keep near corner speed. Hold ${K("camera")} to padlock him if you lose sight.`
       }[this.L.id];
@@ -399,9 +399,9 @@
       if (!pl.alive) { this.end(false); return; }
       if (L.id === "lock") {
         if (this.step === 0 && !this.d1.alive) {
-          this.step = 1; pl.wsel = "ir";
+          this.step = 1; pl.wsel = pl.wselLesson = "ir";
           // bring drone 2 into heat-seeker reach: 3.5 km ahead, a little off the nose, same heading as you
-          if (this.d2.alive) this.d2.place(pl.pos.clone().addScaledVector(pl.fwd, 3600).addScaledVector(pl.right, 500).add(V3(0, 120, 0)), yawFromDir(V3(pl.fwd.x, 0, pl.fwd.z).normalize()), pl.speed * 0.8); this.say(`Splash. Now the heat seeker: press ${RJ.keyLabel(RJ.settings.keys.weapon)} to switch to SRM, get inside about four kilometres and fire at the second drone.`);
+          if (this.d2.alive) this.d2.place(pl.pos.clone().addScaledVector(pl.fwd, 3600).addScaledVector(pl.right, 500).add(V3(0, 120, 0)), yawFromDir(V3(pl.fwd.x, 0, pl.fwd.z).normalize()), pl.speed * 0.8); this.say(`Splash. Now the heat seeker: ${RJ.simple() ? "I've switched you to it" : `press ${RJ.keyLabel(RJ.settings.keys.weapon)} to switch to SRM`}. Get inside about four kilometres and fire at the second drone.`);
         }
         if (this.step === 1 && !this.d2.alive) this.pass();
       } else if (L.id === "guns") {
@@ -431,7 +431,7 @@
       const L = this.L;
       if (L.id === "corner") return `At corner speed, above 5 G: ${Math.min(15, this.prog).toFixed(1)} / 15 s`;
       if (L.id === "defend") return `Missiles beaten: ${(this.beat.radar ? 1 : 0) + (this.beat.ir ? 1 : 0)} / 2 · radar: beam it + chaff · heat: flares + break`;
-      if (L.id === "lock") return this.step === 0 ? "Lock drone 1 (T) · fire a radar missile (MRM) inside the launch zone" : "Switch to SRM (Z) · close in · fire a heat seeker at drone 2";
+      if (L.id === "lock") return this.step === 0 ? "Lock drone 1 (T) · fire a missile (X) when it says LOCK" : RJ.simple() ? "Close in · fire a heat seeker at drone 2" : "Switch to SRM (Z) · close in · fire a heat seeker at drone 2";
       return this.line ? this.line.split(".")[0] : "";
     }
     status() { return `<b>DOGFIGHT SCHOOL · ${CP.LESSONS.indexOf(this.L) + 1} OF 5</b>${esc(this.L.name)}`; }

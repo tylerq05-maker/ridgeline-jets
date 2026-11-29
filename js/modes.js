@@ -623,7 +623,9 @@
       const pl = this.player;
       if (!pl.alive) return this.spectate ? `Spectating ${this.spectate.callsign}` : "";
       const k = RJ.settings.keys;
+      if (RJ.simple() && this.t > 25) return ""; // simple: the hint goes away once you know the keys
       if (!pl.spec.msl.n) return `${RJ.keyLabel(k.guns)} guns · ${RJ.keyLabel(k.target)} next target. Get on their six and lead the target.`;
+      if (RJ.simple()) return `${RJ.keyLabel(k.guns)} guns · ${RJ.keyLabel(k.missile)} missile when it says LOCK · ${RJ.keyLabel(k.flares)} countermeasures · ${RJ.keyLabel(k.target)} next target`;
       return `${RJ.keyLabel(k.target)} target · ${RJ.keyLabel(k.missile)} missile once LOCK shows · ${RJ.keyLabel(k.guns)} guns · ${RJ.keyLabel(k.flares)} flares`;
     }
     dispose() { }

@@ -257,7 +257,7 @@
       const acc = pl._acc || 0, tr = RJ.clamp(acc * 4 * SU[1] * ppu, -h / 2 + 18, h / 2 - 18);
       if (Math.abs(tr) > 2) { x.strokeStyle = C; x.lineWidth = 2.4; x.beginPath(); x.moveTo(lx + 42, cy); x.lineTo(lx + 42, cy - tr); x.stroke(); }
       x.restore();
-      if (RJ.game.mode && RJ.game.mode.kind === "fight") text(near ? "CORNER" : kt < cornerKt ? "SLOW" : "FAST", lx, cy - 22, "center", 11);
+      if (RJ.game.mode && RJ.game.mode.kind === "fight" && !RJ.simple()) text(near ? "CORNER" : kt < cornerKt ? "SLOW" : "FAST", lx, cy - 22, "center", 11);
     }
     const box = (px, val, lab, align) => {
       x.fillStyle = "rgba(0,0,0,0.35)"; x.fillRect(px - 42, cy - 15, 84, 28); x.fillStyle = x.strokeStyle;
@@ -318,12 +318,13 @@
     if (pl.input && pl.input.brake) parts.push(pl.onGround ? "WHEEL BRAKES" : "SPEED BRAKE");
     if (pl.spec.msl.n) {
       const inf = RJ.game.mode && RJ.game.mode.infMsl, av = RJ.combat.avail && !pl.spec.x99 ? RJ.combat.avail(pl) : null;
-      if (av && av.ir && (av.radar || pl.spec.msl.n > av.ir)) {
+      if (RJ.simple()) parts.push(`MSL ${inf ? "∞" : pl.missiles}`);
+      else if (av && av.ir && (av.radar || pl.spec.msl.n > av.ir)) {
         const sel = RJ.combat.kindFor(pl, pl.target);
         parts.push(`${sel === "ir" ? "▸" : ""}SRM ${inf ? "∞" : av.ir}  ${sel === "radar" ? "▸" : ""}MRM ${inf ? "∞" : av.radar}`);
       } else parts.push(`${av && av.ir ? "SRM" : "MSL"} ${inf ? "∞" : pl.missiles}`);
     }
-    if (pl.spec.flares) parts.push(`FLR ${pl.flares}  CHF ${pl.chaff == null ? pl.spec.flares : pl.chaff}`);
+    if (pl.spec.flares) parts.push(RJ.simple() ? `CM ${pl.flares}` : `FLR ${pl.flares}  CHF ${pl.chaff == null ? pl.spec.flares : pl.chaff}`);
     if (pl.gOver) parts.push("G-LIM OFF");
     text(parts.join("   "), W / 2, y, "center", small ? 12 : 14);
     if (pl.vstatus) text(pl.vstatus, W / 2, y - (pl.overheated ? 40 : 20), "center", small ? 12 : 13);
