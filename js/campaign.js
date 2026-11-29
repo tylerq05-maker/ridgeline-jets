@@ -398,7 +398,11 @@
       const pl = this.player, L = this.L;
       if (!pl.alive) { this.end(false); return; }
       if (L.id === "lock") {
-        if (this.step === 0 && !this.d1.alive) { this.step = 1; pl.wsel = "ir"; this.say(`Splash. Now the heat seeker: press ${RJ.keyLabel(RJ.settings.keys.weapon)} to switch to SRM, get inside about four kilometres and fire at the second drone.`); }
+        if (this.step === 0 && !this.d1.alive) {
+          this.step = 1; pl.wsel = "ir";
+          // bring drone 2 into heat-seeker reach: 3.5 km ahead, a little off the nose, same heading as you
+          if (this.d2.alive) this.d2.place(pl.pos.clone().addScaledVector(pl.fwd, 3600).addScaledVector(pl.right, 500).add(V3(0, 120, 0)), yawFromDir(V3(pl.fwd.x, 0, pl.fwd.z).normalize()), pl.speed * 0.8); this.say(`Splash. Now the heat seeker: press ${RJ.keyLabel(RJ.settings.keys.weapon)} to switch to SRM, get inside about four kilometres and fire at the second drone.`);
+        }
         if (this.step === 1 && !this.d2.alive) this.pass();
       } else if (L.id === "guns") {
         if (!this.d1.alive) this.pass();
@@ -494,9 +498,10 @@
   .mu-rank i{display:block;height:6px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden}.mu-rank em{display:block;height:100%;background:var(--accent,#ffb81c)}
   .mu-hint{opacity:.6;font-size:12px;margin:8px 0 0}
   @media (max-width:600px){.mu-aces,.mu-lessons{grid-template-columns:1fr 1fr}.mu-ace .tr{display:none}}`;
+  function css() { if ($("mu-css")) return; const st = document.createElement("style"); st.id = "mu-css"; st.textContent = CSS; document.head.appendChild(st); }
   function build() {
+    css();
     if ($("scr-aces")) return;
-    const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
     const el = document.createElement("div");
     el.className = "screen scrim-left"; el.id = "scr-aces"; el.hidden = true;
     el.innerHTML = `<div class="panel setup">
@@ -533,6 +538,7 @@
   CP.show = function () { CP.render(); RJ.ui.show("scr-aces"); };
   // main menu button
   function addButton() {
+    css();
     if (RJ.ui && RJ.ui.showResults && !RJ.ui._muWrap) { const o = RJ.ui.showResults; RJ.ui.showResults = function (r) { injectDebrief(""); return o.call(this, r); }; RJ.ui._muWrap = true; }
     const modes = document.querySelector("#scr-main .modes");
     if (!modes || $("btn-aces")) return;

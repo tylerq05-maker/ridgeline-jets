@@ -96,15 +96,19 @@
     clipAll(ac.mesh, ac._wkPlanes, true);
     if (warmed.has(ac.id) || !RJ.camera) return;
     warmed.add(ac.id);
+    // the first jet of each type is drawn for a few frames even if it is off screen, so its clipped wreck shaders
+    // exist before the first kill (a jet shot down before it was ever seen would otherwise compile them then)
+    const unculled = [];
+    ac.mesh.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; unculled.push(o); } });
+    warmKeep.push({ restore: unculled, n: 3 });
     const part = cloneAirframe(ac.mesh);
     clipAll(part, [ALWAYS(), ALWAYS(), ALWAYS()], false);
-    part.traverse((o) => { o.castShadow = false; });
-    part.position.copy(RJ.camera.position).addScaledVector(tv.set(0, 0, -1).applyQuaternion(RJ.camera.quaternion), 40);
+    // drawn for two real frames (renderer.compile ignores clipping, so it can't build these): never culled, every
+    // fragment clipped, so it compiles its shaders without ever being seen; then removed but not disposed
+    part.traverse((o) => { o.castShadow = false; o.frustumCulled = false; });
+    part.position.copy(RJ.camera.position);
     RJ.scene.add(part);
-    // compile its shaders now (no frustum culling in compile), then keep it out of the scene but undisposed
-    const R = RJ.view && RJ.view.renderer;
-    try { if (R && R.compile) R.compile(RJ.scene, RJ.camera); } catch (e) { /* drawn once instead */ }
-    warmKeep.push({ obj: part, n: 2 });
+    warmKeep.push({ obj: part, n: 3 });
   };
   /** Tear a part off a jet that has just been shot down. */
   WK.tear = function (ac) {
@@ -186,7 +190,13 @@
   /** After the frame's interpolation: put every clip plane on the airframe as it will be drawn. */
   WK.sync = function () {
     for (const ac of RJ.combat.aircraft) if (!ac._wkPrep && ac.alive) WK.prep(ac);
-    for (let i = warmKeep.length - 1; i >= 0; i--) { const w = warmKeep[i]; if (--w.n <= 0) { RJ.scene.remove(w.obj); w.done = true; warmKeep.splice(i, 1); } } // removed, not disposed: the shaders stay compiled
+    for (let i = warmKeep.length - 1; i >= 0; i--) {
+      const w = warmKeep[i];
+      if (--w.n > 0) continue;
+      if (w.obj) RJ.scene.remove(w.obj); // removed, not disposed: the shaders stay compiled
+      if (w.restore) for (const o of w.restore) o.frustumCulled = true;
+      warmKeep.splice(i, 1);
+    }
     for (let i = WK.wrecks.length - 1; i >= 0; i--) {
       const w = WK.wrecks[i];
       if (w.ac.state !== "falling") { WK.wrecks.splice(i, 1); continue; }
