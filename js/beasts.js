@@ -537,8 +537,10 @@
           const tf = this.tailFx[+p.frac.slice(3)]; if (tf) tf.g.localToWorld(p.pos.set(0, 1.05, 0));
         } else if (p.bone) { p.bone.getWorldPosition(p.pos); p.pos.addScaledVector(this.fwd, -p.off.z).addScaledVector(this.right, p.off.x); p.pos.y += p.off.y; }
         else p.pos.copy(this.pos).add(tv.set(0, this.H * 0.5, 0));
-        p.vel.copy(p.pos).sub(prev).divideScalar(Math.max(dt, 1e-3));
-        if (p.vel.length() > 2000) p.vel.set(0, 0, 0);
+        // the body's own motion (bone jitter from the animation would throw missile lead-aim hundreds of metres off)
+        p.vel.copy(this.fwd).multiplyScalar(this.speed); p.vel.y = this.vy || 0;
+        // tails and rods are smooth procedural chains: their own (smoothed) swing speed lets missiles lead them
+        if (p.frac && dt > 0) { if (!p._sv) p._sv = V3(); const raw = tv.copy(p.pos).sub(prev).divideScalar(dt); if (raw.length() < 1500) p._sv.lerp(raw, 1 - Math.exp(-dt * 4)); p.vel.copy(p._sv); }
         p.speed = p.vel.length();
         p.fwd.copy(this.fwd); p.right.copy(this.right); p.up.set(0, 1, 0);
         p.agl = p.pos.y - RJ.world.ground(p.pos.x, p.pos.z);
@@ -1062,7 +1064,7 @@
     $("bb-tails").textContent = "✦".repeat(b.def.tails);
     $("bb-stage").textContent = b.alive ? (b.stage === 3 ? "ENRAGED" : "STAGE " + b.stage) : "DOWN";
     $("bb-fill").style.width = (Math.max(0, b.hp / b.maxHp) * 100).toFixed(1) + "%";
-    $("bb-tell").textContent = b.attack ? b.tellText : b.exposed ? "WEAK POINT EXPOSED" : "";
+    $("bb-tell").textContent = !b.alive ? "" : b.attack ? b.tellText : b.exposed ? "WEAK POINT EXPOSED" : "";
   };
 
   /* ======================= THE MODE ======================= */

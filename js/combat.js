@@ -437,13 +437,13 @@
         }
         // the notch: a radar missile loses a target whose closing speed toward it stays near zero (beaming it),
         // quicker when it is looking down at a jet over the ground clutter
-        if ((sk === "radar" || sk === "heavy") && !m.decoyed && T && T.alive && m.t > 1) {
+        if ((sk === "radar" || sk === "heavy") && !m.decoyed && T && T.alive && !T.beastPart && m.t > 1) { // a kilometre-wide beast fills the radar: no notch
           const lookDown = T.pos.y < m.pos.y - 150 && T.agl < 4000;
           if (Math.abs(radial) < 55) m.notchT += dt * (lookDown ? 1.6 : 1); else m.notchT = Math.max(0, m.notchT - dt * 1.5);
           if (m.notchT > 1.2) { m.lost = true; m._how = "notched"; }
         }
         // out of energy: once the motor is out a missile that can't stay well above the target's speed is finished
-        if (m.kin && m.t > m.burn && !m.lost && T && m.speed < Math.max(m.kin.vmin, T.speed * 1.12)) { m.lost = true; m._how = "energy"; }
+        if (m.kin && m.t > m.burn && !m.lost && T && m.speed < Math.max(m.kin.vmin * (T.beastPart ? 0.6 : 1), T.speed * 1.12)) { m.lost = true; m._how = "energy"; }
         // proportional navigation toward a lead point
         const closing = Math.max(80, m.speed - tvel.dot(rel) / Math.max(dist, 1));
         const tgo = dist / closing;
@@ -457,7 +457,7 @@
         m.turn = RJ.damp(m.turn || 0, maxTurn > 0 ? Math.min(ang, maxTurn) / maxTurn : 0, 8, dt); // 1 = pulling at the limit
         m.turnG = (Math.min(ang, maxTurn) / Math.max(dt, 1e-4)) * m.speed / RJ.G0;
         // proximity fuse
-        if (dist < (m.decoyed ? 10 : 14 + (m.target ? m.target.radius * 0.4 : 0))) { detonate(m, i, m.decoyed ? null : m.target); continue; }
+        if (dist < (m.decoyed ? 10 : 14 + (m.target ? m.target.radius * (m.target.beastPart ? 0.85 : 0.4) : 0))) { detonate(m, i, m.decoyed ? null : m.target); continue; }
       }
       // defeated (seduced by a flare or the seeker lost the target): no longer a threat, self-destructs shortly
       if ((m.lost || m.decoyed) && !m._defeated && m.target && m.target.alive) {
