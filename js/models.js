@@ -302,7 +302,7 @@
         m.castShadow = true; m.receiveShadow = true;
         if (Array.isArray(m.material)) m.material = m.material.map((mt) => repaint(pbr(mt, ac), o, M));
         else m.material = repaint(pbr(m.material, ac), o, M);
-        const PJ = /^ace_/.test(livery || "") && RJ.PAINTS && RJ.PAINTS[livery];
+        const PJ = /^(ace|beast)_/.test(livery || "") && RJ.PAINTS && RJ.PAINTS[livery];
         if (PJ && !o.repaint) m.material = Array.isArray(m.material) ? m.material.map((mt) => tint(mt, PJ, livery)) : tint(m.material, PJ, livery);
         const mats = Array.isArray(m.material) ? m.material : [m.material];
         if (mats.some((mt) => mt.userData.rjGlass)) m.castShadow = false;

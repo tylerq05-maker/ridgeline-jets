@@ -179,6 +179,7 @@
     if (pl.alive) {
       warnings(pl, s, cam);
       if (RJ.bfm) RJ.bfm.hud(x, { W, Hh, proj, text, edgeArrow, pl, cam, C, small, s });
+      if (RJ.beasts && RJ.beasts.list.length) RJ.beasts.hud(x, { W, Hh, proj, text, pl, cam });
       radar(pl, s, C, small);
       health(pl, C, small);
     }

@@ -742,14 +742,14 @@
     const leaveHangar = () => {
       RJ.state.mode = "menu";
       const f = UI.hangar.from;
-      if (f === "free") { UI.renderFree(); UI.show("scr-free"); } else if (f === "fight") { UI.renderFight(); UI.show("scr-fight"); } else if (f === "aces" && RJ.campaign) { RJ.campaign.show(); } else if (f === "chal") { UI.renderChal(); UI.show("scr-chal"); } else if (f === "mp") { UI.renderMP(); UI.show("scr-mp"); } else { UI.refreshMain(); UI.show("scr-main"); }
+      if (f === "free") { UI.renderFree(); UI.show("scr-free"); } else if (f === "fight") { UI.renderFight(); UI.show("scr-fight"); } else if (f === "aces" && RJ.campaign) { RJ.campaign.show(); } else if (f === "beasts" && RJ.beasts) { RJ.beasts.show(); } else if (f === "chal") { UI.renderChal(); UI.show("scr-chal"); } else if (f === "mp") { UI.renderMP(); UI.show("scr-mp"); } else { UI.refreshMain(); UI.show("scr-main"); }
     };
     $("hg-back").onclick = () => { UI.click(); leaveHangar(); };
     $("hg-select").onclick = () => {
       UI.click();
       const id = UI.hangar.sel, f = UI.hangar.from;
       if (f === "free") UI.freeSel.aircraft = id;
-      else if (f === "fight" || f === "aces") UI.fightSel.aircraft = id;
+      else if (f === "fight" || f === "aces" || f === "beasts") UI.fightSel.aircraft = id;
       else if (f === "chal") UI.chalSel.aircraft = id;
       else if (f === "mp") { RJ.settings.aircraft = id; RJ.saveSettings(); if (RJ.mp.inLobby()) RJ.mp.set({ ac: id }); }
       if (RJ.isUnlocked(id) && f !== "free") { RJ.settings.aircraft = id; RJ.saveSettings(); }

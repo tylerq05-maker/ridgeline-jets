@@ -648,9 +648,9 @@
     RJ.state.mode = "loading";
     RJ.ui.gameChrome(false);
     RJ.ui.show("scr-loading");
-    setLoad(0, kind === "mp" ? "Joining your squad…" : kind === "fight" || kind === "ace" || kind === "school" ? "Briefing pilots and generating the arena…" : kind === "combatsim" ? "Fuelling both jets and clearing the airspace…" : kind === "drag" ? "Preparing the strip…" : kind === "challenge" ? "Laying out the course…" : "Generating terrain…");
+    setLoad(0, kind === "mp" ? "Joining your squad…" : kind === "beast" ? "Something enormous is waking up…" : kind === "fight" || kind === "ace" || kind === "school" ? "Briefing pilots and generating the arena…" : kind === "combatsim" ? "Fuelling both jets and clearing the airspace…" : kind === "drag" ? "Preparing the strip…" : kind === "challenge" ? "Laying out the course…" : "Generating terrain…");
     RJ.fx.clear();
-    const mode = kind === "ace" ? new RJ.campaign.AceFight(opts) : kind === "school" ? new RJ.campaign.Lesson(opts) : kind === "combatsim" ? new RJ.combatsim.CombatSim(opts) : kind === "drag" ? new RJ.drag.DragRace(opts) : kind === "mp" ? new RJ.mp.Multi(opts) : kind === "free" ? new RJ.modes.FreeFlight(opts) : kind === "challenge" ? new RJ.challenges.Challenge(opts) : RJ.modes.isMission(opts.match) ? new RJ.modes.Mission(opts) : opts.match === "war" && RJ.modes.AirWar ? new RJ.modes.AirWar(opts) : new RJ.modes.Dogfight(opts);
+    const mode = kind === "beast" ? new RJ.beasts.BeastHunt(opts) : kind === "ace" ? new RJ.campaign.AceFight(opts) : kind === "school" ? new RJ.campaign.Lesson(opts) : kind === "combatsim" ? new RJ.combatsim.CombatSim(opts) : kind === "drag" ? new RJ.drag.DragRace(opts) : kind === "mp" ? new RJ.mp.Multi(opts) : kind === "free" ? new RJ.modes.FreeFlight(opts) : kind === "challenge" ? new RJ.challenges.Challenge(opts) : RJ.modes.isMission(opts.match) ? new RJ.modes.Mission(opts) : opts.match === "war" && RJ.modes.AirWar ? new RJ.modes.AirWar(opts) : new RJ.modes.Dogfight(opts);
     RJ.game.mode = mode;
     try { await mode.setup((p) => setLoad(p)); }
     catch (e) { console.error(e); RJ.ui.toast("Couldn't start the flight: " + e.message); RJ.quitToMenu(); return; }
@@ -852,6 +852,7 @@
     if (RJ.bfm && !spect) RJ.bfm.frame(dt, player, camMode);
     if (RJ.radio && !spect) RJ.radio.update(dt);
     if (RJ.campaign && !spect) RJ.campaign.frame(dt, player);
+    if (RJ.beasts) RJ.beasts.frame();
     RJ.ui.banner(spect ? null : missileIn ? "missile" : lockedOn ? "lock" : null);
     if (RJ.companion && !spect) RJ.companion.update(dt, player, turb);
     // G-effects

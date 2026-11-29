@@ -46,3 +46,12 @@ CC-BY license and a reachable download was found for the F-22, F-35, F-16, F/A-1
 ## Surface textures and sky (Poly Haven, CC0 — no attribution required)
 - rock_face (cliffs), aerial_grass_rock, aerial_rocks_02, snow_02, aerial_beach_01, concrete_floor_02, aerial_asphalt_01, metal_plate_02, rusty_metal_sheet — https://polyhaven.com (CC0), downscaled to 1K in assets/tex/
 - Kloppenheim 05 HDRI — https://polyhaven.com/a/kloppenheim_05 (CC0), downscaled to 1K (assets/tex/sky_clear_1k.hdr)
+
+## Beast Hunt creatures (assets/beasts/, CC BY 4.0, textures downscaled, materials converted and recoloured in-game)
+- Cinderhound: "Hell Wolf" by Fubbi (electricToy) — https://sketchfab.com/3d-models/hell-wolf-551f8788eb3f4b09b644ddf9b6f76db8
+- Riftmoth: "Animated Flying Fluttering Butterfly Loop" by LasquetiSpice — https://sketchfab.com/3d-models/animated-flying-fluttering-butterfly-loop-80f8d9a6dadc411e89ca366cb0cfb0d9
+- Ironback: "Animated 3D Grey Rhino Running Loop" by LasquetiSpice — https://sketchfab.com/3d-models/animated-3d-grey-rhino-running-loop-2345603eec5e4e54a293c39833684525
+- Voltgeist: "White Tiger (RIGGED ANIMATED)" by CGJAY1111 — https://sketchfab.com/3d-models/white-tiger-rigged-animated-9dd099d283e54f99b7cbd40b531b1a29
+- Mirrorwing: "Animated Dragon Three Motion Loops" by LasquetiSpice — https://sketchfab.com/3d-models/animated-dragon-three-motion-loops-eca98cf6cd084c1596cecf716e110c29
+- Hivecrown: "Mantis" by Seyquil (Leyde) — https://sketchfab.com/3d-models/mantis-dd631c02928540f49bab339c6adbd4ff
+- Aurelion: "phoenix bird" by NORBERTO-3D — https://sketchfab.com/3d-models/phoenix-bird-844ba0cf144a413ea92c779f18912042

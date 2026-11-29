@@ -607,7 +607,7 @@
       event("landing", 20, 1, () => (sink < 2 ? pick(["Touchdown. Like a feather, sir. I'm impressed.", "Beautiful landing.", "I barely felt that one. Well done."]) : sink < 4 ? pick(["Slightly firm, sir, but we're down.", "Touchdown. Serviceable."]) : pick(["That one loosened a few of my circuits, sir.", "We're down. The landing gear would like a word."])), "landed");
     }
     if (RJ.combat.enemiesOf && C.t > 4) for (const e of RJ.combat.enemiesOf(pl)) {
-      if (C.contacts.has(e)) continue;
+      if (C.contacts.has(e) || e.beastPart) continue;
       const d = e.pos.distanceTo(pl.pos);
       if (d < 12000) { C.contacts.add(e); event("contact", 12, 2, () => pick([`Contact, ${clock(pl, e.pos)} o'clock, ${dist(d)}.`, `Bandit, ${clock(pl, e.pos)} o'clock, ${dist(d)} out. I'd lock him with ${RJ.keyLabel(S().keys.target || "t")}.`, `Hostile at ${clock(pl, e.pos)} o'clock, sir.`]), "enemy contact"); }
     }
