@@ -20,7 +20,7 @@ CC-BY license and a reachable download was found for the F-22, F-35, F-16, F/A-1
 - F-22 Raptor — "Lockheed Martin F-22 "Raptor"" by andertan — https://sketchfab.com/3d-models/lockheed-martin-f-22-raptor-7e7b3c372e374dda98e70208d09cfdcf — CC BY 4.0
 - Su-57 Felon — "Sukhoi Su-57 "Felon"" by andertan — https://sketchfab.com/3d-models/sukhoi-su-57-felon-09d546b4355c4fa6882ca46e05069bee — CC BY 4.0
 - SR-71 — "Sr71" by manilov.ap — https://sketchfab.com/3d-models/sr71-908985d8ec544638bcd661bc315597ad — CC BY 4.0
-- B-2 Spirit — "Lowpoly B2 Spirit bomber" by SIpriv — https://sketchfab.com/3d-models/lowpoly-b2-spirit-bomber-2ab3be1422064393a70485ee26e84cbe — CC BY 4.0
+- B-2 Spirit — "B2 Spirit" by dannzjs — https://sketchfab.com/3d-models/b2-spirit-d1fb2607daa44dde8efcdcd870655262 — CC BY 4.0 (assets/aircraft/b2s.glb, used unmodified; replaces the earlier low-poly B-2 by SIpriv)
 - F-35 — "F-35 Lightning II" by CloudHub — https://sketchfab.com/3d-models/f-35-lightning-ii-938c9a60d6894f9090a69e8ea5de2c3d — CC BY 4.0
 - F-117 Nighthawk — "F-117 Nighthawk with GBU-12" by Jeyhun1985 — https://sketchfab.com/3d-models/f-117-nighthawk-with-gbu-12-c9a2211f357d48bbb3d1cd0bc790e4c0 — CC BY 4.0
 - Blue Angels F/A-18 — "Blue Angels FA/18" by Aidan McTaggart — https://sketchfab.com/3d-models/blue-angels-fa18-af0fde87125844bb947322526a9611fe — CC BY 4.0
