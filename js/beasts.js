@@ -25,49 +25,49 @@
   const DIR = "assets/beasts/";
   BH.DEFS = [
     { id: "cinderhound", tails: 1, name: "Cinderhound", title: "The Ember Wolf", file: "cinderhound.glb", kind: "walker",
-      arena: "desert", time: "sunset", weather: "clear", size: 1400, sizeAxis: "z", speed: 110, anim: 0.55, hp: 2600,
+      arena: "desert", time: "sunset", weather: "clear", size: 1400, sizeAxis: "z", speed: 70, anim: 0.55, hp: 2400, dmgK: 0.5,
       tint: { color: 0xa08070, emissive: 0xff5a14, glow: 1.1 }, head: /head/i, chest: /spine1|neck/i, tail: null,
       credit: "Hell Wolf by Fubbi / electricToy (CC BY 4.0)", style: "Stalker",
       story: "When the old desert cities burned in the Glass War, the fires never fully went out. Something crawled from the coals of the deepest one: a wolf of cooling cinder and bone, fourteen hundred metres from snout to tail, still smouldering. Nomads say it hunts by the heat of engines, that it can smell a jet's afterburner forty kilometres away, and that its single tail is the last flame of a city that refused to die. It has never lost a hunt. It has also never been hunted.",
       brief: "Cinderhound, sir. Fourteen hundred metres of burning wolf. It circles low and hunts by heat. Watch for the chest glow before it breathes fire, and stay high when it crouches: it can leap.",
       sig: "Circles you at ground level, then pounces." },
     { id: "riftmoth", tails: 2, name: "Riftmoth", title: "The Lantern of the Rift", file: "riftmoth.glb", kind: "flyer",
-      arena: "clouds", time: "afternoon", weather: "cloudsea", size: 2000, sizeAxis: "x", speed: 80, anim: 0.4, hp: 3300, alt: 1800,
+      arena: "clouds", time: "afternoon", weather: "cloudsea", size: 2000, sizeAxis: "x", speed: 80, anim: 0.4, hp: 3000, dmgK: 0.6, alt: 1800,
       tint: { color: 0x9feaff, emissive: 0x6fe7ff, glow: 0.75, mix: 0.0, metal: 0.35, rough: 0.25, desat: 1 }, head: /neck_end|neck/i, chest: /chest/i,
       credit: "Animated Flying Fluttering Butterfly Loop by LasquetiSpice (CC BY 4.0)", style: "Sky artillery",
       story: "High above the cloud sea there is a tear in the sky that only opens at noon, and once a century something flies out of it. Pilots who have seen the Riftmoth describe crystal wings two kilometres across, scales that hum like a radio between stations, and two long tails trailing light like comets. Its dust scrambles every instrument it touches. The last squadron sent to drive it back came home flying by compass and stopwatch, and only half of them came home.",
       brief: "The Riftmoth, sir. It keeps its distance and turns the sky into a firing range. Its two tails fire crossing beams: fly through the gap, not along them. And stay out of its dust, it blinds our sensors.",
       sig: "Keeps its distance and controls the sky." },
     { id: "ironback", tails: 4, name: "Ironback", title: "The Mountain That Walks", file: "ironback.glb", kind: "walker",
-      arena: "mountains", time: "noon", weather: "scattered", size: 2200, sizeAxis: "z", speed: 150, anim: 0.7, hp: 4800,
+      arena: "mountains", time: "noon", weather: "scattered", size: 2200, sizeAxis: "z", speed: 150, anim: 0.7, hp: 3800, dmgK: 0.7,
       tint: { color: 0xa8b2bc, emissive: 0xff7a1a, glow: 0.22, mix: 0.0, metal: 0.45, rough: 0.5, desat: 0.65 }, head: /^Head/i, chest: /Spine2/i, tail: /^Tail/i,
       credit: "Animated 3D Grey Rhino Running Loop by LasquetiSpice (CC BY 4.0)", style: "Juggernaut",
       story: "Geologists spent forty years mapping a ridge in the high range that moved four centimetres a year. Then one spring it moved four kilometres in an afternoon. Ironback is a rhinoceros the size of a mountain, armoured in plates of raw ore, dragging four tails tipped with iron maces that it swings like flails. It does not hunt. It charges. Whatever is in front of it when it charges, valley, village or jet, simply stops being there.",
       brief: "Ironback, sir. Over two kilometres of armoured rhino. Its hide shrugs off almost everything, so break the four mace tails first. Stay above six hundred metres when it rears up: the slam sends a shockwave through the valley.",
       sig: "Charges the valleys; punishes anyone flying low." },
     { id: "voltgeist", tails: 5, name: "Voltgeist", title: "The Storm Cat", file: "voltgeist.glb", kind: "walker",
-      arena: "nyc", time: "night", weather: "storm", size: 2600, sizeAxis: "z", speed: 70, anim: 0.8, hp: 5600,
+      arena: "nyc", time: "night", weather: "storm", size: 2600, sizeAxis: "z", speed: 70, anim: 0.8, hp: 4400, dmgK: 0.75,
       tint: { color: 0xc8dcff, emissive: 0x7fd0ff, glow: 0.8, mix: 0.0, desat: 0.55 }, head: /c_head/i, chest: /c_chest/i, tail: /c_tail_0[0-7]/i,
       credit: "White Tiger (Rigged Animated) by CGJAY1111 (CC BY 4.0)", style: "Hunter",
       story: "During the great blackout, every lightning rod in the city took a strike at the same second, and the power that came down never went back up. It gathered between the towers into a tiger two and a half kilometres long, its stripes made of arcs and its five tails crowned with lightning rods. Voltgeist does not walk between skyscrapers. It flashes from one to the next, faster than radar can follow, and it hunts anything that flies with a battery in it.",
       brief: "Voltgeist, sir. A tiger made of lightning, and it teleports. When you hear the crackle, it's about to vanish: be ready to hit it the moment it reappears. Chaff will throw off its ball lightning. Keep well clear of it, or it will arc straight into us.",
       sig: "Teleports between towers and strikes from where you aren't looking." },
     { id: "mirrorwing", tails: 6, name: "Mirrorwing", title: "The Glass Serpent", file: "mirrorwing.glb", kind: "flyer",
-      arena: "sf", time: "golden", weather: "scattered", size: 3200, sizeAxis: "x", speed: 260, anim: 0.7, hp: 7200, alt: 1600, chaser: true,
+      arena: "sf", time: "golden", weather: "scattered", size: 3200, sizeAxis: "x", speed: 260, anim: 0.7, hp: 5000, dmgK: 0.8, alt: 1600, chaser: true,
       tint: { color: 0xdce8f0, emissive: 0xa8f0ff, glow: 0.25, metal: 0.85, rough: 0.18, mix: 0.0, desat: 0.75 }, head: /^head/i, chest: /spine_04|spine_03/i, tail: /tail/i,
       credit: "Animated Dragon Three Motion Loops by LasquetiSpice (CC BY 4.0)", style: "Aerial duellist",
       story: "Sailors in the bay used to say that on clear evenings you could see two suns setting, and the second one was flying. Mirrorwing is a winged serpent more than three kilometres across whose scales are polished like mirrors. It fights like a fighter pilot, and the best ones say it learned by watching them. Fire a missile at it and it may send that missile straight back. Chase it and you may find you are chasing your own reflection.",
       brief: "Mirrorwing, sir. It flies like a fighter and its scales reflect missiles while they shine: use the gun then. Its throat is only exposed head-on. Watch out for its twins: only the real one casts a shadow.",
       sig: "Dogfights you, reflects missiles, splits into mirror twins." },
     { id: "hivecrown", tails: 7, name: "Hivecrown", title: "The Mantis Queen", file: "hivecrown.glb", kind: "walker",
-      arena: "nyc", time: "noon", weather: "scattered", size: 2400, sizeAxis: "y", speed: 55, anim: 0.6, hp: 8200,
+      arena: "nyc", time: "noon", weather: "scattered", size: 2400, sizeAxis: "y", speed: 55, anim: 0.6, hp: 5600, dmgK: 0.85,
       tint: { color: 0xb4e48a, emissive: 0xc8ff3a, glow: 0.35, mix: 0.0, rough: 0.45, metal: 0.15, desat: 0.55 }, head: /Head/i, chest: /Spine2/i, tail: /Hips/i,
       credit: "Mantis by Seyquil / Leyde (CC BY 4.0)", style: "Swarm queen",
       story: "The first hive was found in the foundations of a skyscraper that had been sinking a centimetre a day for a hundred years. The second was found in the next one. By the time the city understood, every tower in midtown was hollow, and the queen stood up. Hivecrown is a mantis two and a half kilometres tall, its seven tails heavy with living hives. Its scythes cut towers in half. Its swarms hunt anything warm, and the city has learned that the only safe sky is the one without it.",
       brief: "Hivecrown, sir. A mantis taller than any tower here, and each of its seven tails is a hive. Burst the hives to thin out the swarms, flares will pull the drones off you, and don't get in front of those scythes.",
       sig: "Fills the sky with swarms and cuts down anything in reach." },
     { id: "aurelion", tails: 9, name: "Aurelion", title: "The Ninefold, the Last Light", file: "aurelion.glb", kind: "flyer",
-      arena: "clouds", time: "sunset", weather: "cloudsea", size: 4200, sizeAxis: "x", speed: 120, anim: 0.5, hp: 14000, alt: 2200,
+      arena: "clouds", time: "sunset", weather: "cloudsea", size: 4200, sizeAxis: "x", speed: 120, anim: 0.5, hp: 8000, dmgK: 0.9, alt: 2200,
       tint: { color: 0xffd28a, emissive: 0xffa02a, glow: 1.0, mix: 0.3, metal: 0.2, rough: 0.35 }, head: /b_Head/i, chest: /B_Spine/i, tail: /B_Tail_0/i,
       credit: "phoenix bird by NORBERTO-3D (CC BY 4.0)", style: "Every style at once",
       story: "Before there were beasts, there was one. When the world was young it split its fire into eight lesser creatures and sent them to the corners of the map to guard them, and kept the ninth flame for itself. Aurelion is a phoenix four kilometres from wingtip to wingtip, and each of its nine tails carries one of its children's powers: ember, light, wind, stone, storm, glass, swarm, cinder and thunder. Every beast you have brought down, it has felt. It is waiting above the clouds at the edge of sunset, and it already knows your name.",
@@ -252,7 +252,7 @@
   function killHazard(i) { const h = BH.hazards[i]; if (h.mesh) { RJ.scene.remove(h.mesh); } if (h.bolt) RJ.scene.remove(h.bolt); BH.hazards.splice(i, 1); }
   function hurt(pl, dmg, by, why) {
     if (!pl || !pl.alive || dmg <= 0) return;
-    pl.damage(dmg, by && by.core ? by.core : null, "beast");
+    pl.damage(dmg * (by && by.def && by.def.dmgK != null ? by.def.dmgK : 1), by && by.core ? by.core : null, "beast");
     BH.lastHit = why;
   }
   function lightning(a, b, color, w) {
@@ -280,7 +280,7 @@
         if (h.decoy && !h.decoyed) for (const f of RJ.combat.flares) {
           if (f.owner !== pl || f.life <= 0) continue;
           if ((h.decoy === "chaff") !== !!f.chaff) continue;
-          if (f.p.distanceTo(h.pos) < 900 && Math.random() < 0.25 * dt * 60 * 0.1) { h.decoyed = f; break; }
+          if (f.p.distanceTo(h.pos) < 1300 && Math.random() < 6 * dt) { h.decoyed = f; break; }
         }
         if (h.decoyed) tgt = h.decoyed.life > 0 ? h.decoyed.p : null;
         if (tgt && h.turn) {
@@ -354,7 +354,7 @@
       const d = this.def, I = this.I, L = this.L, H = this.H, S = this.S;
       const part = (o) => { const p = new Part(this, o); this.parts.push(p); RJ.combat.add(p); return p; };
       // the body: a big, armoured target in the chest (damage mostly absorbed)
-      this.core = part({ name: d.name, r: Math.max(L, S) * 0.12, bone: I.find(d.chest), hp: d.hp, mult: 0.12, core: true });
+      this.core = part({ name: d.name, r: Math.max(L, S) * 0.12, bone: I.find(d.chest), hp: d.hp, mult: 0.5, core: true });
       const head = I.find(d.head);
       if (d.id === "cinderhound") {
         this.heart = part({ name: "Ember Heart", r: L * 0.05, bone: I.find(d.chest), off: [0, -H * 0.08, -L * 0.06], hp: 900, weak: true, mult: 0.25, tag: "heart" });
@@ -440,6 +440,7 @@
       if (this.def.id === "voltgeist" && this.phaseT > 0) k *= 2; // caught mid-teleport
       if (this.def.id === "ironback" && part.core && this.maces.every((m) => m.broken)) k = 0.45; // plates hanging off
       if (this.def.id === "mirrorwing" && part.tag === "throat" && this.headOn) k = 1;
+      if (part.weak && k >= 0.99) k = 1.4; // an exposed weak point: the shot that counts
       const dmg = amount * k;
       if (part.weak && !part.core) { part.hp -= amount * Math.max(k, part.tag === "heart" || part.tag === "throat" ? k : 1); if (part.hp <= 0 && !part.broken) this.breakPart(part, attacker); }
       this.hp -= dmg;
@@ -452,7 +453,7 @@
     breakPart(part, by) {
       part.broken = true; part.alive = false;
       RJ.combat.remove(part);
-      this.hp -= this.maxHp * 0.06;
+      this.hp -= this.maxHp * 0.12;
       if (RJ.fx) { RJ.fx.explosion(part.pos, 2.4, null); RJ.fx.debris(part.pos, V3(0, 40, 0), 2); RJ.fx.smokeColumn && RJ.fx.smokeColumn(part.pos, 1.5); }
       RJ.emit("explosion", { pos: part.pos.clone(), big: 2 });
       if (RJ.audio.thunder) RJ.audio.thunder(800);
@@ -548,7 +549,8 @@
         p.time += dt;
       }
       this.exposed = false;
-      if (this.heart) { this.heart.mult = this.glow > 0.3 || this.stage === 3 ? 1 : 0.25; this.exposed = this.heart.mult === 1; }
+      const open = this.glow > 0.3 || this.recoverT > 0 || this.stage === 3;
+      if (this.heart) { this.heart.mult = open ? 1 : 0.35; this.exposed = open; }
       if (this.throat) { const pl = RJ.game.mode && RJ.game.mode.player; this.headOn = !!pl && tv.copy(pl.pos).sub(this.throat.pos).normalize().dot(this.fwd) > 0.55; this.throat.mult = this.headOn ? 1 : 0.15; this.exposed = this.headOn; }
       if (this.hide) this.hide.mult = this.maces.every((m) => m.broken) ? 1 : 0.1;
     }
@@ -609,20 +611,35 @@
     brain(dt, pl) {
       const d = this.def;
       const tgt = pl && pl.alive ? pl : null;
-      if (this.attack) { const A = this.attack; A.t += dt; if (!this.runAttack(A, dt, tgt)) { this.attack = null; this.glow = 0; this.tellText = ""; this.cool = RJ.rand(2.5, 5) / (1 + (this.stage - 1) * 0.35); } }
+      this.recoverT = Math.max(0, (this.recoverT || 0) - dt);
+      if (this.attack) {
+        const A = this.attack; A.t += dt;
+        if (!this.runAttack(A, dt, tgt)) {
+          this.attack = null; this.glow = 0; this.tellText = "";
+          // the opening: every attack ends with a few seconds where it's winded and its weak point is open
+          this.recoverT = (d.id === "cinderhound" ? 4 : 3) - (this.stage - 1) * 0.5;
+          this.cool = this.recoverT + RJ.rand(2, 3.5) / (1 + (this.stage - 1) * 0.3);
+          if (this.heart || this.throat) this.tellText = "";
+        }
+      }
       else if (tgt && (this.cool -= dt) <= 0) this.chooseAttack(tgt);
       this.move(dt, tgt);
     }
     move(dt, pl) {
       const d = this.def, k = 1 + (this.stage - 1) * 0.25;
       if (this.attack && this.attack.hold) { this.speed = RJ.damp(this.speed, 0, 2, dt); }
+      if (this.recoverT > 0) this.speed = RJ.damp(this.speed, d.speed * 0.15, 1.5, dt);
       let goal = null;
       if (pl) {
         const to = tv.copy(pl.pos).sub(this.pos); to.y = 0; const dist = to.length(); to.normalize();
         if (d.id === "cinderhound") {
-          // circle the jet at 3-5 km, swinging in when it's low
-          const side = V3(-to.z, 0, to.x), r = pl.agl < 800 ? 2200 : 4000;
-          goal = tv2.copy(to).multiplyScalar(dist - r).addScaledVector(side, 2500);
+          // stalks you: lopes in a wide arc about 3 km out, always facing round toward you; when you're low and
+          // close it breaks into a charge straight through your ground track
+          if (!this.side) this.side = Math.random() < 0.5 ? 1 : -1;
+          if ((this.flipT = (this.flipT || 0) + dt) > 14) { this.flipT = 0; this.side = -this.side; }
+          const side = V3(-to.z * this.side, 0, to.x * this.side);
+          this.charging = pl.agl < 500 && dist < 3500 && !this.attack && this.recoverT <= 0;
+          goal = this.charging ? tv2.copy(to) : tv2.copy(to).multiplyScalar(dist - 3000).addScaledVector(side, 2200);
         } else if (d.id === "ironback") {
           // charge in long straight lines through the jet's ground track, turning slowly at the end
           if (!this.chargeTo || this.pos.distanceTo(this.chargeTo) < this.L * 0.8 || (this.chargeT = (this.chargeT || 0) + dt) > 26) { this.chargeT = 0; this.chargeTo = pl.pos.clone().addScaledVector(to, 4000 + Math.random() * 3000); }
@@ -646,10 +663,10 @@
       // turn toward the goal at a rate that suits a kilometre-long animal
       const want = Math.atan2(-goal.x, -goal.z);
       let dy = ((want - this.yaw + Math.PI * 3) % TAU) - Math.PI;
-      const rate = (d.kind === "flyer" ? (d.chaser ? 0.32 : 0.12) : 0.16) * k;
+      const rate = (d.kind === "flyer" ? (d.chaser ? 0.32 : 0.12) : 0.16 * RJ.clamp(this.speed / Math.max(d.speed * 0.5, 1), 0.15, 1.2)) * k;
       const turn = RJ.clamp(dy, -rate * dt, rate * dt);
       this.yaw += turn;
-      const tgtSpeed = this.attack && this.attack.hold ? 0 : d.speed * k * (d.id === "ironback" ? 1.4 : 1);
+      const tgtSpeed = this.attack && this.attack.hold ? 0 : this.recoverT > 0 ? d.speed * 0.15 : d.speed * k * (d.id === "ironback" ? 1.4 : this.charging ? 2.6 : 1);
       this.speed = RJ.damp(this.speed, tgtSpeed, 0.5, dt);
       this.pos.addScaledVector(this.fwd, this.speed * dt);
       if (d.kind === "walker") {
@@ -657,7 +674,10 @@
         if (this.vy || this.pos.y > g + 1) { this.vy -= RJ.G0 * 0.35 * dt; this.pos.y += this.vy * dt; if (this.pos.y <= g) { this.pos.y = g; if (this.vy < -20) this.land(); this.vy = 0; } }
         else this.pos.y = g;
         this.roll = RJ.damp(this.roll, -turn / Math.max(dt, 1e-3) * 0.6, 2, dt);
-        this.pitch = RJ.damp(this.pitch, this.rear || 0, 3, dt);
+        const W = RJ.world, h1 = W.ground(this.pos.x + this.fwd.x * this.L * 0.35, this.pos.z + this.fwd.z * this.L * 0.35), h0 = W.ground(this.pos.x - this.fwd.x * this.L * 0.35, this.pos.z - this.fwd.z * this.L * 0.35);
+        const slope = RJ.clamp(Math.atan2(Math.max(h1, 0) - Math.max(h0, 0), this.L * 0.7), -0.35, 0.35);
+        this.pitch = RJ.damp(this.pitch, (this.rear || 0) + slope, 3, dt);
+        if (this.charging && RJ.fx && Math.random() < 0.5) RJ.fx.fire(tv.copy(this.pos).addScaledVector(this.fwd, -this.L * 0.3), V3(0, 30, 0), 60);
       } else {
         const floor = RJ.world.ground(this.pos.x, this.pos.z) + this.H * 0.55 + 300;
         const wantY = Math.max(floor, pl ? (d.chaser ? pl.pos.y + 200 : Math.max(pl.pos.y + 400, d.alt + RJ.world.ground(this.pos.x, this.pos.z) * 0)) : d.alt);
@@ -685,7 +705,7 @@
       const d = this.def, low = pl.agl < 900;
       const alive = (arr) => arr && arr.some((p) => !p.broken);
       switch (d.id) {
-        case "cinderhound": return [dist < 6000 && "breath", "volley", low && dist < 4000 && "pounce", this.stage >= 2 && dist < 5000 && "breath", this.stage === 3 && "volley"];
+        case "cinderhound": return [dist < 4500 && "breath", dist < 7000 && "volley", pl.agl < 700 && dist < 3000 && "pounce", this.stage >= 2 && dist < 4500 && "breath"];
         case "riftmoth": return [alive(this.tailPs) && dist < 9000 && "crossbeam", alive(this.eyes) && "dust", dist < 4500 && "gust", this.stage >= 2 && alive(this.tailPs) && "crossbeam"];
         case "ironback": return ["flak", dist < 8000 && "slam", this.stage >= 2 && "flak", this.stage === 3 && "slam"];
         case "voltgeist": return ["teleport", alive(this.rods) && "bolts", dist < 2200 && "chain", this.stage >= 2 && "storm", alive(this.rods) && "bolts"];
@@ -718,30 +738,35 @@
       switch (A.name) {
         /* ---- Cinderhound ---- */
         case "breath": {
-          const tell = 1.8, dur = 2.8 + st * 0.4;
+          // tell: it stops, lowers its head toward you and its chest glows (heart open). Then the fire sweeps across
+          // a fixed arc around where you WERE: dodge out to the side or climb over it.
+          const tell = 1.6, dur = 2.2;
           A.hold = true; this.glow = t < tell ? t / tell : 1;
-          if (t < tell) { if (pl) this.aimYaw(pl, dt, 0.25); if (RJ.fx && Math.random() < 0.6) RJ.fx.fire(headP, V3(R(20), 20, R(20)), 30); return true; }
+          if (t < tell) { if (pl) { this.aimYaw(pl, dt, 0.5); A.aim = tv.copy(pl.pos).sub(headP).normalize().clone(); } if (RJ.fx && Math.random() < 0.6) RJ.fx.fire(headP, V3(R(20), 20, R(20)), 30); return true; }
           if (!fx.cone) fx.cone = beamMesh(0xff7020, 0xffe0a0), fx.cone.children.forEach((c) => (c.geometry = geo().cone));
-          // the cone lags behind the jet: fly across it, not along it
-          A.dir = A.dir || V3().copy(pl ? pl.pos : headP).sub(headP).normalize();
-          if (pl) { const want = tv.copy(pl.pos).sub(headP).normalize(); A.dir.lerp(want, 1 - Math.exp(-dt * (0.7 + st * 0.25))).normalize(); }
-          const L = 3800, r = 380;
-          setBeam(fx.cone, headP, A.dir, L, r, RJ.clamp((dur - (t - tell)) * 2, 0, 1));
-          if (RJ.fx) for (let k = 0; k < 3; k++) RJ.fx.fire(tv.copy(headP).addScaledVector(A.dir, Math.random() * L * 0.7), tv2.copy(A.dir).multiplyScalar(120), 50 + Math.random() * 60);
-          if (pl && pl.alive) { const along = tv.copy(pl.pos).sub(headP).dot(A.dir); if (along > 0 && along < L && segDist(pl.pos, headP, A.dir, L) < r * (along / L) + 40) hurt(pl, (30 + st * 8) * dt, this, "ember breath"); }
-          if (t > tell + dur) { fx.cone.visible = false; A.dir = null; return false; }
+          const s2 = RJ.clamp((t - tell) / dur, 0, 1), sw = (A.sw = A.sw || (Math.random() < 0.5 ? 1 : -1));
+          const ang = (-0.6 + 1.2 * s2) * sw;
+          const dir = tv2.copy(A.aim || this.fwd).applyAxisAngle(tv3.set(0, 1, 0), ang).normalize();
+          const L = 2600, r = 230;
+          setBeam(fx.cone, headP, dir, L, r, RJ.clamp((dur - (t - tell)) * 3, 0, 1));
+          if (RJ.fx) for (let k = 0; k < 3; k++) RJ.fx.fire(tv.copy(headP).addScaledVector(dir, Math.random() * L * 0.8), tv3.copy(dir).multiplyScalar(120), 45 + Math.random() * 50);
+          if (pl && pl.alive) { const along = tv.copy(pl.pos).sub(headP).dot(dir); if (along > 0 && along < L && segDist(pl.pos, headP, dir, L) < r * (along / L) + 30) hurt(pl, (24 + st * 6) * dt, this, "ember breath"); }
+          if (t > tell + dur) { fx.cone.visible = false; A.aim = null; return false; }
           return true;
         }
         case "volley": {
           this.glow = 0.4;
-          const n = 8 + st * 4, every = 0.12;
-          while (A.n < n && t > A.n * every) { A.n++; const v = tv.copy(this.fwd).multiplyScalar(120).add(V3(R(80), 220 + Math.random() * 80, R(80))); hazard({ kind: "ball", pos: headP.clone(), vel: v.clone(), r: 18, color: 0xff7a20, turn: 0.9 + st * 0.2, life: 14, dmg: 16, decoy: "flares", beast: this, name: "cinder" }); }
-          return A.n < n || t < n * every + 0.5;
+          // a howl, then a fountain of slow homing embers: flares pull them off, or simply outrun them
+          A.hold = t < 1; if (t < 1) return true;
+          const n = 4 + st * 2, every = 0.22, t2 = t - 1;
+          while (A.n < n && t2 > A.n * every) { A.n++; const v = tv.copy(this.fwd).multiplyScalar(80).add(V3(R(70), 200 + Math.random() * 60, R(70))); hazard({ kind: "ball", pos: headP.clone(), vel: v.clone(), r: 22, color: 0xff7a20, turn: 0.55 + st * 0.12, life: 12, dmg: 14, decoy: "flares", beast: this, name: "cinder" }); }
+          if (A.n < n || t2 < n * every + 0.5) return true;
+          return false;
         }
         case "pounce": {
           A.hold = t < 1.4; this.glow = 0.5;
           if (t < 1.4) { this.rear = -0.12; if (pl) this.aimYaw(pl, dt, 0.5); return true; }
-          if (!A.jumped) { A.jumped = true; this.rear = 0.18; this.vy = 260 + st * 40; this.speed = this.def.speed * 4; this.whip = 1.2; this.roar(1); }
+          if (!A.jumped) { A.jumped = true; this.rear = 0.18; this.vy = 200 + st * 30; this.speed = this.def.speed * 3; this.whip = 1.2; this.roar(1); }
           if (t > 5 || (A.jumped && !this.vy && t > 2)) { this.rear = 0; this.whip = 0.35; return false; }
           return true;
         }
@@ -1013,6 +1038,21 @@
     for (const b of BH.list) { if (b.gone) continue; b.update(dt, pl); b.updateTwins(dt); }
     updateHazards(dt, pl);
     if (pl && pl.jamT > 0) { pl.jamT -= dt; pl.lockT = 0; pl.locked = false; }
+    // simple controls: your lock goes where it counts (the open weak point while the beast is winded or telling,
+    // otherwise the nearest unbroken weak point), so nobody plinks the armoured body by accident
+    const b0 = BH.list[0];
+    if (pl && pl.alive && b0 && b0.alive && RJ.simple() && (BH.aimT = (BH.aimT || 0) - dt) <= 0) {
+      BH.aimT = 0.5;
+      const open = b0.parts.find((p) => p.alive && p.weak && (p.tag === "heart" || p.tag === "throat") && p.mult >= 0.99);
+      const t = pl.target;
+      if (open && t !== open) { pl.target = open; pl.lockT = Math.max(pl.lockT * 0.5, 0); pl.locked = false; RJ.ui.flash(open.name.toUpperCase() + " EXPOSED", "Locked on it: fire!", 1.1); }
+      else if (!t || !t.alive || !t.beastPart || t.core || ((t.tag === "heart" || t.tag === "throat") && t.mult < 0.99)) {
+        let best = null, bd = 1e9;
+        for (const p of b0.parts) { if (!p.alive || !p.weak || p.tag === "heart" || p.tag === "throat") continue; const d = p.pos.distanceTo(pl.pos); if (d < bd) { bd = d; best = p; } }
+        best = best || b0.core;
+        if (best !== t) { pl.target = best; pl.lockT = 0; pl.locked = false; }
+      }
+    }
     if (pl && pl.acidT > 0 && pl.alive) { pl.acidT -= dt; hurt(pl, 3 * dt, BH.list[0], "acid"); if (RJ.fx && Math.random() < 0.3) RJ.fx.smoke(pl.pos, V3(), 4, 0.6, 1, 0.4); }
   };
 
@@ -1064,7 +1104,7 @@
     $("bb-tails").textContent = "✦".repeat(b.def.tails);
     $("bb-stage").textContent = b.alive ? (b.stage === 3 ? "ENRAGED" : "STAGE " + b.stage) : "DOWN";
     $("bb-fill").style.width = (Math.max(0, b.hp / b.maxHp) * 100).toFixed(1) + "%";
-    $("bb-tell").textContent = !b.alive ? "" : b.attack ? b.tellText : b.exposed ? "WEAK POINT EXPOSED" : "";
+    $("bb-tell").textContent = !b.alive ? "" : b.attack ? b.tellText : b.recoverT > 0 && (b.heart || b.throat) ? "IT'S WINDED · HIT THE GLOWING WEAK POINT NOW" : b.exposed ? "WEAK POINT EXPOSED" : "";
   };
 
   /* ======================= THE MODE ======================= */
