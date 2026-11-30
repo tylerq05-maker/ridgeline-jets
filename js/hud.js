@@ -310,7 +310,7 @@
     const g = pl.spec.gun;
     if (g && !g.turret && !s.bombMode) {
       const rnd = RJ.combat.ammoOf ? RJ.combat.ammoOf(pl) : null;
-      parts.push(pl.overheated ? "GUN HOT" : rnd != null ? `GUN ${RJ.game.mode && RJ.game.mode.infAmmo ? "∞" : rnd} ${pl.gunHeat > 0.3 ? "HEAT " + Math.round(pl.gunHeat * 100) + "%" : ""}`.trim() : `GUN ${Math.round((1 - pl.gunHeat) * 100)}%`);
+      parts.push(pl.overheated ? "GUN HOT" : rnd != null ? `GUN ${RJ.combat.infiniteGuns || (RJ.game.mode && RJ.game.mode.infAmmo) ? "∞" : rnd} ${pl.gunHeat > 0.3 ? "HEAT " + Math.round(pl.gunHeat * 100) + "%" : ""}`.trim() : `GUN ${Math.round((1 - pl.gunHeat) * 100)}%`);
     }
     if (g && g.turret) parts.push(pl.firing ? "TAIL GUN FIRING" : "TAIL GUN AUTO");
     if (s.bombMode) parts.push(`BOMBS ${pl.bombs}`);

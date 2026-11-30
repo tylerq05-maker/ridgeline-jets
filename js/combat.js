@@ -75,7 +75,8 @@
     const g = ac.spec.gun;
     ac.firing = false;
     if (!g || g.turret || !ac.alive || !ac.input.guns || ac.overheated) return false;
-    if (ac.isPlayer && C.ammoOf(ac) <= 0) { if (!ac._dryT || ac.time - ac._dryT > 2) { ac._dryT = ac.time; RJ.emit("gunsEmpty", ac); } return false; }
+    // guns never run out of ammunition, for any aircraft in any mode (gun heat still pauses a very long burst)
+    if (!C.infiniteGuns && ac.isPlayer && C.ammoOf(ac) <= 0) { if (!ac._dryT || ac.time - ac._dryT > 2) { ac._dryT = ac.time; RJ.emit("gunsEmpty", ac); } return false; }
     ac.firing = true;
     ac.gunAcc = (ac.gunAcc || 0) + dt * g.rate;
     let fired = 0;
@@ -84,7 +85,7 @@
       // nose pointed off the flight path (Cobra, post-stall): the gun fires where the nose points
       spawnBullet(ac, aimDir || ((ac.mnvP || ac.mnvY) ? _nose.set(0, 0, -1).applyQuaternion(ac.mesh.quaternion) : ac.fwd), g, fired);
       fired++;
-      if (ac.isPlayer && !(RJ.game.mode && RJ.game.mode.infAmmo)) { ac.ammo--; if (ac.ammo <= 0) { ac.firing = false; break; } }
+      if (!C.infiniteGuns && ac.isPlayer && !(RJ.game.mode && RJ.game.mode.infAmmo)) { ac.ammo--; if (ac.ammo <= 0) { ac.firing = false; break; } }
       ac.gunHeat += g.heat;
       if (ac.gunHeat >= 1) { ac.gunHeat = 1; ac.overheated = true; ac.firing = false; break; }
     }
@@ -107,6 +108,7 @@
     if (ac.ammo == null) ac.ammo = ac.ammoMax = ROUNDS[ac.id] || Math.round(g.rate * 5.5);
     return ac.ammo;
   };
+  C.infiniteGuns = true;
   C.rearmGun = (ac) => { ac.ammo = null; C.ammoOf(ac); };
   /** Rear turret (B-52): auto-fires at the nearest enemy behind. */
   function turret(ac, dt) {
