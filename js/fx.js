@@ -412,7 +412,7 @@
   FX.wingVapor = function (ac) {
     const vis = ac.vis, F = ac.spec.flight, m = ac.mesh, tips = vis && vis.tips;
     if (!tips || !tips.length || !m) return;
-    const g = Math.abs(ac.g), gT = F.gmax > 5 ? 4.5 : 1.8, alt = ac.pos.y;
+    const g = Math.abs(ac.g), gT = F.gmax > 5 ? 3.8 : 1.8, alt = ac.pos.y;
     const cam = RJ.camera, dist = cam ? cam.position.distanceTo(ac.pos) : 0;
     if (g <= gT || ac.speed <= 110 || alt >= 12500 || dist > 7000 || ac.state !== "flying") { ac._vtp = null; return; }
     const low = RJ.settings.quality === "low";
@@ -440,16 +440,23 @@
     }
     prev.length = tips.length;
     // 2 vapor sheets: condensation flashing over the upper wing and streaming off the trailing edge
-    if (g > gT + 1.2 && F.gmax > 5 && !far) {
+    if (g > gT + 0.9 && F.gmax > 5 && !far) {
       const tp = tips[0], span = Math.abs(tp.x) || 4;
-      const sheets = Math.round((low ? 2 : 6) * (0.4 + k * 0.6) * (0.5 + hum * 0.6));
+      const sheets = Math.round((low ? 3 : 10) * (0.4 + k * 0.6) * (0.5 + hum * 0.6));
       const sk = RJ.clamp((g - gT - 1.2) / 3, 0.25, 1);
       for (let s = 0; s < sheets; s++) {
         const x = RJ.rand(-0.88, 0.88) * span, lp = _wp.set(x, 0.35 + Math.random() * 0.45 + Math.abs(x) * 0.03, tp.z - 3.2 + RJ.rand(-1.6, 2.2));
         const p = m.localToWorld(lp);
         const keep = 0.8 + Math.random() * 0.12; // rides with the wing, then peels away aft
-        FX.smokeP.spawn(p.x, p.y, p.z, v.x * keep + R(1.5), v.y * keep + R(1.5), v.z * keep + R(1.5), 0.18 + Math.random() * 0.22,
-          1.4 + Math.random() * 1.2, 3.2 + Math.random() * 2.2, 0.98, 0.99, 1, a * 0.5 * sk, 0, 0);
+        FX.smokeP.spawn(p.x, p.y, p.z, v.x * keep + R(1.5), v.y * keep + R(1.5), v.z * keep + R(1.5), 0.22 + Math.random() * 0.3,
+          1.4 + Math.random() * 1.2, 3.4 + Math.random() * 2.6, 0.98, 0.99, 1, a * 0.55 * sk, 0, 0);
+      }
+      // streamers: condensation peeling off the trailing edge and hanging in the air behind the jet for a moment
+      if (!low) for (let s = 0; s < 4; s++) {
+        const x = (s < 2 ? -1 : 1) * RJ.rand(0.25, 0.8) * span, lp = _wp.set(x, 0.3, tp.z - 4.5 - Math.random() * 1.5);
+        const p = m.localToWorld(lp);
+        FX.smokeP.spawn(p.x, p.y, p.z, v.x * 0.08 + R(1), v.y * 0.08 + R(1), v.z * 0.08 + R(1), 0.5 + Math.random() * 0.5,
+          1.0 + Math.random() * 0.6, 4.5 + Math.random() * 3, 0.97, 0.98, 1, a * 0.32 * sk, 0, 0.8);
       }
     }
   };

@@ -84,12 +84,38 @@
     const m = new THREE.MeshPhysicalMaterial({
       name: src.name, color: c, map: src.map && src.map.image ? src.map : null, roughness: 0.035, metalness: gold ? 0.5 : 0.12,
       // files with an opaque canopy may have nothing modelled underneath: keep those mostly opaque, glossy glass
-      clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: src.transparent ? RJ.clamp(src.opacity, gold ? 0.5 : 0.32, 0.6) : 0.84,
-      depthWrite: false, side: src.side, envMapIntensity: 1.45
+      clearcoat: 1, clearcoatRoughness: 0.015, transparent: true, opacity: src.transparent ? RJ.clamp(src.opacity, gold ? 0.5 : 0.32, 0.6) : 0.84,
+      depthWrite: false, side: src.side, envMapIntensity: 1.85
     });
     if (RJ.acGlassify) RJ.acGlassify(m); // Fresnel: clear head-on, mirror-like at grazing angles (aircraft.js)
     m.userData.rjGlass = true;
     return m;
+  }
+  /** Panel seams: fine dark lines on a staggered grid of ~1.3 x 0.9 m panels in the part's own frame (scaled to
+   * metres), anti-aliased with screen derivatives and faded out before they get thinner than a pixel, so they show
+   * up close and never shimmer at range. Only on painted skin; glass, metal and nozzles are left alone. */
+  function panelLines(m) {
+    if (m.userData.rjPanels) return; m.userData.rjPanels = true;
+    const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
+    m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : "") + "|rjPanels";
+    m.onBeforeCompile = (sh, r) => {
+      if (prev) prev.call(m, sh, r);
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vRjPP; varying vec3 vRjPN;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRjPP = transformed * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vRjPN = objectNormal;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vRjPP; varying vec3 vRjPN;")
+        .replace("#include <color_fragment>", [
+          "#include <color_fragment>",
+          "{ vec3 rjA = abs(normalize(vRjPN)); vec2 rjU = (rjA.x > max(rjA.y, rjA.z) ? vRjPP.zy : rjA.y > rjA.z ? vRjPP.xz : vRjPP.xy) / vec2(1.3, 0.9);",
+          "  rjU.x += floor(rjU.y) * 0.43;",
+          "  vec2 rjFw = fwidth(rjU), rjD = 0.5 - abs(fract(rjU) - 0.5);",
+          "  vec2 rjL = 1.0 - smoothstep(vec2(0.008), vec2(0.008) + rjFw * 1.3, rjD);",
+          "  float rjLn = max(rjL.x, rjL.y) * (1.0 - smoothstep(0.02, 0.07, max(rjFw.x, rjFw.y)));",
+          "  diffuseColor.rgb *= 1.0 - rjLn * 0.3; }"
+        ].join("\n"));
+    };
+    m.needsUpdate = true;
   }
   function pbr(src, ac) {
     if (!src || src.userData.rjPBR) return src;
@@ -110,6 +136,7 @@
       else if (!src.roughnessMap) src.roughness = RJ.clamp(src.roughness, stealth ? 0.5 : 0.32, stealth ? 0.8 : 0.72);
       if (src.isMeshPhysicalMaterial) { src.clearcoat = Math.min(src.clearcoat || 0, stealth ? 0.15 : 0.5); src.clearcoatRoughness = Math.max(src.clearcoatRoughness || 0, 0.08); src.transmission = 0; }
       if (src.envMapIntensity === 1) src.envMapIntensity = stealth ? 0.7 : metal ? 1.15 : 0.95;
+      if (!metal && !src.transparent && RJ.settings.quality !== "low") panelLines(src);
     }
     m.userData.rjPBR = true;
     pbrCache.set(src, m);

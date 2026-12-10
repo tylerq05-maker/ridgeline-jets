@@ -54,9 +54,13 @@
       .replace("#include <common>", "#include <common>\n" + decl(TERR) + DET + TRI)
       .replace("#include <roughnessmap_fragment>", [
         "float rjFar = 1.0 - smoothstep(2500.0, 14000.0, vVD);",
+        // close-up layer: within a few hundred metres the ground gets a second, much finer grain (a few metres per tile)
+        "float rjNear = 1.0 - smoothstep(90.0, 750.0, vVD);",
         "vec3 rjWn = normalize(vWN); vec3 rjTW = pow(abs(rjWn), vec3(4.0)); rjTW /= (rjTW.x + rjTW.y + rjTW.z);",
         // weights: rock on steep ground, snow where the snow colouring is, beach sand just above the sea, grass elsewhere
-        "float rjWR = smoothstep(0.3, 0.55, rjSteep), rjWS = clamp(rjSnowV, 0.0, 1.0) * (1.0 - rjWR * 0.6), rjWC = smoothstep(10.0, 3.0, vWP.y) * (1.0 - rjWR) * (1.0 - rjWS);",
+        "float rjBrk = dot(texture2D(rjT_cliff_albedo, vWP.xz / 61.0 + 0.19).rgb / rjM_cliff_albedo, vec3(0.333)) * 0.6 + dot(texture2D(rjT_rock_albedo, vWP.xz / 13.0).rgb / rjM_rock_albedo, vec3(0.333)) * 0.4 * rjFade;",
+        // rock takes over along a ragged but crisp line (broken up by the rock's own pattern) instead of a long smear
+        "float rjWR = smoothstep(0.36, 0.47, rjSteep + (rjBrk - 1.0) * 0.16 * (0.4 + 0.6 * rjFade)), rjWS = clamp(rjSnowV, 0.0, 1.0) * (1.0 - rjWR * 0.6), rjWC = smoothstep(10.0, 3.0, vWP.y) * (1.0 - rjWR) * (1.0 - rjWS);",
         "float rjWG = max(0.0, 1.0 - rjWR - rjWS - rjWC); float rjWt = rjWR + rjWS + rjWC + rjWG + 1e-4;",
         "vec2 rjTU = vWP.xz / 26.0, rjTR = vWP.xz / 30.0;",
         // ground grain near, and a macro layer far out (aerial texture at 20x the scale)
@@ -64,6 +68,9 @@
         "vec3 rjMacT = rjDet(rjT_rock_albedo, rjM_rock_albedo, vWP.xz / 640.0) * 0.5 + rjDet(rjT_grass_albedo, rjM_grass_albedo, vWP.xz / 260.0) * 0.5;",
         "diffuseColor.rgb *= mix(vec3(1.0), clamp(rjDt, 0.35, 1.9), rjFade * 0.8);",
         "diffuseColor.rgb *= mix(vec3(1.0), clamp(rjMacT, 0.5, 1.6), 0.8 * rjFar * (1.0 - rjWR));",
+        "if (rjNear > 0.001) { vec2 rjTN = vWP.xz / 5.5;",
+        "  vec3 rjDn2 = (rjDet(rjT_grass_albedo, rjM_grass_albedo, rjTN) * rjWG + rjDet(rjT_snow_albedo, rjM_snow_albedo, rjTN * 1.4) * rjWS + rjDet(rjT_sand_albedo, rjM_sand_albedo, rjTN * 1.2) * rjWC + rjTri(rjT_rock_albedo, vWP / 6.5, rjTW) / rjM_rock_albedo * rjWR) / rjWt;",
+        "  diffuseColor.rgb *= mix(vec3(1.0), clamp(rjDn2, 0.45, 1.7), rjNear * 0.55); }",
         // natural greens: pull minty blue-greens toward olive / sap green (real vegetation reflects little blue)
         "float rjGr = clamp((diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * 6.0, 0.0, 1.0);",
         "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.07, 0.97, 0.76), rjGr * 0.75);",
@@ -83,6 +90,8 @@
         "  vec3 rjSg = sign(rjWn);",
         "  vec3 rjNC = rjTriN(rjT_cliff_normal, vWP / 24.0, rjTW, rjSg) * 0.55 * rjFade + rjTriN(rjT_cliff_normal, vWP / 95.0 + 0.37, rjTW, rjSg) * 0.5 + rjTriN(rjT_rock_normal, vWP / 420.0 + 0.71, rjTW, rjSg) * 0.6 * rjFar;",
         "  vec3 rjNW = vec3(rjN.x, 0.0, -rjN.y) * 0.7 * rjFade * (1.0 - rjWR) + rjNC * rjWR;",
+        "  if (rjNear > 0.001) { vec2 rjN2 = rjNrm(rjT_grass_normal, vWP.xz / 5.5) * rjWG + rjNrm(rjT_snow_normal, vWP.xz / 3.9) * rjWS + rjNrm(rjT_sand_normal, vWP.xz / 4.6) * rjWC;",
+        "    rjNW += (vec3(rjN2.x, 0.0, -rjN2.y) * 0.6 * (1.0 - rjWR) + rjTriN(rjT_rock_normal, vWP / 6.5, rjTW, rjSg) * 0.5 * rjWR) * rjNear; }",
         "  normal = normalize(normal + (viewMatrix * vec4(rjNW, 0.0)).xyz); }"
       ].join("\n"));
   };

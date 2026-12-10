@@ -317,13 +317,13 @@
     blobs.forEach(([x, y, z, r], k) => { const b = jag(new THREE.IcosahedronGeometry(r, 1), 0.28, k * 5.7); b.scale(1, 0.85, 1); b.translate(x, y, z); brd.push({ geo: b, color: leaf }); coresB.push([0, 10, 0, 6.2]); });
     W.broadleaf = mergeGeos(brd); foliage(W.broadleaf, coresB);
     const r1 = new THREE.DodecahedronGeometry(1, 0); r1.scale(1.3, 0.7, 1);
-    W.rockGeo = mergeGeos([{ geo: r1, color: [1, 1, 1] }]);
+    W.rockGeo = RJ.nearfield ? RJ.nearfield.rockGeo() : mergeGeos([{ geo: r1, color: [1, 1, 1] }]);
     W.treeMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     // backlit leaves glow a little (light through the canopy edge), and distant forest keeps some texture
     W.treeMat.onBeforeCompile = (sh) => {
       sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n#if NUM_DIR_LIGHTS > 0\n{ vec3 rjV = -normalize(vViewPosition); float rjBl = pow(max(dot(rjV, directionalLights[0].direction), 0.0), 4.0); reflectedLight.indirectDiffuse += directionalLights[0].color * diffuseColor.rgb * rjBl * 0.35; }\n#endif");
     };
-    W.rockMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    W.rockMat = RJ.nearfield ? RJ.nearfield.rockMat() : new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   }
 
   /* ======================= CHUNK STREAMING (Web Workers) ======================= */
@@ -1303,10 +1303,15 @@
         reflTex: { value: null }, texMatrix: { value: new THREE.Matrix4() }, useRefl: { value: 0 }, reflY: { value: 0 }, rain: { value: 0 }, sea: { value: 1 }
       }]), W.atmoUniforms(), { rjEnv: { value: null } }),
       vertexShader: [
-        "attribute vec2 winfo; varying vec3 vW; varying vec2 vInfo; varying vec4 vRefl;", W.GLSL_CURVE,
-        "uniform mat4 texMatrix;",
+        "attribute vec2 winfo; varying vec3 vW; varying vec2 vInfo; varying vec4 vRefl; varying float vY0;", W.GLSL_CURVE,
+        "uniform mat4 texMatrix; uniform float time; uniform float sea;",
         "#include <fog_pars_vertex>",
-        "void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vInfo = winfo; vRefl = texMatrix * w;",
+        "void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vY0 = w.y;",
+        // rolling swell on the open sea: the two longest wave trains really lift the surface (same phases as the
+        // fragment shader's normals, so light and shape agree); none in the shallows or on lakes and rivers
+        "  float rjSw = winfo.y * smoothstep(1.5, 14.0, winfo.x) * (sea * winfo.y + (1.0 - winfo.y));",
+        "  w.y += (sin(dot(w.xz, vec2(0.80, 0.60)) * 0.018 + time * 0.85) * 2.4 + sin(dot(w.xz, vec2(-0.55, 0.83)) * 0.031 + time * 1.1) * 1.2) * 0.55 * rjSw;",
+        "  vW = w.xyz; vInfo = winfo; vRefl = texMatrix * w;",
         "  vec4 mvPosition = viewMatrix * w; mvPosition.xyz = rjCurve(mvPosition.xyz); gl_Position = projectionMatrix * mvPosition;",
         "#include <fog_vertex>",
         "}"
@@ -1314,8 +1319,10 @@
       fragmentShader: [
         "uniform float time; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 skyTop; uniform vec3 skyHor; uniform vec3 deep; uniform vec3 shallow;",
         "uniform sampler2D reflTex; uniform float useRefl; uniform float reflY; uniform float rain; uniform float sea;",
-        "varying vec3 vW; varying vec2 vInfo; varying vec4 vRefl;",
+        "varying vec3 vW; varying vec2 vInfo; varying vec4 vRefl; varying float vY0;",
         "#include <fog_pars_fragment>",
+        "float rjH1(vec2 q){ return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }",
+        "float rjVn(vec2 q){ vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f); return mix(mix(rjH1(i), rjH1(i + vec2(1.0, 0.0)), f.x), mix(rjH1(i + vec2(0.0, 1.0)), rjH1(i + 1.0), f.x), f.y); }",
         // optional HDRI from lighting.js (agent A): its cloud structure, re-lit by the live sky colour
         "#ifdef RJ_ENV_UV",
         "uniform sampler2D rjEnv;",
@@ -1362,13 +1369,20 @@
         "    float k = clamp(dot(e1, vec3(0.333)) / max(dot(e2, vec3(0.333)), 1e-3), 0.55, 1.6);",
         "    refl = mix(refl, refl * k, dl * (1.0 - smoothstep(4000.0, 9000.0, dist))); } }",
         "#endif",
-        "  if (useRefl > 0.5 && abs(vW.y - reflY) < 1.6) { vec2 uv = vRefl.xy / vRefl.w + N.xz * 0.05 * att * mix(0.5, 1.0, vInfo.y); refl = mix(refl, texture2D(reflTex, uv).rgb, 0.9); }",
+        "  if (useRefl > 0.5 && abs(vY0 - reflY) < 1.6) { vec2 uv = vRefl.xy / vRefl.w + N.xz * 0.05 * att * mix(0.5, 1.0, vInfo.y); refl = mix(refl, texture2D(reflTex, uv).rgb, 0.9); }",
         "  float depth = vInfo.x;",
         "  vec3 body = mix(shallow, deep, smoothstep(0.0, 22.0, depth));",
         "  float sd = max(dot(R, normalize(sunDir)), 0.0);",
         "  float spec = pow(sd, 420.0) * 4.0 + pow(sd, 50.0) * 0.25;",
+        // sun glitter: individual wave facets flashing in a wide path toward the sun (cells sized to the pixel footprint)
+        "  vec2 rjGc = floor(p / max(0.7, rjFp * 1.6)); float rjGh = rjH1(rjGc + floor(time * 7.0 + rjH1(rjGc) * 7.0) * 0.731);",
+        "  spec += step(0.972, rjGh) * pow(max(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), normalize(sunDir)), 0.0), 9.0) * 2.6 * (1.0 - smoothstep(1500.0, 9000.0, dist));",
         "  vec3 col = mix(body, refl, fres) + sunCol * spec * smoothstep(-0.02, 0.1, sunDir.y);",
-        "  float foam = (1.0 - smoothstep(0.0, 2.2, depth)) * (0.55 + 0.45 * sin(vW.x * 0.15 + vW.z * 0.11 + time * 1.3));",
+        // shore foam: a churned band at the waterline plus breaking lines running in toward the beach, torn up by noise
+        "  float rjN1 = rjVn(p * 0.07 + time * 0.04), rjN2 = rjVn(p * 0.33 - vec2(time * 0.09, time * 0.05)), rjN3 = rjVn(p * 1.3 + time * 0.2);",
+        "  float rjSh = 1.0 - smoothstep(0.0, 1.8 + rjN1 * 1.6, depth);",
+        "  float rjBr = smoothstep(0.62, 0.95, sin(depth * 1.9 - time * 1.5 + rjN1 * 5.0) * 0.5 + 0.5) * (1.0 - smoothstep(0.6, 5.5, depth)) * smoothstep(0.0, 0.35, depth);",
+        "  float foam = max(rjSh * (0.5 + 0.5 * rjN2), rjBr * (0.35 + 0.65 * rjN2)) * (0.75 + 0.25 * rjN3) * mix(0.45, 1.0, vInfo.y) * (1.0 - smoothstep(2500.0, 8000.0, dist));",
         "  foam += smoothstep(0.62, 0.9, length(g) * 0.9) * vInfo.y * att * 0.35;",
         "  if (sea > 1.3) { float st = sin(dot(p, vec2(0.6, 0.8)) * 0.08 + sin(dot(p, vec2(-0.8, 0.6)) * 0.013) * 3.0); foam += smoothstep(0.75, 1.0, st) * smoothstep(1.3, 2.4, sea) * vInfo.y * 0.25 * smoothstep(0.4, 0.9, length(g)); }",
         "  col = mix(col, vec3(0.93, 0.95, 0.97) * (0.55 + 0.45 * length(sunCol)), clamp(foam, 0.0, 1.0) * 0.65);",
@@ -1762,6 +1776,7 @@
     if (focusVel && focusVel.lengthSq() > 350 * 350) { _ahead.copy(focusVel).multiplyScalar(Math.min(4, 3500 / focusVel.length())).add(focus); W.updateChunks(_ahead, 6); }
     else W.updateChunks(focus, 6);
     updateFar(cam);
+    if (RJ.nearfield) RJ.nearfield.update(dt, cam, focus, focusVel); // grass, boulders and sea spray around the camera
     pickReflectionLevel(cam, dt);
     W.skyMesh.position.copy(cam.position);
     W.skyMat.uniforms.alt.value = cam.position.y;

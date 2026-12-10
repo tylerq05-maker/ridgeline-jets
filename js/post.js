@@ -62,7 +62,7 @@
       ].join("\n"), { tDiffuse: { value: null }, dir: { value: new THREE.Vector2() } });
 
       const heat = [], shock = [];
-      for (let i = 0; i < 4; i++) heat.push(new THREE.Vector4());
+      for (let i = 0; i < 6; i++) heat.push(new THREE.Vector4());
       for (let i = 0; i < 3; i++) shock.push(new THREE.Vector4());
       P.comp = mk([
         "uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom1; uniform sampler2D tBloom2; uniform sampler2D tBlur; uniform float cine;",
@@ -71,7 +71,7 @@
         "uniform float exposure; uniform float bloomStrength; uniform float saturation; uniform float contrast; uniform vec3 tint;",
         "uniform float vignette; uniform float grain; uniform float flash; uniform vec3 flashCol;",
         "uniform float motion; uniform vec2 motionCenter; uniform float chroma;",
-        "uniform vec4 heat[4]; uniform vec4 shock[3]; uniform float shockWidth;",
+        "uniform float roll; uniform vec4 heat[6]; uniform vec4 shock[3]; uniform float shockWidth;",
         "uniform float useDepth; uniform vec3 dof; uniform float camNear; uniform float camFar;",
         "uniform vec3 sunP; uniform vec3 sunC; uniform float rays; uniform float flare;",
         "varying vec2 vUv;",
@@ -104,14 +104,20 @@
         "    float x = (r - s.z) / shockWidth; float ring = exp(-x * x) * x;",
         "    vec2 n = d / max(r, 0.0001); n.x /= aspect; uv -= n * ring * s.w; } }",
         // engine heat haze
-        "  for (int i = 0; i < 4; i++) { vec4 h = heat[i]; if (h.w > 0.0001) {",
+        "  for (int i = 0; i < 6; i++) { vec4 h = heat[i]; if (h.w > 0.0001) {",
         "    vec2 d = uv - h.xy; d.x *= aspect; float f = exp(-dot(d, d) / (h.z * h.z));",
-        "    vec2 w = vec2(sin(uv.y * 220.0 + time * 31.0 + uv.x * 60.0), cos(uv.x * 190.0 - time * 27.0 + uv.y * 40.0));",
-        "    uv += w * f * h.w * 0.0035; } }",
+        // two scales of rising, rolling shimmer: fine ripples on a slower wobble
+        "    vec2 w = vec2(sin(uv.y * 220.0 + time * 31.0 + uv.x * 60.0), cos(uv.x * 190.0 - time * 27.0 + uv.y * 40.0)) * 0.65",
+        "           + vec2(sin(uv.y * 70.0 - time * 13.0), cos(uv.x * 55.0 + time * 11.0 + uv.y * 30.0)) * 0.5;",
+        "    uv += w * f * h.w * 0.0048; } }",
         "  vec3 col;",
-        "  if (motion > 0.0001) {",
+        "  if (motion > 0.0001 || abs(roll) > 0.0004) {",
+        // speed: radial streaks from the point you're flying toward; rolling: an arc around the screen centre
+        // (blur grows toward the edges, as it does when the whole view swings round the nose)
         "    vec2 dv = (uv - motionCenter) * motion; col = vec3(0.0);",
-        "    for (int i = 0; i < 8; i++) col += texture2D(tScene, uv - dv * (float(i) / 7.0)).rgb;",
+        "    vec2 rc = uv - vec2(0.5); rc.x *= aspect; vec2 tg = vec2(-rc.y, rc.x); tg.x /= aspect;",
+        "    float jt = fract(sin(dot(uv * resolution, vec2(12.9898, 78.233))) * 43758.5) - 0.5;",
+        "    for (int i = 0; i < 8; i++) { float t = (float(i) + jt) / 7.0 - 0.5; col += texture2D(tScene, uv - dv * (t + 0.5) + tg * roll * t).rgb; }",
         "    col /= 8.0;",
         "  } else col = texture2D(tScene, uv).rgb;",
         "  if (chroma > 0.0001) { vec2 cd = (uv - 0.5) * chroma; col.r = mix(col.r, texture2D(tScene, uv + cd).r, 0.7); col.b = mix(col.b, texture2D(tScene, uv - cd).b, 0.7); }",
@@ -169,7 +175,7 @@
         resolution: { value: new THREE.Vector2() }, time: { value: 0 }, aspect: { value: 1 },
         exposure: { value: 1 }, bloomStrength: { value: 0.6 }, saturation: { value: 1.06 }, contrast: { value: 1.05 }, tint: { value: new THREE.Vector3(1, 1, 1) },
         vignette: { value: 0.32 }, grain: { value: 0.012 }, flash: { value: 0 }, flashCol: { value: new THREE.Vector3(1, 1, 1) },
-        motion: { value: 0 }, motionCenter: { value: new THREE.Vector2(0.5, 0.5) }, chroma: { value: 0 },
+        motion: { value: 0 }, roll: { value: 0 }, motionCenter: { value: new THREE.Vector2(0.5, 0.5) }, chroma: { value: 0 },
         heat: { value: heat }, shock: { value: shock }, shockWidth: { value: 0.035 },
         useDepth: { value: 0 }, dof: { value: new THREE.Vector3(100, 200, 0) }, camNear: { value: 0.5 }, camFar: { value: 20000 },
         ao: { value: 0 }, sunP: { value: new THREE.Vector3() }, sunC: { value: new THREE.Vector3(1, 0.9, 0.8) }, rays: { value: 0 }, flare: { value: 0 }, cine: { value: 0 }
@@ -218,6 +224,37 @@
         P.smaaW.uniforms.tDiffuse.value = P.smEdges.texture; P.smaaW.uniforms.tArea.value = area; P.smaaW.uniforms.tSearch.value = search;
         P.smaaB.uniforms.tDiffuse.value = P.smWeights.texture;
       }
+      // Temporal AA: the camera is nudged by a sub-pixel amount each frame and the result is blended with the previous
+      // frames, reprojected through the depth buffer (camera motion), with the history clamped to the colours around
+      // each pixel so moving things don't smear. Close geometry (your own jet, the cockpit) keeps the current frame.
+      if (P.depthOK) {
+        const o2 = { depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType };
+        P.rtHist = [new THREE.WebGLRenderTarget(4, 4, o2), new THREE.WebGLRenderTarget(4, 4, o2)];
+        P.rtHist.forEach((rt) => { rt.texture.generateMipmaps = false; });
+        P.taa = mk([
+          "uniform sampler2D tCur; uniform sampler2D tHist; uniform sampler2D tDepth; uniform mat4 invProj; uniform mat4 reproj; uniform vec2 texel;",
+          "uniform float hasHist; uniform float camNear; uniform float camFar; varying vec2 vUv;",
+          "float linDepth(float d){ float z = d * 2.0 - 1.0; return 2.0 * camNear * camFar / (camFar + camNear - z * (camFar - camNear)); }",
+          "void main(){",
+          "  vec3 c = texture2D(tCur, vUv).rgb;",
+          "  vec3 m1 = c, m2 = c * c, mn = c, mx = c;",
+          "  for (int i = 0; i < 8; i++) { vec2 o = vec2(float(i == 0 || i == 3 || i == 5 ? -1 : i == 1 || i == 6 ? 0 : 1), float(i < 3 ? -1 : i < 5 ? 0 : 1));",
+          "    vec3 s = texture2D(tCur, vUv + o * texel).rgb; m1 += s; m2 += s * s; mn = min(mn, s); mx = max(mx, s); }",
+          "  m1 /= 9.0; m2 /= 9.0; vec3 sg = sqrt(max(m2 - m1 * m1, 0.0));",
+          "  vec3 lo = max(mn, m1 - sg * 1.25), hi = min(mx, m1 + sg * 1.25);",
+          "  float d = texture2D(tDepth, vUv).x;",
+          "  vec4 vp = invProj * vec4(vUv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); vp /= vp.w;",
+          "  vec4 pc = reproj * vp; vec2 puv = pc.xy / pc.w * 0.5 + 0.5;",
+          "  float inb = step(0.0, puv.x) * step(puv.x, 1.0) * step(0.0, puv.y) * step(puv.y, 1.0) * step(0.0, pc.w);",
+          "  vec3 h = clamp(texture2D(tHist, puv).rgb, lo, hi);",
+          "  float mv = length((puv - vUv) / texel);",
+          "  float k = hasHist * inb * 0.86 * smoothstep(30.0, 90.0, linDepth(d)) * mix(1.0, 0.55, smoothstep(1.5, 24.0, mv));",
+          "  gl_FragColor = vec4(mix(c, h, k), 1.0);",
+          "}"
+        ].join("\n"), { tCur: { value: null }, tHist: { value: null }, tDepth: { value: null }, invProj: { value: new THREE.Matrix4() }, reproj: { value: new THREE.Matrix4() },
+          texel: { value: new THREE.Vector2() }, hasHist: { value: 0 }, camNear: { value: 0.5 }, camFar: { value: 20000 } });
+        P.taaI = 0; P.taaPrevView = new THREE.Matrix4(); P.taaPrevProj = new THREE.Matrix4(); P.taaHas = false;
+      }
       P.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), P.copy);
       P.quad.frustumCulled = false;
       P.qScene = new THREE.Scene(); P.qScene.add(P.quad);
@@ -239,6 +276,7 @@
     P.rtE1.setSize(Math.max(1, w >> 3), Math.max(1, h >> 3)); P.rtE2.setSize(Math.max(1, w >> 3), Math.max(1, h >> 3));
     P.rtD1.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); P.rtD2.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
     P.rtComp.setSize(w, h);
+    if (P.rtHist) { P.rtHist[0].setSize(w, h); P.rtHist[1].setSize(w, h); P.taaHas = false; }
     if (P.smEdges) {
       P.smEdges.setSize(w, h); P.smWeights.setSize(w, h);
       for (const m of [P.smaaE, P.smaaW, P.smaaB]) m.uniforms.resolution.value.set(1 / w, 1 / h);
@@ -297,8 +335,19 @@
       return;
     }
     const S = RJ.settings, fx = P.fx;
+    // temporal AA: sub-pixel camera jitter (Halton 2,3) for the world pass only
+    const taaOn = !!(P.taa && world && S.taa !== false && S.aa !== "off" && S.quality !== "low" && !RJ.world.underwater);
+    let pm = null;
+    if (taaOn) {
+      const hal = (i, b) => { let f = 1, x = 0; while (i > 0) { f /= b; x += f * (i % b); i = Math.floor(i / b); } return x; };
+      const n = (P.taaI = (P.taaI + 1) % 8) + 1, jx = hal(n, 2) - 0.5, jy = hal(n, 3) - 0.5;
+      pm = camera.projectionMatrix.clone();
+      camera.projectionMatrix.elements[8] += (jx * 2) / P.w; camera.projectionMatrix.elements[9] += (jy * 2) / P.h;
+      if (camera.projectionMatrixInverse) camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    } else P.taaHas = false;
     r.setRenderTarget(P.rtScene);
     drawWorld();
+    if (pm) { camera.projectionMatrix.copy(pm); if (camera.projectionMatrixInverse) camera.projectionMatrixInverse.copy(pm).invert(); }
     if (overlays) for (const o of overlays) { r.autoClear = false; r.clearDepth(); r.render(o.scene, o.camera); r.autoClear = true; }
     // bloom chain
     const bloomOn = S.bloom !== false;
@@ -338,10 +387,11 @@
     U.saturation.value = g.sat || 1.05; U.contrast.value = g.contrast || 1.04;
     const tn = g.tint || [1, 1, 1]; U.tint.value.set(tn[0], tn[1], tn[2]);
     U.motion.value = S.motionBlur !== false ? fx.motion : 0;
+    U.roll.value = S.motionBlur !== false && fx.rollT && performance.now() - fx.rollT < 120 ? fx.roll || 0 : 0;
     U.motionCenter.value.set(fx.motionCenter[0], fx.motionCenter[1]);
     U.chroma.value = fx.chroma;
     U.flash.value = fx.flash; U.flashCol.value.set(fx.flashCol[0], fx.flashCol[1], fx.flashCol[2]);
-    for (let i = 0; i < 4; i++) { const h = S.heatHaze !== false && fx.heat[i]; if (h) U.heat.value[i].set(h[0], h[1], h[2], h[3]); else U.heat.value[i].set(0, 0, 0, 0); }
+    for (let i = 0; i < 6; i++) { const h = S.heatHaze !== false && fx.heat[i]; if (h) U.heat.value[i].set(h[0], h[1], h[2], h[3]); else U.heat.value[i].set(0, 0, 0, 0); }
     for (let i = 0; i < 3; i++) { const s = fx.shocks[i]; if (s) U.shock.value[i].set(s[0], s[1], s[2], s[3]); else U.shock.value[i].set(0, 0, 0, 0); }
     const sunOn = S.sunFx !== false && fx.sun && P.depthOK;
     // ambient occlusion: an Ultra-quality extra (or forced with settings.ao = true); needs the depth texture
@@ -357,15 +407,28 @@
     const aa = want === "off" ? "off" : want === "fxaa" || !P.smaaE || (P.smReady || 0) < 2 ? "fxaa" : "smaa";
     const fxaaOn = aa === "fxaa";
     pass(P.comp, aa !== "off" ? P.rtComp : null);
+    let src = P.rtComp;
+    if (taaOn && aa !== "off") {
+      // reprojection: this frame's view space -> last frame's clip space, built relative to the camera (precision)
+      const T = P.taa.uniforms, out = P.rtHist[P.taaI & 1], hist = P.rtHist[(P.taaI & 1) ^ 1];
+      camera.updateMatrixWorld();
+      T.invProj.value.copy(camera.projectionMatrix).invert();
+      T.reproj.value.copy(P.taaPrevProj).multiply(P.taaPrevView).multiply(camera.matrixWorld);
+      T.tCur.value = P.rtComp.texture; T.tHist.value = hist.texture; T.tDepth.value = P.rtScene.depthTexture;
+      T.texel.value.set(1 / P.w, 1 / P.h); T.hasHist.value = P.taaHas ? 1 : 0; T.camNear.value = camera.near; T.camFar.value = camera.far;
+      pass(P.taa, out);
+      P.taaPrevProj.copy(camera.projectionMatrix); P.taaPrevView.copy(camera.matrixWorldInverse); P.taaHas = true;
+      src = out;
+    }
     if (aa === "smaa") {
-      P.smaaE.uniforms.tDiffuse.value = P.rtComp.texture;
+      P.smaaE.uniforms.tDiffuse.value = src.texture;
       pass(P.smaaE, P.smEdges);
       pass(P.smaaW, P.smWeights);
-      P.smaaB.uniforms.tColor.value = P.rtComp.texture;
+      P.smaaB.uniforms.tColor.value = src.texture;
       pass(P.smaaB, null);
     }
     if (fxaaOn) {
-      P.fxaa.uniforms.tDiffuse.value = P.rtComp.texture;
+      P.fxaa.uniforms.tDiffuse.value = src.texture;
       P.fxaa.uniforms.resolution.value.set(P.w, P.h);
       pass(P.fxaa, null);
     }

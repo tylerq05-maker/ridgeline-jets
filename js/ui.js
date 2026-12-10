@@ -520,6 +520,8 @@
       h += row("Depth of field", "Cinematic camera and hangar only", toggle("dof"));
       h += row("Realistic sky (experimental)", "Physically based multiple-scattering sky (Bruneton). Still being tuned: colours can look flat at sunset", toggle("realSky"));
       h += row("Anti-aliasing", "SMAA: sharpest edges · FXAA: lighter on old computers", chipCtl("aa", [["smaa", "SMAA"], ["fxaa", "FXAA"], ["off", "Off"]]));
+      h += row("Temporal smoothing", "Blends frames to stop thin edges shimmering (wingtips, cables, distant buildings)", chipCtl("taa", [[true, "On"], [false, "Off"]]));
+      h += row("Close-up ground detail", "Grass, boulders and sea spray near your jet when flying low", chipCtl("nearDetail", [[true, "On"], [false, "Off"]]));
       h += row("Water reflections", "Mirror reflections on the sea (High and Ultra)", toggle("waterReflect"));
       h += row("Volumetric clouds", "Raymarched 3D clouds you can fly through (Medium and up, needs WebGL2)", toggle("volClouds"));
       h += row("Cloud shadows", "Clouds cast moving shadows on terrain and aircraft (Medium and up)", toggle("cloudShadows"));

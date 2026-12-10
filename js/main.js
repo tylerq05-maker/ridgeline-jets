@@ -384,20 +384,35 @@
     if (focus.spec.x99 && focus.state === "flying") motion += RJ.smooth(400, 1100, focus.speed) * 0.01 + (focus.x99Hyper || 0) * 0.03;
     if (focus.spec.flight.model === "space" && focus.state === "flying") motion += RJ.smooth(800, 2300, focus.speed) * 0.012 + (focus.hyperK || 0) * 0.05;
     P.motion = RJ.damp(P.motion, motion, 3, dt);
+    // roll blur: how far the view turned about its own axis this frame (only past a fast roll, so normal flying stays crisp)
+    const pq = postInputs._q || (postInputs._q = camera.quaternion.clone());
+    const dq = tq.copy(pq).invert().multiply(camera.quaternion);
+    let rr = 2 * Math.atan2(dq.z, dq.w); if (dq.w < 0) rr = 2 * Math.atan2(-dq.z, -dq.w);
+    pq.copy(camera.quaternion);
+    const rRate = dt > 0 ? rr / dt : 0; // rad/s
+    const rollK = (camMode === "chase" || camMode === "cockpit") && focus.state === "flying" ? RJ.clamp((Math.abs(rRate) - 1.2) / 3, 0, 1) : 0;
+    P.roll = RJ.damp(P.roll || 0, RJ.clamp(rr * 0.7, -0.05, 0.05) * rollK, 12, dt); P.rollT = performance.now();
     const ahead = tv.copy(focus.pos).addScaledVector(focus.vel, 3).project(camera);
     P.motionCenter = [RJ.clamp((ahead.x + 1) / 2, 0.2, 0.8), RJ.clamp((ahead.y + 1) / 2, 0.2, 0.8)];
     // heat haze behind the nozzles
     P.heat = [];
     if (camMode !== "cockpit" && focus.state === "flying" && focus.mesh.visible) {
       for (const f of focus.vis.flames) {
-        if (P.heat.length >= 4 || (f.small && focus.spec.flight.model !== "space")) continue;
+        if (P.heat.length >= 6 || (f.small && focus.spec.flight.model !== "space")) continue;
         const wp = focus.mesh.localToWorld(tv.copy(f.flame.position).add(tv2.set(0, 0, f.r * 3.5)));
         const dist = wp.distanceTo(camera.position);
         const s = tv2.copy(wp).project(camera);
         if (s.z > 1 || Math.abs(s.x) > 1.2 || Math.abs(s.y) > 1.2) continue;
         const rad = (f.r * 3 / dist) / (2 * tanH);
-        const k = ((focus.spool == null ? focus.throttle : focus.spool) * 0.45 + focus.abLevel * (1.1 + (1 - RJ.atmo(focus.pos.y).delta) * 0.4) + (focus.hyperK || 0) * 1.5) * RJ.clamp(90 / dist, 0, 1);
-        if (k > 0.02) P.heat.push([(s.x + 1) / 2, (s.y + 1) / 2, Math.max(rad, 0.01), k]);
+        const k = ((focus.spool == null ? focus.throttle : focus.spool) * 0.45 + focus.abLevel * (1.1 + (1 - RJ.atmo(focus.pos.y).delta) * 0.4) + (focus.hyperK || 0) * 1.5) * RJ.clamp(130 / dist, 0, 1);
+        if (k > 0.02) {
+          P.heat.push([(s.x + 1) / 2, (s.y + 1) / 2, Math.max(rad, 0.01), k]);
+          // a second, wider patch further back: the hot plume keeps shimmering for several metres behind the jet
+          if (P.heat.length < 6 && !f.small) {
+            const wp2 = focus.mesh.localToWorld(tv.copy(f.flame.position).add(tv2.set(0, 0, f.r * 11))), s2 = tv2.copy(wp2).project(camera);
+            if (s2.z < 1 && Math.abs(s2.x) < 1.2 && Math.abs(s2.y) < 1.2) P.heat.push([(s2.x + 1) / 2, (s2.y + 1) / 2, Math.max(rad * 1.9, 0.014), k * 0.6]);
+          }
+        }
       }
     }
     // rocket motors close to the camera shimmer the air behind them too
