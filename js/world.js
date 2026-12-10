@@ -1376,7 +1376,7 @@
         "  float spec = pow(sd, 420.0) * 4.0 + pow(sd, 50.0) * 0.25;",
         // sun glitter: individual wave facets flashing in a wide path toward the sun (cells sized to the pixel footprint)
         "  vec2 rjGc = floor(p / max(0.7, rjFp * 1.6)); float rjGh = rjH1(rjGc + floor(time * 7.0 + rjH1(rjGc) * 7.0) * 0.731);",
-        "  spec += step(0.972, rjGh) * pow(max(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), normalize(sunDir)), 0.0), 9.0) * 2.6 * (1.0 - smoothstep(1500.0, 9000.0, dist));",
+        "  spec += step(0.975, rjGh) * pow(max(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), normalize(sunDir)), 0.0), 22.0) * 3.0 * (1.0 - smoothstep(1500.0, 9000.0, dist));",
         "  vec3 col = mix(body, refl, fres) + sunCol * spec * smoothstep(-0.02, 0.1, sunDir.y);",
         // shore foam: a churned band at the waterline plus breaking lines running in toward the beach, torn up by noise
         "  float rjN1 = rjVn(p * 0.07 + time * 0.04), rjN2 = rjVn(p * 0.33 - vec2(time * 0.09, time * 0.05)), rjN3 = rjVn(p * 1.3 + time * 0.2);",
