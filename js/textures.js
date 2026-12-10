@@ -70,7 +70,9 @@
         "diffuseColor.rgb *= mix(vec3(1.0), clamp(rjMacT, 0.5, 1.6), 0.8 * rjFar * (1.0 - rjWR));",
         "if (rjNear > 0.001) { vec2 rjTN = vWP.xz / 5.5;",
         "  vec3 rjDn2 = (rjDet(rjT_grass_albedo, rjM_grass_albedo, rjTN) * rjWG + rjDet(rjT_snow_albedo, rjM_snow_albedo, rjTN * 1.4) * rjWS + rjDet(rjT_sand_albedo, rjM_sand_albedo, rjTN * 1.2) * rjWC + rjTri(rjT_rock_albedo, vWP / 6.5, rjTW) / rjM_rock_albedo * rjWR) / rjWt;",
-        "  diffuseColor.rgb *= mix(vec3(1.0), clamp(rjDn2, 0.45, 1.7), rjNear * 0.55); }",
+        // mostly brightness, a little colour: dividing a photo by its average colour over-boosts its weakest channel
+        "  rjDn2 = mix(vec3(dot(rjDn2, vec3(0.3, 0.59, 0.11))), rjDn2, 0.2);",
+        "  diffuseColor.rgb *= mix(vec3(1.0), clamp(rjDn2, 0.55, 1.5), rjNear * 0.55); }",
         // natural greens: pull minty blue-greens toward olive / sap green (real vegetation reflects little blue)
         "float rjGr = clamp((diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) * 6.0, 0.0, 1.0);",
         "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.07, 0.97, 0.76), rjGr * 0.75);",
