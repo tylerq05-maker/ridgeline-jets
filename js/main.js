@@ -1140,7 +1140,7 @@
     if (coast) {
       // an air station along the shore: runway 250 m inland of the old cliff line; the pad levels the coast to 6 m and slopes into the sea
       const rx = coast.x - coast.sx * 250, rz = coast.z - coast.sz * 250, yaw = Math.atan2(-coast.px, -coast.pz);
-      RJ.world.setAirbase({ x: rx, z: rz, dx: -Math.sin(yaw), dz: -Math.cos(yaw), yaw, len: 3200, halfW: 280, side: 0, elev: 6 });
+      RJ.world.setAirbase({ x: rx, z: rz, dx: -Math.sin(yaw), dz: -Math.cos(yaw), yaw, len: 5000, halfW: 280, side: 0, elev: 6 });
       let d = 0; while (d < 1500 && RJ.world.ground(rx + coast.sx * d, rz + coast.sz * d) > 0.3) d += 3;
       const x = rx + coast.sx * d, z = rz + coast.sz * d, y = 6, crowdS = 190 - d; // crowd line: 190 m seaward of the runway
       beach = { x, z, y, crowdS, alongX: coast.px, alongZ: coast.pz, seaX: coast.sx, seaZ: coast.sz };

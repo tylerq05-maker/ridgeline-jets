@@ -659,10 +659,10 @@
 
   /** Plan an airbase pad: runway along the valley heading at the valley floor elevation. */
   W.planAirbase = function (x, z, yaw) {
-    const dx = -Math.sin(yaw), dz = -Math.cos(yaw), len = 3200;
+    const dx = -Math.sin(yaw), dz = -Math.cos(yaw), len = 5000; // long enough for heavy jets to get airborne
     const hs = [];
     gen.setAirbase(null);
-    for (let i = -6; i <= 6; i++) for (const off of [-60, 0, 60, 200]) hs.push(gen.height(x + dx * i * 280 - dz * off, z + dz * i * 280 + dx * off));
+    for (let i = -9; i <= 9; i++) for (const off of [-60, 0, 60, 200]) hs.push(gen.height(x + dx * i * 280 - dz * off, z + dz * i * 280 + dx * off));
     hs.sort((a, b) => a - b);
     const elev = Math.max(8, hs[Math.floor(hs.length * 0.35)]);
     return { x, z, dx, dz, yaw, len, halfW: 330, side: 140, elev };
@@ -691,7 +691,8 @@
     if (ab) { W.airbaseGroup = buildAirbase(ab); W.scene.add(W.airbaseGroup); W.airbaseLights = W.airbaseGroup.userData.lights; } else W.airbaseLights = null;
   };
 
-  function runwayTexture() {
+  function runwayTexture(L) {
+    const k = 3200 / (L || 3200); // markings were drawn for a 3.2 km runway: keep their real proportions on longer ones
     const c = document.createElement("canvas"); c.width = 256; c.height = 2048;
     const g = c.getContext("2d");
     g.fillStyle = "#2f3133"; g.fillRect(0, 0, 256, 2048);
@@ -700,13 +701,13 @@
     // texels are ~0.18 m across but ~1.56 m along the runway, so lengths below are pre-squashed
     g.fillStyle = "#cfcfc8";
     g.fillRect(8, 0, 4, 2048); g.fillRect(244, 0, 4, 2048);
-    for (let y = 90; y < 1958; y += 40) g.fillRect(126, y, 4, 22);
-    for (const y0 of [8, 2020]) for (let k = 0; k < 8; k++) g.fillRect(24 + k * 27, y0, 14, 20);
+    for (let y = 90; y < 1958; y += 40 * k) g.fillRect(126, y, 4, 22 * k);
+    for (const y0 of [8, 2020]) for (let j = 0; j < 8; j++) g.fillRect(24 + j * 27, y0, 14, 20 * k);
     g.font = "bold 64px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
     // each number reads upright for the pilot landing over that threshold
-    g.save(); g.translate(128, 52); g.scale(1, 0.32); g.rotate(Math.PI); g.fillText("27", 0, 0); g.restore();
-    g.save(); g.translate(128, 1996); g.scale(1, 0.32); g.fillText("09", 0, 0); g.restore();
-    for (const y0 of [200, 1820]) { g.fillRect(70, y0, 22, 30); g.fillRect(164, y0, 22, 30); }
+    g.save(); g.translate(128, 52); g.scale(1, 0.32 * k); g.rotate(Math.PI); g.fillText("27", 0, 0); g.restore();
+    g.save(); g.translate(128, 1996); g.scale(1, 0.32 * k); g.fillText("09", 0, 0); g.restore();
+    for (const y0 of [200 * k, 2048 - 228 * k]) { g.fillRect(70, y0, 22, 30 * k); g.fillRect(164, y0, 22, 30 * k); }
     const t = new THREE.CanvasTexture(c);
     t.anisotropy = 8;
     return t;
@@ -720,7 +721,7 @@
     const flat = (w, l, x, z, y, m) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, l), m); p.rotation.x = -Math.PI / 2; p.position.set(x, y, z); p.receiveShadow = true; grp.add(p); return p; };
     const tx = (m, k, s) => (RJ.tex ? RJ.tex.detail(m, k, { scale: s, albedo: 0.55, normal: 0.6 }) : m); // real concrete / asphalt grain
     flat(90, L + 300, 0, 0, 0.15, tx(mat(0x5f6258, 1), "concrete", 6));
-    flat(46, L, 0, 0, 0.35, tx(new THREE.MeshStandardMaterial({ map: runwayTexture(), roughness: 0.85 }), "concrete", 7));
+    flat(46, L, 0, 0, 0.35, tx(new THREE.MeshStandardMaterial({ map: runwayTexture(L), roughness: 0.85 }), "concrete", 7));
     const tarmac = tx(mat(0x3c3f40, 0.92), "asphalt", 9);
     flat(24, L * 0.8, 160, 0, 0.3, tarmac);
     for (const z of [-L * 0.38, 0, L * 0.38]) flat(140, 22, 80, z, 0.28, tarmac);
