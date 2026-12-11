@@ -238,7 +238,7 @@
     // a short automatic padlock when your target has been off screen for a while (chase view only)
     autoCool = Math.max(0, autoCool - dt);
     const t = pl.target, cam = RJ.camera;
-    if (t && t.alive && cam && camMode === "chase") {
+    if (t && t.alive && cam && RJ.settings.autoCam && (RJ.isChaseCam ? RJ.isChaseCam(camMode) : camMode === "chase")) {
       const v = tv.copy(t.pos).project(cam), off = v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1;
       offT = off ? offT + dt : 0;
       if (!B.padlock && offT > 2.2 && autoCool <= 0 && t.pos.distanceTo(pl.pos) < 6000) { B.padlock = true; B.autoPad = true; autoPadT = 2.2; RJ.emit("padlock", true); if (RJ.view && RJ.view.cam) { RJ.view.cam.set(RJ.view.cam.mode); RJ.view.cam.padIn = true; } }

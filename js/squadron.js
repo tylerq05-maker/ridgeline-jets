@@ -26,27 +26,42 @@
   const SQ = (RJ.squad = { list: [], order: "form", race: null, menu: false, cool: {}, seen: new Set() });
 
   /* ---------------- configuration ---------------- */
+  const MAX = 6;
+  SQ.MAX = MAX;
+  // Slots are [right, up, back] in "units" (about one wingspan plus a gap). Each formation lists six slots in fill
+  // order, so 1–6 wingmen always make a tidy shape; nobody sits ahead of you, so the chase view keeps them in frame.
+  const alt = (n, f) => Array.from({ length: n }, (_, i) => f(Math.floor(i / 2) + 1, i % 2 ? 1 : -1, i));
   const FORMS = {
-    side: { name: "Side by side", short: "LINE ABREAST", slots: [[1.6, 0, 0.15], [-1.6, 0, 0.15], [3.2, 0, 0.3]] },
-    wing: { name: "Wing (finger-four)", short: "FINGER-FOUR", slots: [[-1.35, -0.1, 0.55], [1.5, -0.1, 0.7], [2.9, -0.2, 1.4]] },
-    vee: { name: "V formation", short: "V", slots: [[-1.5, 0, 0.9], [1.5, 0, 0.9], [-3, 0, 1.8]] },
-    trail: { name: "Trail", short: "TRAIL", slots: [[0, -0.3, 2.3], [0, -0.6, 4.6], [0, -0.9, 6.9]] },
-    echelon: { name: "Echelon", short: "ECHELON", slots: [[1.35, -0.1, 0.65], [2.7, -0.2, 1.3], [4.05, -0.3, 1.95]] }
+    vee: { name: "V formation", short: "V", gen: () => alt(6, (j, sd) => [sd * 1.35 * j, -0.05 * j, 0.8 * j]) },
+    arrow: { name: "Arrowhead", short: "ARROWHEAD", gen: () => [[-1.25, -0.05, 0.75], [1.25, -0.05, 0.75], [0, -0.45, 1.45], [-2.5, -0.1, 1.5], [2.5, -0.1, 1.5], [0, -0.8, 2.3]] },
+    diamond: { name: "Diamond", short: "DIAMOND", gen: () => [[-1.3, 0, 0.9], [1.3, 0, 0.9], [0, -0.5, 1.8], [-2.6, -0.15, 1.8], [2.6, -0.15, 1.8], [0, -0.9, 3.4]] },
+    twoline: { name: "Two lines", short: "TWO-LINE", gen: () => [[1.6, 0, 0.1], [0, -0.2, 1.5], [1.6, -0.2, 1.6], [0, -0.35, 3.0], [1.6, -0.35, 3.1], [0, -0.5, 4.5]] },
+    side: { name: "Side by side", short: "LINE ABREAST", gen: () => alt(6, (j, sd) => [sd * 1.55 * j, 0, 0.12 * j]) },
+    wing: { name: "Wing (finger-four)", short: "FINGER-FOUR", gen: () => [[-1.35, -0.1, 0.55], [1.5, -0.1, 0.7], [2.9, -0.2, 1.4], [-2.7, -0.2, 1.2], [4.3, -0.3, 2.1], [-4.05, -0.3, 1.9]] },
+    echelon: { name: "Echelon", short: "ECHELON", gen: () => Array.from({ length: 6 }, (_, i) => [1.3 * (i + 1), -0.1 * (i + 1), 0.6 * (i + 1)]) },
+    trail: { name: "Trail", short: "TRAIL", gen: () => Array.from({ length: 6 }, (_, i) => [0, -0.3 * (i + 1), 1.8 * (i + 1)]) },
+    custom: { name: "Custom", short: "CUSTOM", gen: () => (SQ.cfg().custom || FORMS.vee.gen()).map((o) => [o[0], -0.05 * Math.abs(o[2] != null ? o[2] : o[1]), o[2] != null ? o[2] : o[1]]) }
   };
+  /** The first n slots of a formation. */
+  const slotsOf = (f, n) => (FORMS[f] || FORMS.vee).gen().slice(0, Math.max(0, n));
+  SQ.slotsOf = slotsOf;
   SQ.FORMS = FORMS;
   const CALLS = ["Viper", "Ghost", "Reaper", "Saber", "Hammer", "Raptor"];
   SQ.CALLS = CALLS;
   const SKILLS = { rookie: "Rookie", veteran: "Veteran", ace: "Ace" };
   SQ.SKILLS = SKILLS;
-  const DEF = { slots: ["f22", "f35a", "f16"], skill: ["ace", "veteran", "rookie"], form: "wing", spacing: 1, call: "Viper", auto: false, cam: true };
+  const DEF = { slots: ["f22", "f35a", "f16", "f15c", "fa18e", "f22"], skill: ["ace", "veteran", "rookie", "veteran", "veteran", "ace"], count: 3, form: "vee", spacing: 1.0, call: "Viper", auto: false, custom: null };
   SQ.cfg = function () {
     const s = S();
     if (!s.squad || typeof s.squad !== "object") s.squad = JSON.parse(JSON.stringify(DEF));
     const c = s.squad;
     for (const k in DEF) if (c[k] == null) c[k] = JSON.parse(JSON.stringify(DEF[k]));
-    c.slots = [0, 1, 2].map((i) => (c.slots[i] && RJ.AIRCRAFT[c.slots[i]] ? c.slots[i] : null));
-    c.skill = [0, 1, 2].map((i) => (SKILLS[c.skill[i]] ? c.skill[i] : "veteran"));
-    if (!FORMS[c.form]) c.form = "wing";
+    const el = SQ.eligible();
+    c.slots = Array.from({ length: MAX }, (_, i) => (c.slots[i] && RJ.AIRCRAFT[c.slots[i]] ? c.slots[i] : DEF.slots[i] && RJ.AIRCRAFT[DEF.slots[i]] ? DEF.slots[i] : el[0]));
+    c.skill = Array.from({ length: MAX }, (_, i) => (SKILLS[c.skill[i]] ? c.skill[i] : "veteran"));
+    c.count = RJ.clamp(Math.round(+c.count || 3), 1, MAX);
+    if (!FORMS[c.form]) c.form = "vee";
+    if (!Array.isArray(c.custom) || c.custom.length < MAX) c.custom = FORMS.vee.gen().map((o) => [o[0], o[2]]);
     c.spacing = RJ.clamp(+c.spacing || 1, 0.6, 3);
     if (!CALLS.includes(c.call)) c.call = "Viper";
     return c;
@@ -64,6 +79,8 @@
   const cs = (p) => p.sq.call;
   const lead = () => "Lead";
   const ready = (key, cd) => { const t = now(); if (SQ.cool[key] && t - SQ.cool[key] < cd) return false; SQ.cool[key] = t; return true; };
+  /** One spacing unit for the whole flight, so a mixed flight (say a B-52 and an F-16) never overlaps. */
+  const flightUnit = (L) => { let m = Math.max(L.vis.dims.span, L.vis.dims.len * 0.75); for (const q of alive()) m = Math.max(m, q.ac.vis.dims.span, q.ac.vis.dims.len * 0.75); return m + 5; };
   const unit = (L, ac) => Math.max(L.vis.dims.span, ac.vis.dims.span, L.vis.dims.len * 0.75, ac.vis.dims.len * 0.75) + 5;
   const shortOf = (ac) => RJ.AIRCRAFT[ac.id].short;
   /** One radio line, spoken on the shared speech channel (squelch + radio voice) and written to the feed. */
@@ -86,27 +103,28 @@
   /** Radio lines and other follow-ups run on game time (they wait while paused, and keep their spacing). */
   SQ.q = [];
   const later = (sec, fn) => { SQ.q.push({ at: (SQ.t || 0) + sec, fn }); };
-  const numWord = (n) => ["Lead", "One", "Two", "Three"][n] || String(n);
+  const numWord = (n) => ["Lead", "One", "Two", "Three", "Four", "Five", "Six"][n] || String(n);
 
   /* ---------------- summoning ---------------- */
-  function freeNumber() { for (let n = 1; n <= 3; n++) if (!SQ.list.some((p) => p.sq.n === n && !p.sq.leaving)) return n; return 0; }
-  function freeSlot() { for (let i = 0; i < 3; i++) if (!alive().some((p) => p.sq.slot === i)) return i; return 0; }
+  function freeNumber(pref) { if (pref && !SQ.list.some((p) => p.sq.n === pref && !p.sq.leaving)) return pref; for (let n = 1; n <= MAX; n++) if (!SQ.list.some((p) => p.sq.n === n && !p.sq.leaving)) return n; return 0; }
+  function freeSlot() { for (let i = 0; i < MAX; i++) if (!alive().some((p) => p.sq.slot === i)) return i; return 0; }
   function groundTop(x, z, r) {
     const G = RJ.world.ground; let h = G(x, z);
     for (let a = 0; a < 6; a++) h = Math.max(h, G(x + Math.cos(a) * r, z + Math.sin(a) * r));
     return h;
   }
   /** Bring one jet in: spawned well out of sight on its own bearing, heading for an intercept point ahead of you. */
-  function spawnOne(id, skill, k) {
+  function spawnOne(id, skill, k, slot) {
     const pl = player();
     if (!pl || !RJ.AIRCRAFT[id]) return null;
-    const n = freeNumber(); if (!n) return null;
+    if (slot == null || alive().some((p) => p.sq.slot === slot)) slot = freeSlot();
+    const n = freeNumber(slot + 1); if (!n) return null;
     const c = SQ.cfg();
     const flatF = V3().copy(pl.vel.lengthSq() > 100 ? pl.vel : pl.fwd).setY(0);
     if (flatF.lengthSq() < 1e-4) flatF.set(0, 0, -1);
     flatF.normalize();
     // arrivals from different directions: behind left, behind right, high from the beam
-    const brg = [[-145, 0], [150, 0], [-100, 1300], [110, -400]][k % 4];
+    const brg = [[-145, 0], [150, 0], [-100, 1300], [110, -400], [-160, 700], [165, -250]][k % 6];
     const D = RJ.rand(4600, 5600);
     const dir = flatF.clone().applyAxisAngle(UP, brg[0] * RJ.DEG);
     const p = V3().copy(pl.pos).addScaledVector(dir, D);
@@ -122,7 +140,7 @@
     const pi = new RJ.combat.Pilot(ac, skill, { role: "wingman", leader: pl, order: SQ.order === "form" ? "form" : SQ.order });
     // formation pilots follow you down low: a lower terrain floor than a free-roaming AI (they still pull up for ridges)
     pi.sk = pi.sk0 = Object.assign({}, pi.sk, { minAgl: Math.min(pi.sk.minAgl, 110) });
-    pi.sq = { n, call: callsign, slot: freeSlot(), skill, joined: false, born: now(), I: 0, slotVel: V3(), prevSlot: null, err: 1e9, side: 0 };
+    pi.sq = { n, call: callsign, slot, skill, joined: false, born: now(), I: 0, slotVel: V3(), prevSlot: null, err: 1e9, side: 0 };
     pi.side = pi.sq.slot % 2 ? -1 : 1;
     ac.pilot = pi;
     ac.sq = pi.sq;
@@ -139,18 +157,17 @@
     const c = SQ.cfg();
     let want;
     if (ids && ids.length) want = ids.map((id) => ({ id, skill: c.skill[Math.max(0, c.slots.indexOf(id))] || "veteran" }));
-    else want = c.slots.map((id, i) => (id ? { id, skill: c.skill[i] } : null)).filter(Boolean);
+    else want = c.slots.slice(0, c.count).map((id, i) => ({ id, skill: c.skill[i], slot: i }));
     if (!want.length) { RJ.ui.flash("SQUADRON EMPTY", "Pick your wingmen on the Squadron screen", 1.6); return 0; }
     if (!ids) { // the configured squadron: anyone already flying with you stays; only the missing ones are called
-      const have = alive().map((p) => p.ac.id);
-      want = want.filter((w) => { const i = have.indexOf(w.id); if (i >= 0) { have.splice(i, 1); return false; } return true; });
+      want = want.filter((w) => !alive().some((p) => p.sq.slot === w.slot));
       if (!want.length) { chorus([`${lead()}, ${c.call} flight is already with you.`]); return 0; }
     }
-    want = want.slice(0, 3);
+    want = want.slice(0, MAX);
     // a full squadron makes room: the longest-serving wingmen head home
-    const over = alive().length + want.length - 3;
+    const over = alive().length + want.length - MAX;
     if (over > 0) alive().sort((a, b) => a.sq.born - b.sq.born).slice(0, over).forEach((p) => leave(p, "swap"));
-    const made = want.map((w, k) => spawnOne(w.id, w.skill, k)).filter(Boolean);
+    const made = want.map((w, k) => spawnOne(w.id, w.skill, k, w.slot)).filter(Boolean);
     if (!made.length) return 0;
     SQ.order = SQ.order === "race" ? "form" : SQ.order;
     RJ.ui.flash(made.length > 1 ? "SQUADRON INBOUND" : "WINGMAN INBOUND", made.map((p) => `${p.sq.call} · ${shortOf(p.ac)}`).join("   "), 2.4);
@@ -159,10 +176,30 @@
       const d = p.ac.pos.distanceTo(player().pos) / NM, h = RJ.bfm ? RJ.bfm.clock(player(), p.ac.pos) : 6;
       say(cs(p), pick([`${lead()}, ${cs(p)}, ${shortOf(p.ac)}, checking in. ${Math.round(d)} miles, your ${h} o'clock. Coming to you.`,
         `${cs(p)} checking in, ${Math.round(d)} miles out on your ${h} o'clock. Joining up.`,
-        `${lead()}, ${cs(p)}. Tally your jet, ${Math.round(d)} miles. Burner on, be there shortly.`]), { pri: 2, voice: i < 2 });
+        `${lead()}, ${cs(p)}. Tally your jet, ${Math.round(d)} miles. Burner on, be there shortly.`]), { pri: 2, voice: i < 3 });
     }));
     return made.length;
   };
+  /** Make the flight in the air match the Squadron screen: right number of jets, right aircraft in each slot. */
+  SQ.sync = function () {
+    const c = SQ.cfg(), pl = player();
+    if (!flying() || !pl || !pl.alive) return 0;
+    let out = 0;
+    for (const p of alive()) if (p.sq.slot >= c.count || c.slots[p.sq.slot] !== p.ac.id) { leave(p, "swap"); out++; later(out * 0.6, () => say(cs(p), pick([`${cs(p)}, detaching. See you on the ground.`, "Copy, I'm out. Good hunting.", `${numWord(p.sq.n)}, leaving the flight.`]), { pri: 1 })); }
+    const missing = c.slots.slice(0, c.count).map((id, i) => ({ id, skill: c.skill[i], slot: i })).filter((w) => !alive().some((p) => p.sq.slot === w.slot));
+    const made = missing.map((w, k) => spawnOne(w.id, w.skill, k, w.slot)).filter(Boolean);
+    made.forEach((p, i) => later(1 + out * 0.6 + i * 1.3, () => { if (p.ac.alive) say(cs(p), pick([`${cs(p)}, ${shortOf(p.ac)}, joining the flight.`, `${cs(p)} checking in. Coming to you.`]), { pri: 2, voice: i < 2 }); }));
+    if (made.length || out) RJ.ui.flash("SQUADRON UPDATED", `${c.count} wingm${c.count === 1 ? "an" : "en"} · ${FORMS[c.form].name}`, 2);
+    return made.length + out;
+  };
+  /** Change how many wingmen fly with you (1–6), in flight. */
+  SQ.setCount = function (n) {
+    const c = SQ.cfg(); c.count = RJ.clamp(n, 1, MAX); save();
+    if (!flying()) return;
+    if (!alive().length) { SQ.summon(null, "count"); return; }
+    if (!SQ.sync()) say(cs(alive()[0]), `${lead()}, already ${c.count} with you.`, { pri: 1 });
+  };
+
   /** A wingman leaves: climbs away (or heads for the home airfield) and is removed once far out of sight. */
   function leave(p, why) {
     if (p.sq.leaving) return;
@@ -193,18 +230,23 @@
     _u.crossVectors(_r, _f).normalize();
   }
   function slotOffset(p) {
-    const c = SQ.cfg(), F = SQ.race && SQ.race.phase !== "go" ? FORMS.side : FORMS[c.form], s = F.slots[p.sq.slot] || F.slots[0];
-    const k = SQ.race && SQ.race.phase !== "go" ? 2.6 : c.spacing;
-    return _o.set(s[0] * k * (SQ.mirror ? -1 : 1), s[1] * k, s[2] * k + (SQ.back || 0) * (p.sq.slot + 1) / 2);
+    const c = SQ.cfg(), r = SQ.race, racer = r && r.r.has(p.ac);
+    // racers line up abreast before the start; everyone else keeps the chosen shape, re-packed to close any gaps
+    const grid = racer && r.phase !== "go";
+    const set = alive().filter((q) => !!(r && r.r.has(q.ac)) === !!racer).sort((a, b) => a.sq.slot - b.sq.slot);
+    const rank = Math.max(0, set.indexOf(p)), sl = slotsOf(grid ? "side" : c.form, set.length), s = sl[rank] || [1.5, 0, 0.5];
+    const k = grid ? 2.2 : c.spacing;
+    return _o.set(s[0] * k * (SQ.mirror ? -1 : 1), s[1] * k, s[2] * k + (SQ.back || 0) * (rank + 1) / 2);
   }
   /** World position of this wingman's slot off the leader (the steering adds the slot's own velocity). */
   function slotPos(p, out) {
-    const L = p.leader, ac = p.ac, u = unit(L, ac), o = slotOffset(p);
+    const L = p.leader, ac = p.ac, u = flightUnit(L), o = slotOffset(p);
     frame(L);
     return out.copy(L.pos).addScaledVector(_r, o.x * u).addScaledVector(_u, o.y * u).addScaledVector(_f, -o.z * u);
   }
   SQ.slotPos = slotPos;
-  SQ.camK = () => (flying() ? SQ._camK || 1 : 1);
+  SQ.camK = () => 1; // the chase camera no longer pulls back on its own: pick the Distant or Squadron view (C)
+  SQ.alive = () => alive();
 
   /* ---------------- the brain (called from Pilot.think) ----------------
    * Returns true when it has decided what the jet does this think cycle (formation, join, race, leaving);
@@ -263,8 +305,11 @@
       if (o === ac || !o.alive || !(o === L || o.sq)) continue;
       _rel.copy(ac.pos).sub(o.pos);
       const dd = _rel.length();
-      if (dd < R * 1.8 && dd > 0.01) {
-        const push = (R * 1.8 - dd) * 2.2;
+      // a wide berth round the leader while crossing; otherwise just a collision margin, so neighbours in the
+      // tighter six-ship shapes don't shove each other off their slots
+      const rad = o === L && d > R * 1.5 ? R * 1.8 : u * 0.62;
+      if (dd < rad && dd > 0.01) {
+        const push = (rad - dd) * 2.2;
         _vd.addScaledVector(_rel, push / dd);
         if (o === L && d > R * 1.5) _vd.addScaledVector(_u, -push * 0.6); // passing the leader: duck under him
       }
@@ -314,12 +359,12 @@
     const d = _err.length();
     const w = RJ.clamp(1 - (d - 25) / 90, 0, 1) * RJ.clamp((now() - p.sq.born - 4) / 3, 0, 1);
     if (w <= 0) return;
-    ac.pos.addScaledVector(_err, w * (1 - Math.exp(-dt * 1.1)));
+    ac.pos.addScaledVector(_err, w * (1 - Math.exp(-dt * 2.4)));
     // attitude: bank and pitch with the leader (his roll, your heading toward the slot)
     _q.copy(L.q);
     ac.q.slerp(_q, w * (1 - Math.exp(-dt * 1.4)));
     ac.updateBasis();
-    const ts = p.sq.slotVel.length(), ns = ac.speed + (ts - ac.speed) * w * (1 - Math.exp(-dt * 0.9));
+    const ts = p.sq.slotVel.length(), ns = ac.speed + (ts - ac.speed) * w * (1 - Math.exp(-dt * 2));
     ac.speed = ns; // airspeed only (vel also carries the wind, and flight.js rebuilds it from speed next step)
   }
 
@@ -375,20 +420,18 @@
   /** Move a wingman (or the whole flight) to your left or right. */
   SQ.moveSide = function (side, who) {
     const w = alive(); if (!w.length) return noWing();
-    const F = FORMS[SQ.cfg().form];
-    const sgn = (i) => Math.sign(F.slots[i][0] * (SQ.mirror ? -1 : 1));
+    const ord = w.slice().sort((a, b) => a.sq.slot - b.sq.slot), sl = slotsOf(SQ.cfg().form, ord.length);
+    const sgnP = (p) => Math.sign((sl[ord.indexOf(p)] || [0])[0] * (SQ.mirror ? -1 : 1));
     if (!who) {
       // the whole flight: mirror so the first wingman is on that side
-      const s0 = sgn(w[0].sq.slot);
+      const s0 = sgnP(ord[0]);
       if ((side === "left" && s0 > 0) || (side === "right" && s0 < 0)) SQ.mirror = !SQ.mirror;
       chorus((p, i) => i ? `${numWord(p.sq.n)}.` : `Copy, moving to your ${side}.`);
     } else {
       const want = side === "left" ? -1 : 1;
-      if (sgn(who.sq.slot) !== want) {
-        const j = [0, 1, 2].find((i) => sgn(i) === want);
-        const other = w.find((p) => p !== who && p.sq.slot === j);
-        if (other) other.sq.slot = who.sq.slot;
-        if (j != null) who.sq.slot = j;
+      if (sgnP(who) !== want) {
+        const other = ord.find((p) => p !== who && sgnP(p) === want);
+        if (other) { const t = other.sq.slot; other.sq.slot = who.sq.slot; who.sq.slot = t; }
       }
       say(cs(who), `${numWord(who.sq.n)}, moving to your ${side}.`, { pri: 2 });
     }
@@ -451,24 +494,110 @@
     }
     return gates;
   }
-  SQ.startRace = function () {
-    const pl = player(), w = alive();
-    if (!w.length) return noWing();
-    if (!pl.alive || pl.state !== "flying" || pl.agl < 60) { say(cs(w[0]), "Get airborne first, lead, then we'll race.", { pri: 2 }); return; }
+  /* ---------------- worldwide destinations ---------------- */
+  const PLACE_ALIAS = { "new york": "nyc", "new york city": "nyc", manhattan: "nyc", "big apple": "nyc", "san francisco": "sanfrancisco", frisco: "sanfrancisco", "the bay": "sanfrancisco", "golden gate": "goldengate", "hong kong": "hk", "rio": "rio", "everest": "everest", "mount everest": "everest", "mt everest": "everest", "the summit": "summit", "carrier": "carrier", "aircraft carrier": "carrier", "the castle": "castle", "highkeep": "castle", "the dam": "dam", "the arch": "arch", "lighthouse": "lighthouse", "the bridge": "bridge", "canyon bridge": "bridge", "bomber": "wreck", "crash site": "wreck", "the lake": "lake", "redwoods": "redwoods", "ice fortress": "icefortress", "sky fortress": "skyfortress", "observatory": "observatory", "monastery": "monastery", "fire mountain": "firemount", "volcano": "firemount", "dark tower": "darktower", "citadel": "citadel", "cannon": "cannon", "bikini bottom": "bikini", "alcatraz": "alcatraz" };
+  function placeById(id) {
+    const l = RJ.atlas && RJ.atlas.list.find((x) => x.id === id); if (!l || !l.marker) return null;
+    return { name: (l.def && l.def.name) || id, p: V3(l.marker.x, 0, l.marker.z), R: RJ.clamp(((l.def && l.def.r) || 3000) * 0.45, 1200, 4000) };
+  }
+  const _dirs = { north: 0, northeast: 45, east: 90, southeast: 135, south: 180, southwest: 225, west: 270, northwest: 315 };
+  /** Turn words into a destination: a named place, the airfield, the coast, your map waypoint, a direction and distance. */
+  SQ.findPlace = function (phrase, pl) {
+    phrase = String(phrase || "").toLowerCase();
+    const t = " " + phrase.replace(/[^a-z0-9. ]/g, " ").replace(/\s+/g, " ").trim() + " ";
+    const P = pl.pos, hd = (deg) => V3(Math.sin(deg * RJ.DEG), 0, -Math.cos(deg * RJ.DEG));
+    if (/\b(waypoint|way point|marker|map pin|pin|my mark|the mark)\b/.test(t)) {
+      const wp = RJ.nav && RJ.nav.wp; if (!wp) return { ask: "waypoint" };
+      return { name: "your waypoint", p: V3(wp.x, 0, wp.z), R: 1200 };
+    }
+    const m = t.match(/(\d+(?:\.\d+)?)\s*(km|kilometers?|kilometres?|k|miles?|mi|nm|nautical miles?)\b\s*(?:to the |due )?(north ?east|north ?west|south ?east|south ?west|north|south|east|west|ahead|forward|straight|left|right)?/);
+    if (m) {
+      const unit = /mi|nm|naut/.test(m[2]) ? 1852 : 1000, d = RJ.clamp(+m[1] * unit, 3000, 250000);
+      const w = (m[3] || "ahead").replace(" ", ""), h = pl.heading;
+      const deg = _dirs[w] != null ? _dirs[w] : w === "left" ? h - 90 : w === "right" ? h + 90 : h;
+      return { name: `${m[1]} ${unit === 1000 ? "km" : "miles"} ${_dirs[w] != null ? w : w === "left" || w === "right" ? "to your " + w : "ahead"}`, p: V3().copy(P).addScaledVector(hd(deg), d).setY(0), R: 1200 };
+    }
+    if (/\b(straight line|straight ahead|drag race|drag|dead ahead)\b/.test(t)) return { name: "25 km straight ahead", p: V3().copy(P).addScaledVector(hd(pl.heading), 25000).setY(0), R: 1200, straight: true };
+    if (/\b(airport|airfield|air base|airbase|base|runway|home|the field|the strip)\b/.test(t) && !/\bhidden\b/.test(t)) {
+      const ab = RJ.world.airbase, h = RJ.atlas && RJ.atlas.home;
+      if (ab) return { name: "the airfield", p: V3(ab.x, 0, ab.z), R: 1500 };
+      if (h) return { name: "the airfield", p: V3(h.x, 0, h.z), R: 1500 };
+      const hb = placeById("airbase"); if (hb) return Object.assign(hb, { name: "the Hidden Airbase" });
+    }
+    if (/\b(coast|coastline|shore|shoreline|beach|the sea|ocean|water)\b/.test(t)) {
+      let best = null;
+      for (let d = 1500; d <= 80000 && !best; d += 1500) for (let a = 0; a < 24; a++) {
+        const dir = hd(a * 15), x = P.x + dir.x * d, z = P.z + dir.z * d;
+        if (RJ.world.isWaterAt ? RJ.world.isWaterAt(x, z) : RJ.world.ground(x, z) < 0) { best = { name: "the coast", p: V3(x, 0, z), R: 1500 }; break; }
+      }
+      return best || { ask: "coast" };
+    }
+    let hit = null, len = 0;
+    const cand = Object.assign({}, PLACE_ALIAS);
+    if (RJ.atlas) for (const l of RJ.atlas.list) { const n = ((l.def && l.def.name) || "").toLowerCase().replace(/^the /, ""); if (n) cand[n] = l.id; cand[l.id] = l.id; }
+    for (const k in cand) { if (k.length > len && t.includes(" " + k + " ")) { const pl2 = placeById(cand[k]); if (pl2) { hit = pl2; len = k.length; } } }
+    if (!hit && /\b(island)\b/.test(t)) { // "the island": the nearest landmark that sits on an island
+      const isl = ["alcatraz", "bikini", "lighthouse"].map(placeById).filter(Boolean).sort((a, b) => a.p.distanceTo(P) - b.p.distanceTo(P))[0];
+      if (isl) hit = isl;
+    }
+    return hit;
+  };
+  /** Checkpoints for a destination: straight to it, via several places, or a lap around it and back. */
+  function destCps(d, pl, around, via) {
+    if (via && via.length) return [...via.map((v) => ({ p: v.p.clone(), R: v.R, name: v.name })), { p: d.p.clone(), R: d.R, name: d.name }];
+    if (!around) return [{ p: d.p.clone(), R: d.R, name: d.name }];
+    const rad = Math.max(5000, d.R * 3), c = d.p, a0 = Math.atan2(pl.pos.z - c.z, pl.pos.x - c.x), cps = [];
+    for (let k = 1; k <= 4; k++) { const a = a0 + k * Math.PI / 2; cps.push({ p: V3(c.x + Math.cos(a) * rad, 0, c.z + Math.sin(a) * rad), R: 1500, name: k < 4 ? `${d.name} · lap point ${k}` : `${d.name} · finish` }); }
+    return cps;
+  }
+  function beam(cp, last) {
+    const g = new THREE.Group(), h = 4000;
+    const col = last ? 0xffd24a : 0x5ad8ff;
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(cp.R * 0.05, cp.R * 0.05, h, 16, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
+    b.position.y = h / 2; g.add(b);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(cp.R, 12, 6, 64), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6, depthWrite: false }));
+    ring.rotation.x = Math.PI / 2; ring.position.y = 40; g.add(ring);
+    g.position.set(cp.p.x, RJ.world.ground(cp.p.x, cp.p.z), cp.p.z);
+    g.userData.ring = ring;
+    RJ.scene.add(g); return g;
+  }
+  SQ.startRace = function (o) {
+    o = o || {};
+    const pl = player(), all = alive();
+    if (!all.length) return noWing();
+    if (!pl.alive || pl.state !== "flying" || pl.agl < 60) { say(cs(all[0]), "Get airborne first, lead, then we'll race.", { pri: 2 }); return; }
     if (SQ.race) endRace(true);
-    const r = SQ.race = { phase: "grid", t: 0, gates: buildCourse(pl), r: new Map(), done: [], start: 0 };
-    for (const ac of [pl, ...w.map((p) => p.ac)]) r.r.set(ac, { next: 0, prev: ac.pos.clone(), fin: 0, pass: 0 });
-    w.forEach((p) => { p.ac.target = null; p.sq.joined = false; p.mode = "form"; });
+    const racers = (o.racers && o.racers.length ? o.racers : all).filter((p) => all.includes(p));
+    const dest = o.dest || null;
+    let cps = null;
+    if (dest) { cps = destCps(dest, pl, o.around, o.via); cps.forEach((c, i) => { c.mesh = beam(c, i === cps.length - 1); }); }
+    const r = SQ.race = { kind: dest ? "dest" : "gates", phase: "grid", t: 0, gates: dest ? [] : buildCourse(pl), cps, dest, r: new Map(), done: [], start: 0, from: pl.pos.clone(), fromName: o.fromName || null, said: {} };
+    if (dest) { let d = 0, a = pl.pos; for (const c of cps) { d += Math.hypot(c.p.x - a.x, c.p.z - a.z); a = c.p; } r.total = d; }
+    for (const ac of [pl, ...racers.map((p) => p.ac)]) r.r.set(ac, { next: 0, prev: ac.pos.clone(), fin: 0, pass: 0 });
+    racers.forEach((p) => { p.ac.target = null; p.sq.joined = false; p.mode = "form"; p.order = "form"; });
     SQ.prevOrder = SQ.order; SQ.order = "form";
-    w.forEach((p) => { p.order = "form"; });
-    chorus((p, i) => i ? pick([`${numWord(p.sq.n)}, ready.`, `${numWord(p.sq.n)}. You're going down, lead.`, `${numWord(p.sq.n)}, set.`]) : pick(["Copy, racing positions. Line abreast on me.", "Oh, you're on. Taking racing positions.", "Roger. Eight gates, first one dead ahead. Line up."]));
-    RJ.ui.flash("RACE", "Line up abreast · 8 gates · follow the waypoint", 2.4);
+    SQ.lastRace = Object.assign({}, o, { racerNs: racers.map((p) => p.sq.n) });
+    const where = dest ? (o.around ? `around ${dest.name}` : o.via ? `to ${o.via[0].name}, then ${dest.name}` : `to ${dest.name}`) : "eight gates";
+    racers.forEach((p, i) => later(0.4 + i * 0.7, () => { if (p.ac.alive) say(cs(p), i ? pick([`${numWord(p.sq.n)}, moving up.`, `${numWord(p.sq.n)}, coming abreast.`, `${numWord(p.sq.n)}. You're going down, lead.`]) : pick([`Copy, race ${where}. Line abreast on me.`, `Oh, you're on. Racing ${where}. Taking positions.`, `Roger, ${where}. Lining up on your wing.`]), { pri: i ? 1 : 2, voice: i < 3 }); }));
+    RJ.ui.flash("RACE " + (dest ? (o.around ? "AROUND " : "TO ") + dest.name.toUpperCase() : "· 8 GATES"), `${racers.length} wingm${racers.length === 1 ? "an" : "en"} · line up abreast · hold your heading`, 2.6);
+    if (dest && RJ.nav) RJ.nav.wp = { x: cps[0].p.x, z: cps[0].p.z };
     raceHud(true);
+  };
+  /** Rematch: same kind of race from where you are now (a finished point-to-point race heads back to the start). */
+  SQ.raceAgain = function () {
+    const o = SQ.lastRace, pl = player();
+    if (!o) return SQ.startRace();
+    const racers = alive().filter((p) => !o.racerNs || o.racerNs.includes(p.sq.n));
+    const n = Object.assign({}, o, { racers });
+    if (o.dest && !o.around && pl && Math.hypot(pl.pos.x - o.dest.p.x, pl.pos.z - o.dest.p.z) < 8000 && o.from) n.dest = { name: o.fromName || "the start", p: o.from.clone().setY(0), R: 1500 }, n.from = o.dest.p.clone(), n.fromName = o.dest.name;
+    else if (o.dest && o.dest.straight) n.dest = SQ.findPlace("straight line", pl);
+    SQ.startRace(n);
+    if (SQ.race) { SQ.lastRace.from = n.from || SQ.race.from; SQ.lastRace.fromName = n.fromName; }
   };
   function endRace(silent) {
     const r = SQ.race; if (!r) return;
-    for (const g of r.gates) { RJ.scene.remove(g.mesh); g.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
-    SQ.race = null;
+    for (const g of [...r.gates, ...(r.cps || [])]) { if (!g.mesh) continue; RJ.scene.remove(g.mesh); g.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+    SQ.race = null; SQ.raceOver = r.phase === "go" ? { r, t: 0 } : null;
     if (RJ.nav) RJ.nav.wp = null;
     raceHud(false);
     for (const p of alive()) { p.mode = "form"; p.sq.joined = false; }
@@ -481,6 +610,7 @@
   function progress(r, ac) {
     const st = r.r.get(ac); if (!st) return 0;
     if (st.fin) return 100 - st.fin;
+    if (r.kind === "dest") return st.next + RJ.clamp(1 - remain(r, ac, true) / Math.max(1, segLen(r, st.next)), 0, 1);
     const g = r.gates[st.next]; if (!g) return st.next;
     const a = st.next ? r.gates[st.next - 1].p : r.startPos || g.p;
     const seg = Math.max(1, a.distanceTo(g.p));
@@ -492,9 +622,26 @@
     if (!r) return;
     if (!pl || !pl.alive) { endRace(true); return; }
     r.t += dt;
-    const w = alive();
+    const w = alive().filter((p) => r.r.has(p.ac));
+    for (const ac of [...r.r.keys()]) if (ac !== pl && !ac.alive && !r.r.get(ac).fin) r.r.delete(ac); // shot down / crashed: out
+    if (!w.length && r.phase !== "go") { RJ.ui.flash("RACE CANCELLED", "No wingmen on the line", 1.6); endRace(true); return; }
     if (r.phase === "grid") {
-      if (r.t > 4.5) { r.phase = "count"; r.t = 0; r.cnt = 4; }
+      // nobody starts until every racer is actually abreast of you, matched for speed
+      const ok = w.every((p) => p.mode === "form" && p.sq.err < 45 && Math.abs(p.ac.speed - pl.speed) < 25);
+      r.okT = ok ? (r.okT || 0) + dt : 0;
+      if (r.t > 60) for (const p of w) if (p.sq.err > 150) { // can't make the line: drops out rather than holding everyone up
+        r.r.delete(p.ac); say(cs(p), pick([`${numWord(p.sq.n)}, can't make the line. Count me out.`, `${cs(p)}, I'm out of position. Go without me.`]), { pri: 1 });
+      }
+      if (r.t > 2.5 && r.okT > 1.2) {
+        r.phase = "ready"; r.t = 0;
+        w.forEach((p, i) => later(i * 0.75, () => { if (p.ac.alive) say(cs(p), i % 2 ? pick([`${numWord(p.sq.n)}, holding position.`, `${numWord(p.sq.n)}, set.`]) : pick([`${cs(p)}, ready to race.`, `${cs(p)}, in position. Ready.`]), { pri: 1, voice: i < 3 }); }));
+        r.readyT = w.length * 0.75 + 0.8;
+      }
+    } else if (r.phase === "ready") {
+      if (r.t > r.readyT) {
+        r.phase = "count"; r.t = 0; r.cnt = 4;
+        if (w[0]) say(cs(w[0]), pick(["Race begins in three.", "On my count. Three.", "Stand by. Three."]), { pri: 3 });
+      }
     } else if (r.phase === "count") {
       const c = 3 - Math.floor(r.t);
       if (c !== r.cnt && c >= 1) { r.cnt = c; RJ.ui.flash(String(c), null, 0.8); RJ.audio.beep(660, 0.18, 0.08); }
@@ -504,6 +651,9 @@
         if (w[0]) say(cs(w[0]), pick(["Go, go, go!", "Burners! Go!", "See you at the finish!"]), { pri: 3 });
         for (const p of w) { p.sq.raceDelay = { rookie: RJ.rand(0.5, 1.0), veteran: RJ.rand(0.2, 0.45), ace: RJ.rand(0.05, 0.18) }[p.sq.skill] || 0.3; p.mode = "race"; p.t = 0; }
       }
+    } else if (r.phase === "go" && r.kind === "dest") {
+      destUpdate(r, pl, w, dt);
+      if (!SQ.race) return;
     } else if (r.phase === "go") {
       // gates: a pass is crossing the gate's plane inside the ring
       for (const [ac, st] of r.r) {
@@ -560,6 +710,113 @@
     }
     raceHud(true);
   }
+  const hdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  function segLen(r, i) { return hdist(i ? r.cps[i - 1].p : r.from, r.cps[i].p); }
+  /** Distance still to fly (to the current checkpoint only, or all the way to the finish). */
+  function remain(r, ac, leg) {
+    const st = r.r.get(ac); if (!st || st.fin) return 0;
+    let d = hdist(ac.pos, r.cps[st.next].p);
+    if (!leg) for (let i = st.next + 1; i < r.cps.length; i++) d += hdist(r.cps[i - 1].p, r.cps[i].p);
+    return d;
+  }
+  SQ.remain = remain;
+  function finishRacer(r, ac, st, pl, w) {
+    r.done.push(ac); st.fin = r.done.length; st.time = now() - r.start;
+    const name = ac === pl ? "YOU" : (ac.sq ? ac.sq.call : ac.callsign);
+    if (ac === pl) {
+      const n = st.fin, tot = r.r.size;
+      RJ.ui.flash(n === 1 ? "YOU WIN!" : `${place(n).toUpperCase()} PLACE`, `${place(n)} of ${tot} · ${RJ.fmtTime ? RJ.fmtTime(st.time) : st.time.toFixed(1) + " s"}`, 3.2);
+      RJ.audio.beep(1320, 0.3, 0.1);
+      const wq = w.find((p) => r.r.get(p.ac) && !r.r.get(p.ac).fin) || w[0];
+      if (wq) later(0.9, () => say(cs(wq), n === 1 ? pick(["Good race, lead. I'll get you next time.", "Okay, you win this one. Nice flying.", "Not bad, lead. Not bad at all."]) : pick(["Better luck next time, lead!", "Ha! Drinks are on you tonight.", "Close one. Want a rematch?"]), { pri: 2 }));
+    } else {
+      const p = w.find((q) => q.ac === ac);
+      if (p && st.fin === 1) { say(cs(p), pick([`${cs(p)} wins!`, `And that's the line. ${cs(p)} wins!`, "Checkered flag! Too slow, lead."]), { pri: 3 }); RJ.ui.flash(`${name.toUpperCase()} WINS`, `${shortOf(ac)} · ${RJ.fmtTime ? RJ.fmtTime(st.time) : st.time.toFixed(1) + " s"}`, 2.4); }
+      else if (p) say(cs(p), pick([`${numWord(p.sq.n)}, across the line.`, `${cs(p)}, finished. ${place(st.fin)}.`]), { pri: 1 });
+    }
+  }
+  function destUpdate(r, pl, w, dt) {
+    for (const [ac, st] of r.r) {
+      if (st.fin || !ac.alive) continue;
+      const cp = r.cps[st.next];
+      if (hdist(ac.pos, cp.p) < cp.R) {
+        st.next++;
+        if (ac === pl) { RJ.audio.beep(1050, 0.08, 0.06); if (st.next < r.cps.length) RJ.ui.flash(`CHECKPOINT ${st.next}/${r.cps.length}`, null, 1); }
+        if (st.next >= r.cps.length) finishRacer(r, ac, st, pl, w);
+      }
+    }
+    // radio: approaching, pulling ahead, closing in
+    const order = ranks(r), pi = order.indexOf(pl);
+    for (const p of w) {
+      const st = r.r.get(p.ac); if (!st || st.fin) continue;
+      const left = remain(r, p.ac);
+      if (left < 8000 && !r.said["near" + p.sq.n]) { r.said["near" + p.sq.n] = 1; say(cs(p), pick(["Approaching the destination.", "Field in sight. Going for the line.", "Two miles to go, burners!"]), { pri: 1 }); }
+    }
+    if (r.lastPi != null && pi !== r.lastPi && r.t > 5) {
+      if (pi > r.lastPi) { const by = w.find((p) => p.ac === order[pi - 1]); if (by && ready("pass-" + by.sq.n, 12)) say(cs(by), pick(["I'm pulling ahead.", "See ya, lead!", "Coming through!", "That's how it's done."]), { pri: 1, voice: true }); }
+      else { const vic = w.find((p) => p.ac === order[pi + 1]); if (vic && ready("passed-" + vic.sq.n, 12)) say(cs(vic), pick(["Nice move, lead.", "Hey! Where did you come from?", "Okay, okay, I see you."]), { pri: 1 }); }
+    }
+    r.lastPi = pi;
+    if (pi > 0) { const lead = order[0], lp = w.find((p) => p.ac === lead); if (lp && pl.pos.distanceTo(lead.pos) < 450 && ready("closing", 25)) say(cs(lp), pick(["You're closing in, lead.", "I see you back there.", "Not today, lead!"]), { pri: 1 }); }
+    // AI pace: a light skill-based push when they're well behind you; the jet's own speed does the rest
+    const pp = progress(r, pl);
+    for (const p of w) {
+      const st = r.r.get(p.ac); if (!st || st.fin || p.ac.state !== "flying") continue;
+      const gap = (pp - progress(r, p.ac)) * (r.total / r.cps.length), boost = { rookie: 0.6, veteran: 1.5, ace: 2.5 }[p.sq.skill] || 1.5;
+      if (gap > 1500 && p.ac.speed < p.ac.spec.flight.vmax * 1.02) p.ac.speed += boost * RJ.clamp((gap - 1500) / 4000, 0, 1) * dt;
+    }
+    const you = r.r.get(pl);
+    if (RJ.nav && you && !you.fin && r.cps[you.next]) RJ.nav.wp = { x: r.cps[you.next].p.x, z: r.cps[you.next].p.z };
+    r.cps.forEach((c, i) => { if (c.mesh) { const on = you && i === you.next; c.mesh.userData.ring.material.opacity = on ? 0.9 : i < (you ? you.next : 0) ? 0.1 : 0.4; } });
+    // over: everyone home; 45 s after you finish; 120 s after the winner if you're still far out; or way over time
+    const allIn = [...r.r.values()].every((s) => s.fin), first = r.done[0] ? r.r.get(r.done[0]) : null;
+    const tooLong = r.t > Math.max(300, (r.total / 250) * 2.5);
+    if (allIn || (you.fin && now() - r.start - you.time > 45) || (first && now() - r.start - first.time > 120) || tooLong) {
+      if (!you.fin) RJ.ui.flash("RACE OVER", tooLong ? "Time's up" : `${r.done[0] === pl ? "You" : (r.done[0].sq ? r.done[0].sq.call : "They")} took it`, 2);
+      endRace(false);
+      const w0 = alive()[0];
+      if (w0) later(6, () => say(cs(w0), pick(["Rematch, lead? Just say race again.", "Want another go? Say race again.", "Good race. Again?"]), { pri: 1 }));
+    }
+  }
+  /** Long-distance racing: each AI picks its own route (a lateral bias and a cruise altitude by personality), holds
+   *  full burner, keeps clear of the others and of the ground, and dives for the finish on the last few kilometres. */
+  function destSteer(p, dt) {
+    const r = SQ.race, ac = p.ac, st = r.r.get(ac);
+    if (!st || st.fin) { p.mode = "form"; p.thr = 0.8; p.ab = false; p.sq.joined = false; return; }
+    if (p.sq.raceDelay > 0) { p.sq.raceDelay -= dt; return; }
+    const cp = r.cps[st.next], P = ac.pos;
+    if (!p.sq.route || p.sq.route.leg !== st.next) {
+      const sk = p.sq.skill, gnd = RJ.world.ground(P.x, P.z);
+      const cruise = sk === "ace" ? RJ.rand(2400, 4200) : sk === "veteran" ? RJ.rand(1200, 2200) : RJ.rand(500, 900);
+      p.sq.route = { leg: st.next, lat: RJ.rand(-1, 1) * (sk === "rookie" ? 0.6 : 1), alt: Math.max(P.y, gnd + cruise) };
+    }
+    const to = _t.set(cp.p.x - P.x, 0, cp.p.z - P.z), dH = to.length() || 1; to.divideScalar(dH);
+    const perp = _t2.set(-to.z, 0, to.x);
+    const latK = RJ.clamp((dH - 7000) / 25000, 0, 1);
+    const aim = V3(cp.p.x, 0, cp.p.z).addScaledVector(perp, p.sq.route.lat * Math.min(dH * 0.22, 7000) * latK);
+    const dir = aim.sub(V3(P.x, 0, P.z)); const dd = dir.length() || 1; dir.divideScalar(dd);
+    // ground ahead along the track, and the target height: cruise, then down to the finish
+    let top = RJ.world.ground(P.x, P.z);
+    for (const k of [1200, 2600, 4500]) top = Math.max(top, RJ.world.ground(P.x + dir.x * k, P.z + dir.z * k));
+    const finGnd = RJ.world.ground(cp.p.x, cp.p.z);
+    const want = dH > 9000 ? Math.max(p.sq.route.alt, top + 350) : Math.max(top + 250, finGnd + 300);
+    const vz = RJ.clamp((want - P.y) / Math.max(1500, ac.speed * 4), -0.4, 0.45);
+    p.desired.set(dir.x, vz, dir.z).normalize();
+    // rookies wander a little
+    if (p.sq.skill === "rookie") p.desired.addScaledVector(ac.right, Math.sin(now() * 0.5 + p.sq.n) * 0.05).normalize();
+    // a racer just ahead and in the way: go round him
+    for (const o of r.r.keys()) {
+      if (o === ac || !o.alive) continue;
+      const rel = _rel.copy(o.pos).sub(P), d2 = rel.length();
+      if (d2 < 320 && rel.dot(ac.fwd) > 0.6 * d2) { p.desired.addScaledVector(ac.right, rel.dot(ac.right) > 0 ? -0.18 : 0.18).addScaledVector(UP, 0.04).normalize(); break; }
+    }
+    for (const o of r.r.keys()) {
+      if (o === ac || !o.alive) continue;
+      _rel.copy(P).sub(o.pos); const d3 = _rel.length();
+      if (d3 < 60 && d3 > 0.1) p.desired.addScaledVector(_rel, (60 - d3) / 60 * 0.6 / d3).normalize();
+    }
+    p.thr = 1; p.ab = true; p.sqBrake = false;
+  }
   /** AI racing: aim through each gate on a skill-dependent line, cut toward the next one, pass slower jets wide. */
   function raceThink(p) {
     const r = SQ.race, ac = p.ac, st = r.r.get(ac);
@@ -570,6 +827,7 @@
   function raceSteer(p, dt) {
     const r = SQ.race, ac = p.ac;
     if (!r || r.phase !== "go") { p.mode = "form"; return; }
+    if (r.kind === "dest") return destSteer(p, dt);
     const st = r.r.get(ac);
     if (!st || st.fin) { p.mode = "form"; p.thr = 0.8; p.ab = false; p.sq.joined = false; return; }
     if (p.sq.raceDelay > 0) { p.sq.raceDelay -= dt; return; }
@@ -653,7 +911,8 @@
     const m = mode();
     if (m !== SQ.modeRef) { // a new flight: the old squadron went with the old world (combat.reset disposed it)
       SQ.modeRef = m; SQ.list = []; SQ.seen.clear(); SQ.contact = false; SQ.back = 0; SQ.mirror = false; SQ.order = "form";
-      if (SQ.race) { const r = SQ.race; SQ.race = null; r.gates.forEach((g) => RJ.scene.remove(g.mesh)); raceHud(false); }
+      if (SQ.race) { const r = SQ.race; SQ.race = null; [...r.gates, ...(r.cps || [])].forEach((g) => g.mesh && RJ.scene.remove(g.mesh)); raceHud(false); }
+      SQ.raceOver = null;
       SQ.autoDone = false; SQ.t = 0; SQ.rejoin = null; SQ.q = [];
       menu(false);
     }
@@ -685,10 +944,7 @@
       p.sq.leaveT += dt;
       if (p.sq.leaveT > 70 || (p.ac.pos.distanceTo(pl.pos) > 14000 && p.sq.leaveT > 8)) { RJ.combat.remove(p.ac); SQ.list.splice(i, 1); }
     }
-    // chase camera pull-back while the flight is in close formation (main.js chaseTarget reads camK)
-    const close = SQ.cfg().cam !== false && alive().some((p) => p.mode === "form" && p.sq.err < 250);
-    const want = close ? 1 + 0.75 * RJ.clamp(SQ.cfg().spacing, 0.6, 2) : 1;
-    SQ._camK = RJ.damp(SQ._camK || 1, want, 0.8, dt);
+    if (SQ.raceOver) { SQ.raceOver.t += dt; if (SQ.raceOver.t > 12 || SQ.race) { SQ.raceOver = null; if (!SQ.race) raceHud(false); } else raceHud(false); }
     updateRace(dt);
     watch(dt);
     if (SQ.menu) menuTick(dt);
@@ -711,7 +967,7 @@
     ALIAS._built = true;
     return ALIAS;
   }
-  const NUMW = { one: 1, a: 1, an: 1, two: 2, pair: 2, three: 3, "1": 1, "2": 2, "3": 3 };
+  const NUMW = { one: 1, a: 1, an: 1, two: 2, pair: 2, three: 3, four: 4, five: 5, six: 6, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6 };
   /** Aircraft ids named in a sentence, with counts ("two F-16s", "an F-35 and an F-16"). */
   function jetsIn(t) {
     const A = aliases(), out = [];
@@ -726,12 +982,23 @@
       const n = NUMW[words[i - 1]] || 1;
       for (let k = 0; k < n; k++) out.push(id);
     }
-    return out.slice(0, 3);
+    return out.slice(0, MAX);
+  }
+  /** Who races: "all of you", "Viper 2 and 4", "two of you" (the first two), or everyone by default. */
+  function racersIn(t) {
+    const w = alive().sort((a, b) => a.sq.n - b.sq.n);
+    if (/\b(all|everyone|everybody|whole (squadron|flight)|all of you)\b/.test(t)) return w;
+    const call = SQ.cfg().call.toLowerCase(), N = "one|two|three|four|five|six|[1-6]";
+    const m = t.match(new RegExp(`\\b(?:${call}|wingman|number)s?\\s+((?:(?:${N})(?:\\s*(?:,|and|&)\\s*)?)+)`));
+    if (m) { const ns = m[1].split(/[\s,&]+|and/).map((x) => NUMW[x]).filter(Boolean); const sel = w.filter((p) => ns.includes(p.sq.n)); if (sel.length) return sel; }
+    const k = t.match(new RegExp(`\\b(${N}) (?:of you|of them|wingm[ae]n|jets)\\b`));
+    if (k && NUMW[k[1]]) return w.slice(0, NUMW[k[1]]);
+    return w;
   }
   /** The wingman a line is addressed to ("Viper 2, move left", "Two, report"). */
   function addressee(t) {
     const call = SQ.cfg().call.toLowerCase();
-    const m = t.match(new RegExp(`\\b(?:${call}|wingman|number)\\s*(one|two|three|1|2|3)\\b`)) || t.match(/^\s*(two|three|one)\b[ ,]/);
+    const m = t.match(new RegExp(`\\b(?:${call}|wingman|number)\\s*(one|two|three|four|five|six|[1-6])\\b`)) || t.match(/^\s*(two|three|four|five|six|one)\b[ ,]/);
     if (!m) return null;
     const n = NUMW[m[1]];
     return alive().find((p) => p.sq.n === n) || null;
@@ -760,13 +1027,42 @@
       return true;
     }
     if (/\b(bring in|summon|call in|scramble|send in|bring up)\b.*\b(squadron|squad|wingm[ae]n|wingmen|flight|team|boys|guys)\b/.test(t) || /\b(my|the) (squadron|wingmen|squad)\b.*\b(in|up|here)\b/.test(t) || /\bsummon (my )?(squadron|wingmen)\b/.test(t)) { SQ.summon(null, "voice"); return true; }
+    // squadron size: "I want five wingmen", "add a wingman", "one less wingman"
+    const cnt = t.match(/\b(one|two|three|four|five|six|[1-6])\s+(wingm[ae]n|jets|aircraft|planes|ships)\b/);
+    if (cnt && /\b(i want|give me|set|make it|squadron (size|of)|i need|fly with|bring|let's have|keep)\b/.test(t) && !jets.length) { SQ.setCount(NUMW[cnt[1]]); return true; }
+    if (/\b(add (a|another|one more) wingman|one more wingman|another wingman)\b/.test(t)) { SQ.setCount(SQ.cfg().count + 1); return true; }
+    if (/\b(one less|one fewer|remove a wingman|drop a wingman)\b/.test(t)) { SQ.setCount(SQ.cfg().count - 1); return true; }
     if (!has) {
       if (squadWord || /\b(form up|race me|let's race|defend me|cover my six|return to formation)\b/.test(t)) { noWing(); arthur("No wingmen with us yet, sir. Say \"bring in my squadron\" and I'll call them."); return true; }
       return false;
     }
     if (/\b(dismiss|dismissed|you can go|go home|cleared to leave|that's all|stand down)\b/.test(t)) { SQ.dismiss(who); return true; }
     if (/\b(return to base|rtb|head home|back to base)\b/.test(t)) { SQ.dismiss(who, true); return true; }
-    if (/\b(race|racing|drag race|full throttle)\b/.test(t) && !/\b(stop|cancel|end)\b/.test(t)) { SQ.startRace(); return true; }
+    if (SQ.pendingRace && SQ.t - SQ.pendingRace.at < 25 && !/\b(stop|cancel)\b/.test(t)) { // the answer to "where to?"
+      const d = SQ.findPlace(t, player());
+      if (d && !d.ask) { const o = SQ.pendingRace; SQ.pendingRace = null; SQ.startRace({ dest: d, racers: o.racers, around: o.around }); return true; }
+    }
+    if (/\b(race|racing|drag race|full throttle)\b/.test(t) && !/\b(stop|cancel|end|abort)\b/.test(t)) {
+      if (/\b(again|rematch|another|one more)\b/.test(t)) { SQ.raceAgain(); return true; }
+      const racers = racersIn(t), pl = player();
+      const around = /\b(around|round|lap)\b/.test(t);
+      const m = t.match(/\b(?:to|towards|toward|around|round|for)\b\s+(.+)$/), fm = t.match(/\bfrom\s+(.+?)\s+to\s+(.+)$/), th = t.match(/\bto\s+(.+?)\s+(?:then|and then|and on to)\s+(.+)$/);
+      if (fm || th) {
+        const a = SQ.findPlace((fm || th)[1], pl), b = SQ.findPlace((fm || th)[2], pl);
+        if (a && b && !a.ask && !b.ask) { SQ.startRace({ dest: b, via: [a], racers }); return true; }
+      }
+      if (m || /\b(straight line|drag race|straight ahead)\b/.test(t)) {
+        const d = SQ.findPlace(m ? m[1] : t, pl);
+        if (d && !d.ask) { SQ.startRace({ dest: d, racers, around }); return true; }
+        SQ.pendingRace = { racers, around, at: SQ.t };
+        const w0 = (racers && racers[0]) || alive()[0];
+        const why = d && d.ask === "waypoint" ? "No waypoint set, lead. Drop one on the map and say race to my waypoint." : d && d.ask === "coast" ? "No coastline within fifty miles, lead. Pick somewhere else?" : "Say again destination, lead?";
+        say(cs(w0), why, { pri: 2 });
+        RJ.ui.flash("WHERE TO?", "Name a city or landmark (\"Tokyo\", \"the carrier\"), or set a map waypoint and say \"race to my waypoint\"", 3);
+        return true;
+      }
+      SQ.startRace({ racers }); return true;
+    }
     if (SQ.race && /\b(stop|cancel|end|abort)\b.*\brace\b/.test(t)) { endRace(false); return true; }
     if (/\b(break off|disengage|knock it off|cease fire|hold fire|weapons hold|break it off)\b/.test(t)) {
       SQ.setOrder("form", true);
@@ -778,7 +1074,8 @@
     if (/\b(engage|weapons free|go get (them|'em)|take (them|him|em) (out|down)|attack (the )?(hostile|bandit|enem)|kill (them|the bandits)|cleared hot)\b/.test(t)) { SQ.setOrder("engage"); return true; }
     if (/\b(status|sitrep|report in|check in|report)\b/.test(t) && (squadWord || /\b(report status|status report|sitrep)\b/.test(t))) { if (who) { const k = SQ.list; SQ.list = [who]; SQ.report(); SQ.list = k; } else SQ.report(); return true; }
     // formation shapes
-    const shape = /\b(v formation|v-formation|vee|vic|v shape)\b/.test(t) ? "vee" : /\b(trail|line astern|single file|in a line behind)\b/.test(t) ? "trail" : /\bechelon\b/.test(t) ? "echelon"
+    const shape = /\b(arrowhead|arrow head|arrow)\b/.test(t) ? "arrow" : /\bdiamond\b/.test(t) ? "diamond" : /\b(two lines|two line|2 lines|double line|two columns)\b/.test(t) ? "twoline" : /\bcustom (formation|shape)\b/.test(t) ? "custom"
+      : /\b(v formation|v-formation|vee|vic|v shape)\b/.test(t) ? "vee" : /\b(trail|line astern|single file|in a line behind)\b/.test(t) ? "trail" : /\bechelon\b/.test(t) ? "echelon"
       : /\b(finger ?four|fingertip|wing formation|standard formation|military formation|tactical formation)\b/.test(t) ? "wing" : /\b(side by side|line abreast|alongside|beside me|next to me|abreast)\b/.test(t) ? "side" : null;
     if (shape) { SQ.setFormation(shape); return true; }
     if (/\b(tight|tighten|close up|close it up|closer|move in|bring it in)\b/.test(t)) { SQ.space(0.75); return true; }
@@ -798,7 +1095,7 @@
     { k: "4", t: () => "Spread out", f: () => SQ.space(1.35) },
     { k: "5", t: () => "Defend me / cover my six", f: () => SQ.setOrder("cover") },
     { k: "6", t: () => "Engage hostiles", f: () => SQ.setOrder("engage") },
-    { k: "7", t: () => (SQ.race ? "End the race" : "Race me"), f: () => (SQ.race ? endRace(false) : SQ.startRace()) },
+    { k: "7", t: () => (SQ.race ? "End the race" : RJ.nav && RJ.nav.wp ? "Race to my map waypoint" : "Race me (8 gates)"), f: () => (SQ.race ? endRace(false) : RJ.nav && RJ.nav.wp ? SQ.startRace({ dest: SQ.findPlace("waypoint", player()) }) : SQ.startRace()) },
     { k: "8", t: () => "Status report", f: () => SQ.report() },
     { k: "0", t: () => (alive().length ? "Dismiss squadron" : "Close"), f: () => (alive().length ? SQ.dismiss() : null) }
   ];
@@ -813,7 +1110,8 @@
     #sq-radio button:hover,#sq-radio button:focus-visible{background:rgba(120,255,170,.14);outline:none}
     #sq-radio b{color:#ffd27a;min-width:1.2em}
     #sq-radio .ft{margin-top:6px;opacity:.65;font-size:11px}
-    #sq-race{position:fixed;right:16px;top:96px;z-index:30;padding:8px 12px;border:1px solid rgba(255,190,80,.5);border-radius:6px;background:rgba(16,10,2,.75);color:#ffe3b0;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;pointer-events:none;min-width:190px}
+    #sq-race .bar{height:4px;background:rgba(255,255,255,.15);margin:4px 0 6px;border-radius:2px;overflow:hidden}#sq-race .bar i{display:block;height:100%;background:#ffbe50}
+    #sq-race{position:fixed;right:16px;top:96px;z-index:30;padding:8px 12px;min-width:230px;border:1px solid rgba(255,190,80,.5);border-radius:6px;background:rgba(16,10,2,.75);color:#ffe3b0;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;pointer-events:none;min-width:190px}
     #sq-race h4{margin:0 0 4px;font:700 11px/1 system-ui;letter-spacing:.2em;color:#ffb31c}
     #sq-race .me{color:#fff;font-weight:700}
     @media (max-width:640px){#sq-radio{left:8px;top:auto;bottom:210px;transform:none;font-size:12px}#sq-race{top:64px;right:8px}}
@@ -870,17 +1168,33 @@
   /* ---------------- race HUD ---------------- */
   function raceHud(on) {
     let el = document.getElementById("sq-race");
-    if (!on) { if (el) el.hidden = true; return; }
+    const over = SQ.raceOver;
+    if (!on && !over) { if (el) el.hidden = true; return; }
     if (!el) { menuEl(); el = document.createElement("div"); el.id = "sq-race"; document.body.appendChild(el); }
-    const r = SQ.race, pl = player(); if (!r || !pl) return;
+    const r = SQ.race || (over && over.r), pl = player(); if (!r || !pl) return;
     el.hidden = false;
-    const st = r.r.get(pl), N = r.gates.length;
-    const head = r.phase === "go" ? `GATE ${Math.min(st.next + 1, N)}/${N}${r.gates[st.next] ? ` · ${(pl.pos.distanceTo(r.gates[st.next].p) / 1000).toFixed(1)} km` : ""}` : r.phase === "grid" ? "LINE UP ABREAST" : "GET READY";
+    const st = r.r.get(pl) || { next: 0 };
+    const name = (a) => (a === pl ? "YOU" : (a.sq ? a.sq.call : a.callsign) + " · " + shortOf(a));
+    const fmt = (t) => (RJ.fmtTime ? RJ.fmtTime(t) : t.toFixed(1) + " s");
     const order = ranks(r);
-    const name = (a) => (a === pl ? "YOU" : (a.sq ? a.sq.call : a.callsign) + " " + shortOf(a));
-    const time = r.phase === "go" ? `${(now() - r.start).toFixed(1)} s` : "";
-    el.innerHTML = `<h4>RACE · ${head}</h4>${order.map((a, i) => `<div class="${a === pl ? "me" : ""}">${i + 1}. ${name(a)}${r.r.get(a).fin ? " ✓" : ""}</div>`).join("")}<div style="opacity:.7">${time}</div>`;
+    let head, rows;
+    if (r.kind === "dest") {
+      const fin = r.cps[r.cps.length - 1];
+      const left = st.fin ? 0 : remain(r, pl);
+      head = `<h4>RACE · ${esc(r.dest.name.toUpperCase())}</h4>`;
+      const pct = Math.round(RJ.clamp(1 - left / Math.max(1, r.total), 0, 1) * 100);
+      head += r.phase === "go" || !SQ.race ? `<div>${st.fin ? "FINISHED" : `${(left / 1000).toFixed(1)} km to go`}${r.cps.length > 1 ? ` · checkpoint ${Math.min(st.next + 1, r.cps.length)}/${r.cps.length}` : ""}</div><div class="bar"><i style="width:${pct}%"></i></div>`
+        : r.phase === "grid" ? `<div>LINING UP · ${[...r.r.keys()].filter((a) => a !== pl && a.sq && a.pilot && a.pilot.sq && a.pilot.sq.err < 45).length}/${r.r.size - 1} abreast · hold your heading</div>` : `<div>GET READY · ${(hdist(pl.pos, fin.p) / 1000).toFixed(0)} km</div>`;
+      rows = order.map((a, i) => { const s2 = r.r.get(a); const k = s2.fin ? `✓ ${fmt(s2.time)}` : r.phase === "go" ? `${(remain(r, a) / 1000).toFixed(1)} km` : ""; return `<div class="${a === pl ? "me" : ""}">${s2.fin ? place(s2.fin) : i + 1 + "."} ${esc(name(a))} <span style="float:right;opacity:.8">${k}</span></div>`; }).join("");
+    } else {
+      const N = r.gates.length;
+      head = `<h4>RACE · ${r.phase === "go" || !SQ.race ? `GATE ${Math.min(st.next + 1, N)}/${N}${r.gates[st.next] ? ` · ${(pl.pos.distanceTo(r.gates[st.next].p) / 1000).toFixed(1)} km` : ""}` : r.phase === "grid" ? "LINE UP ABREAST" : "GET READY"}</h4>`;
+      rows = order.map((a, i) => `<div class="${a === pl ? "me" : ""}">${i + 1}. ${esc(name(a))}${r.r.get(a).fin ? " ✓" : ""}</div>`).join("");
+    }
+    const time = r.phase === "go" && SQ.race ? `<div style="opacity:.7">${fmt(now() - r.start)}</div>` : !SQ.race ? `<div style="opacity:.85;margin-top:4px">RESULTS · say "race again" for a rematch</div>` : "";
+    el.innerHTML = head + rows + time;
   }
+
 
   /* ---------------- Squadron screen ---------------- */
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -903,7 +1217,8 @@
     const el = document.createElement("div");
     el.className = "screen scrim-left"; el.id = "scr-squad"; el.hidden = true;
     el.innerHTML = `<div class="panel setup">
-      <div><p class="eyebrow">Mode 07 · New</p><h2 class="title">SQUADRON</h2><p class="ds">Pick up to three wingmen, any aircraft, any mix. Call them in during any flight: they fly in from the distance, form up on you, race you, and fight for you.</p></div>
+      <div><p class="eyebrow">Mode 07 · New</p><h2 class="title">SQUADRON</h2><p class="ds">Pick 1 to 6 wingmen, any aircraft, any mix, duplicates welcome. Call them in during any flight: they fly in from the distance, form up on you, race you anywhere on the map, and fight for you.</p></div>
+      <section class="group"><h3>How many wingmen</h3><div class="chips" id="sq-count"></div><p id="sq-live" class="ds" style="margin:8px 0 0"></p></section>
       <section class="group"><h3>Wingmen</h3><div class="sq-grid" id="sq-slots"></div></section>
       <div class="sq-cols">
         <div>
@@ -911,12 +1226,12 @@
           <section class="group"><h3>Formation</h3><div class="chips" id="sq-form"></div></section>
           <section class="group"><h3>Spacing <span id="sq-spv" style="opacity:.7"></span></h3><input type="range" id="sq-space" min="0.6" max="3" step="0.1" style="width:100%;max-width:360px" aria-label="Formation spacing"></section>
           <section class="group"><h3>Start of each flight</h3><div class="chips" id="sq-auto"></div></section>
-          <section class="group"><h3>Chase camera</h3><div class="chips" id="sq-cam"></div></section>
+          <section class="group"><h3>Seeing your squadron</h3><p class="ds" style="margin:0">Press <b id="sq-camkey">C</b> in flight to cycle cameras: Standard, Distant, Squadron (frames every jet), Cockpit, Cinematic. Your choice is remembered.</p></section>
         </div>
-        <svg class="sq-dia" id="sq-dia" viewBox="-110 -30 220 200" role="img" aria-label="Formation diagram"></svg>
+        <div><svg class="sq-dia" id="sq-dia" viewBox="-110 -30 220 200" role="img" aria-label="Formation diagram"></svg><p class="ds" id="sq-diahint" style="font-size:12px;margin:6px 0 0"></p></div>
       </div>
       <section class="group"><h3>Radio commands</h3><div class="sq-help" id="sq-help"></div></section>
-      <div class="actions"><button class="ghost" id="sq-back">Back</button></div>
+      <div class="actions"><button class="primary" id="sq-apply" hidden>Apply to my flight</button><button class="ghost" id="sq-back">Back</button></div>
     </div>`;
     document.body.appendChild(el);
     if (RJ.ui.SCREENS && !RJ.ui.SCREENS.includes("scr-squad")) RJ.ui.SCREENS.push("scr-squad");
@@ -934,26 +1249,30 @@
     for (const id of ids) { const a = RJ.AIRCRAFT[id], g = a.cat || "other"; (groups[g] = groups[g] || []).push(id); }
     const GN = { modern: "Modern fighters", historic: "Historic", special: "Special", recon: "Recon & experimental", bomber: "Bombers", airliner: "Airliners", other: "Other" };
     const opts = (sel) => `<option value="">— Empty slot —</option>` + Object.keys(groups).map((g) => `<optgroup label="${esc(GN[g] || g)}">${groups[g].map((id) => `<option value="${id}"${id === sel ? " selected" : ""}>${esc(RJ.AIRCRAFT[id].name)}</option>`).join("")}</optgroup>`).join("");
-    document.getElementById("sq-slots").innerHTML = [0, 1, 2].map((i) => {
+    document.getElementById("sq-count").innerHTML = Array.from({ length: MAX }, (_, i) => `<button class="chip" data-count="${i + 1}" aria-pressed="${c.count === i + 1}">${i + 1}</button>`).join("") + `<span style="opacity:.7;margin-left:8px">${c.count + 1} jets in the air with you</span>`;
+    const inFlight = flying() && player() && player().alive;
+    document.getElementById("sq-live").textContent = inFlight ? `Flying now with ${alive().length} wingm${alive().length === 1 ? "an" : "en"}. Changes take effect when you press "Apply to my flight".` : "";
+    document.getElementById("sq-apply").hidden = !inFlight;
+    document.getElementById("sq-slots").innerHTML = Array.from({ length: c.count }, (_, i) => {
       const id = c.slots[i], a = id && RJ.AIRCRAFT[id];
-      return `<div class="sq-card"><span class="cl">${esc(c.call.toUpperCase())} ${i + 1}</span>
-        <select data-slot="${i}" aria-label="${esc(c.call)} ${i + 1} aircraft">${opts(id)}</select>
-        <div class="rl">${a ? esc(a.role || "") : "No jet in this slot."}</div>
+      return `<div class="sq-card"><span class="cl">${esc(c.call.toUpperCase())} ${i + 1}${c.count > 1 ? `<button class="chip" data-del="${i}" style="float:right;padding:2px 8px;font-size:11px" aria-label="Remove ${esc(c.call)} ${i + 1}">Remove</button>` : ""}</span>
+        <select data-slot="${i}" aria-label="${esc(c.call)} ${i + 1} aircraft">${opts(id).replace(/<option value="">— Empty slot —<\/option>/, "")}</select>
+        <div class="rl">${a ? esc(a.role || "") : ""}</div>
         <div class="sq-row">${Object.keys(SKILLS).map((k) => `<button class="chip" data-skill="${i}" data-v="${k}" aria-pressed="${c.skill[i] === k}">${SKILLS[k]}</button>`).join("")}</div></div>`;
-    }).join("");
+    }).join("") + (c.count < MAX ? `<button class="sq-card" data-add="1" style="place-items:center;cursor:pointer;color:#8fd0ff;font:600 14px system-ui;min-height:120px">+ Add wingman</button>` : "");
     document.getElementById("sq-call").innerHTML = CALLS.map((k) => `<button class="chip" data-call="${k}" aria-pressed="${c.call === k}">${k}</button>`).join("");
     document.getElementById("sq-form").innerHTML = Object.keys(FORMS).map((k) => `<button class="chip" data-form="${k}" aria-pressed="${c.form === k}">${FORMS[k].name}</button>`).join("");
     document.getElementById("sq-auto").innerHTML = [["0", "Call them in when I ask"], ["1", "Join me automatically"]].map(([v, n]) => `<button class="chip" data-auto="${v}" aria-pressed="${String(+!!c.auto) === v}">${n}</button>`).join("");
-    document.getElementById("sq-cam").innerHTML = [["1", "Pull back to show the formation"], ["0", "Stay close"]].map(([v, n]) => `<button class="chip" data-cam="${v}" aria-pressed="${String(+(c.cam !== false)) === v}">${n}</button>`).join("");
+    document.getElementById("sq-camkey").textContent = RJ.keyLabel ? RJ.keyLabel(S().keys.camera || "c") : "C";
     const sp = document.getElementById("sq-space"); sp.value = c.spacing; document.getElementById("sq-spv").textContent = `×${(+c.spacing).toFixed(1)}`;
     diagram();
     const K = keyName(), T = RJ.keyLabel ? RJ.keyLabel(S().keys.talk || "y") : "Y";
     document.getElementById("sq-help").innerHTML = [
       `<b>Voice:</b> hold ${T} (or tap the mic) and talk. <b>Typing:</b> press Enter. <b>Radio menu:</b> ${K}, then a number.`,
-      `<b>Summon:</b> "Bring in my squadron" · "Request an F-35 and an F-16" · "Get my F-22 alongside me"`,
-      `<b>Formation:</b> "Form up" · "Fly alongside me" · "V formation" · "Trail" · "Echelon" · "Tighten formation" · "Spread out" · "Move to my left" · "Viper 2, move right" · "Fall back"`,
+      `<b>Summon:</b> "Bring in my squadron" · "Request an F-35 and an F-16" · "I want five wingmen" · "Add a wingman" · "One less wingman"`,
+      `<b>Formation:</b> "V formation" · "Arrowhead" · "Diamond" · "Two lines" · "Side by side" · "Custom formation" · "Finger four" · "Trail" · "Echelon" · "Tighten formation" · "Spread out" · "Viper 2, move right" · "Fall back"`,
       `<b>Combat:</b> "Defend me" · "Cover my six" · "Engage hostile aircraft" · "Attack my target" · "Break off" · "Return to formation"`,
-      `<b>Race:</b> "Let's race" · "Race me" · "Full throttle" — 8 gates, follow the waypoint`,
+      `<b>Race anywhere:</b> "Race me to New York" · "Let's race to Tokyo" · "Race to the airport" · "Race to Mount Everest" · "Race to the coast" · "Race around Alcatraz" · "Race from the castle to the dam" · "Race to my waypoint" (set one on the map) · "Race 30 km north" · "Straight line race" · "Viper 2 and 4, race me to Dubai" · "Race again". Plain "race me" flies the 8-gate course.`,
       `<b>General:</b> "Report status" · "Viper 3, report" · "Dismiss squadron" · "Return to base"`
     ].map((x) => `<p style="margin:0 0 8px">${x}</p>`).join("");
     const el = document.getElementById("scr-squad");
@@ -969,22 +1288,50 @@
       else if (b.dataset.call) c.call = b.dataset.call;
       else if (b.dataset.form) c.form = b.dataset.form;
       else if (b.dataset.auto != null) c.auto = b.dataset.auto === "1";
-      else if (b.dataset.cam != null) c.cam = b.dataset.cam === "1";
+      else if (b.dataset.count) c.count = +b.dataset.count;
+      else if (b.dataset.add) { c.slots[c.count] = c.slots[c.count - 1]; c.skill[c.count] = c.skill[c.count - 1]; c.count = Math.min(MAX, c.count + 1); }
+      else if (b.dataset.del != null) { const i = +b.dataset.del; c.slots.splice(i, 1); c.skill.splice(i, 1); c.slots.push(c.slots[c.slots.length - 1]); c.skill.push("veteran"); c.count = Math.max(1, c.count - 1); }
+      else if (b.id === "sq-apply") { RJ.ui.click && RJ.ui.click(); save(); SQ.sync(); SQ.render(); return; }
       else return;
       RJ.ui.click && RJ.ui.click(); save(); SQ.render();
     };
   };
-  /** Top-down sketch of the chosen formation with the jets in their slots. */
+  /** Top-down sketch of the chosen formation with the jets in their slots. Custom: drag the jets to place them. */
   function diagram() {
     const c = SQ.cfg(), F = FORMS[c.form], svg = document.getElementById("sq-dia"); if (!svg) return;
-    let ex = 0.1, ez = 0.1;
-    F.slots.forEach((o, i) => { if (c.slots[i]) { ex = Math.max(ex, Math.abs(o[0]) * c.spacing); ez = Math.max(ez, o[2] * c.spacing); } });
-    const k = Math.min(16 * c.spacing, 88 / ex, 130 / ez) / c.spacing;
-    const jet = (x, y, lab, me) => `<g transform="translate(${x},${y})"><path d="M0,-9 L3,0 L10,5 L3,4 L2,9 L-2,9 L-3,4 L-10,5 L-3,0 Z" fill="${me ? "#ffd27a" : "#8fd0ff"}"/><text y="22" text-anchor="middle" font-size="8" fill="#cfe3f5" font-family="system-ui">${esc(lab)}</text></g>`;
-    let s = `<text x="0" y="-16" text-anchor="middle" font-size="9" fill="#7dffb0" font-family="system-ui" letter-spacing="2">${esc(F.short)} · ×${(+c.spacing).toFixed(1)}</text>`;
-    s += jet(0, 8, "YOU", true);
-    F.slots.forEach((o, i) => { const id = c.slots[i]; if (!id) return; s += jet(o[0] * k * c.spacing, 8 + o[2] * k * c.spacing, `${c.call} ${i + 1} · ${RJ.AIRCRAFT[id].short}`); });
-    svg.innerHTML = s;
+    const sl = slotsOf(c.form, c.count), sp = c.spacing;
+    let ex = 1.2, ez = 1;
+    sl.forEach((o) => { ex = Math.max(ex, Math.abs(o[0]) * sp + 0.6); ez = Math.max(ez, o[2] * sp + 0.6); });
+    if (c.form === "custom") { ex = Math.max(ex, 5 * sp); ez = Math.max(ez, 5 * sp); }
+    const k = Math.min(16 * sp, 92 / ex, 140 / ez) / sp;
+    SQ._diaK = k;
+    const jet = (x, y, lab, me, i) => `<g transform="translate(${x},${y})"${i != null && c.form === "custom" ? ` data-i="${i}" style="cursor:grab"` : ""}><circle r="13" fill="transparent"/><path d="M0,-9 L3,0 L10,5 L3,4 L2,9 L-2,9 L-3,4 L-10,5 L-3,0 Z" fill="${me ? "#ffd27a" : "#8fd0ff"}"/><text y="22" text-anchor="middle" font-size="7.5" fill="#cfe3f5" font-family="system-ui">${esc(lab)}</text></g>`;
+    let s2 = `<text x="0" y="-16" text-anchor="middle" font-size="9" fill="#7dffb0" font-family="system-ui" letter-spacing="2">${esc(F.short)} · ${c.count} WINGM${c.count === 1 ? "AN" : "EN"} · ×${(+sp).toFixed(1)}</text>`;
+    s2 += jet(0, 8, "YOU", true);
+    sl.forEach((o, i) => { const id = c.slots[i]; s2 += jet(o[0] * k * sp, 8 + o[2] * k * sp, `${c.call} ${i + 1} · ${id ? RJ.AIRCRAFT[id].short : ""}`, false, i); });
+    svg.innerHTML = s2;
+    const hint = document.getElementById("sq-diahint");
+    if (hint) hint.textContent = c.form === "custom" ? "Drag your wingmen to place them. They always stay behind your wingline and never overlap." : "";
+    if (c.form !== "custom" || svg._drag) return;
+    svg._drag = true;
+    let drag = null;
+    const toSvg = (e) => { const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
+    svg.addEventListener("pointerdown", (e) => { const g = e.target.closest("[data-i]"); if (!g || SQ.cfg().form !== "custom") return; drag = +g.dataset.i; svg.setPointerCapture(e.pointerId); e.preventDefault(); });
+    svg.addEventListener("pointermove", (e) => {
+      if (drag == null) return;
+      const c2 = SQ.cfg(), q = toSvg(e), kk = SQ._diaK * c2.spacing;
+      let x = RJ.clamp(q.x / kk, -6, 6), z = RJ.clamp((q.y - 8) / kk, 0.4, 7);
+      // keep a clear unit between jets (you included)
+      for (let it = 0; it < 3; it++) for (let j = -1; j < c2.count; j++) {
+        if (j === drag) continue;
+        const o = j < 0 ? [0, 0] : c2.custom[j], dx = x - o[0], dz = z - o[1], d = Math.hypot(dx, dz);
+        if (d < 1.1) { const f = (1.1 - d) / (d || 1); x += dx * f; z += dz * f || 0.5; }
+      }
+      c2.custom[drag] = [Math.round(x * 20) / 20, Math.round(Math.max(0.4, z) * 20) / 20];
+      diagram();
+    });
+    const up = () => { if (drag != null) { drag = null; save(); } };
+    svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
   }
   SQ.show = function (ret) { SQ.ret = ret || "scr-main"; SQ.render(); RJ.ui.show("scr-squad"); };
   function addButtons() {
@@ -992,7 +1339,7 @@
     if (modes && !document.getElementById("btn-squad")) {
       const b = document.createElement("button");
       b.className = "mode"; b.id = "btn-squad";
-      b.innerHTML = `<span class="k">MODE 07 · NEW</span><span class="nm">SQUADRON</span><span class="ds">Pick up to three AI wingmen. Call them in on the radio, fly formation, race them, and let them defend you.</span>`;
+      b.innerHTML = `<span class="k">MODE 07 · NEW</span><span class="nm">SQUADRON</span><span class="ds">Fly with 1–6 AI wingmen. Call them in on the radio, fly formation, race them anywhere on the map, and let them defend you.</span>`;
       b.onclick = () => { RJ.ui.click && RJ.ui.click(); SQ.show("scr-main"); };
       modes.appendChild(b);
     }

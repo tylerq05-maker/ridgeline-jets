@@ -31,7 +31,10 @@
   }
 
   /* ======================= CAMERA ======================= */
-  const CAM_MODES = ["chase", "cockpit", "cinematic"];
+  const CAM_MODES = ["chase", "far", "squad", "cockpit", "cinematic"];
+  const CAM_NAMES = { chase: "STANDARD VIEW", far: "DISTANT VIEW", squad: "SQUADRON VIEW", cockpit: "COCKPIT VIEW", cinematic: "CINEMATIC VIEW" };
+  const isChase = (m) => m === "chase" || m === "far" || m === "squad";
+  RJ.isChaseCam = isChase;
   const cam = { mode: "chase", blend: 1, fromP: V3(), fromQ: new THREE.Quaternion(), offs: V3(0, 5, 30), up: V3(0, 1, 0), shake: 0, fov: 68, shotT: 0, shot: null, hidden: null, punch: 0, temp: null, base: 0 };
   RJ.cam = cam;
   /* Free look: hold and drag the mouse on the game view to turn your head in the cockpit (or swing round the jet in
@@ -51,10 +54,19 @@
   addEventListener("pointerup", () => { LOOK.drag = false; });
   addEventListener("blur", () => { LOOK.drag = false; });
   cam.set = function (mode, instant) {
+    cam.sqP = null;
     cam.fromP.copy(camera.position); cam.fromQ.copy(camera.quaternion);
     cam.mode = mode; cam.blend = instant ? 1 : 0; cam.shotT = 0; cam.shot = null;
   };
-  cam.cycle = function () { cam.temp = null; cam.set(CAM_MODES[(CAM_MODES.indexOf(cam.mode) + 1) % CAM_MODES.length]); RJ.ui.flash(cam.mode.toUpperCase() + " VIEW", null, 0.8); };
+  // your pick sticks: it is saved, used at the start of every flight, and only ever changed by you
+  cam.cycle = function () {
+    cam.temp = null;
+    const next = CAM_MODES[(CAM_MODES.indexOf(cam.mode) + 1) % CAM_MODES.length];
+    cam.set(next);
+    RJ.settings.cam = next; try { RJ.saveSettings(); } catch (e) { /* storage off */ }
+    const sub = next === "squad" ? (RJ.squad && RJ.squad.alive().length ? `You and ${RJ.squad.alive().length} wingm${RJ.squad.alive().length === 1 ? "an" : "en"}` : "No wingmen yet: frames like the distant view") : null;
+    RJ.ui.flash(CAM_NAMES[next] || next.toUpperCase(), sub, 1.1);
+  };
   cam.reset = function (focus) {
     const d = focus.vis.dims;
     cam.offs.set(0, Math.max(2.5, d.height * 0.9 + d.len * 0.08), d.len * 1.3 + d.span * 0.3 + 6).applyQuaternion(focus.q);
@@ -66,7 +78,7 @@
   function chaseTarget(f, dt, outP, outQ) {
     const d = f.vis.dims;
     // your squadron in close formation: the camera eases back and up so the wingmen are in the shot
-    const sqK = f.isPlayer && RJ.squad ? RJ.squad.camK() : 1;
+    const sqK = f.isPlayer ? cam.distK || 1 : 1; // the Distant view pulls well back
     const upO = Math.max(2.5, d.height * 0.9 + d.len * 0.08) * (1 + (sqK - 1) * 0.9), back = (d.len * 1.3 + d.span * 0.3 + 6) * sqK;
     const pull = f.state === "flying" ? RJ.clamp(f.g - 1, 0, 8) : 0;
     // longitudinal acceleration: the camera drops back when you light the burners, closes in on the brakes
@@ -81,6 +93,28 @@
     outP.copy(f.pos).add(cam.offs);
     const look = tv2.copy(f.pos).addScaledVector(f.fwd, d.len * 2).addScaledVector(f.up, upO * 0.35);
     outQ.setFromRotationMatrix(new THREE.Matrix4().lookAt(outP, look, cam.up));
+  }
+  /* Squadron view: a smooth elevated shot from behind that frames you and every wingman in close company. Distance
+   * comes from the formation's size and the lens, so it widens as jets join and closes in when they leave. */
+  const _sc = V3(), _sf = V3(), _sl = V3();
+  const _sr = new THREE.Vector3();
+  function squadTarget(f, dt, outP, outQ, fov) {
+    const w = RJ.squad ? RJ.squad.alive().filter((p) => p.ac.pos.distanceTo(f.pos) < 600) : []; // jets still flying in are left out of the frame until they join
+    if (!w.length) { cam.distK = 2.2; chaseTarget(f, dt, outP, outQ); cam.sqP = null; return; }
+    _sc.copy(f.pos); for (const p of w) _sc.add(p.ac.pos); _sc.multiplyScalar(1 / (w.length + 1));
+    let R = f.pos.distanceTo(_sc) + f.vis.dims.span;
+    for (const p of w) R = Math.max(R, p.ac.pos.distanceTo(_sc) + p.ac.vis.dims.span);
+    _sf.copy(f.vel.lengthSq() > 100 ? f.vel : f.fwd).setY(0); if (_sf.lengthSq() < 1e-4) _sf.set(0, 0, -1); _sf.normalize();
+    const vh = fov * RJ.DEG / 2, hh = Math.atan(Math.tan(vh) * (camera.aspect || 1.6)), half = Math.min(vh, hh);
+    cam.sqR = cam.sqR && cam.sqP ? RJ.damp(cam.sqR, R, 1.2, dt) : R; // the framing eases in and out as jets join or leave
+    const dist = Math.max(60, cam.sqR / Math.sin(half) * 1.08);
+    _sr.set(-_sf.z, 0, _sf.x); // a high, slightly offset view: from dead astern the jets in the back rows hide behind the lead
+    const want = tv.copy(_sc).addScaledVector(_sf, -dist * 0.72).addScaledVector(_sr, dist * 0.04).addScaledVector(V3(0, 1, 0), dist * 0.7);
+    if (!cam.sqP || cam.sqP.distanceTo(want) > 4000) { cam.sqP = want.clone(); cam.sqL = _sc.clone(); }
+    cam.sqP.addScaledVector(f.vel, dt).lerp(want, 1 - Math.exp(-dt * 2.2));
+    cam.sqL.addScaledVector(f.vel, dt).lerp(_sl.copy(_sc).addScaledVector(_sf, cam.sqR * 0.25), 1 - Math.exp(-dt * 3));
+    outP.copy(cam.sqP);
+    outQ.setFromRotationMatrix(new THREE.Matrix4().lookAt(outP, cam.sqL, V3(0, 1, 0)));
   }
   function cockpitTarget(f, outP, outQ) {
     outP.copy(f.vis.cockpit); f.mesh.localToWorld(outP);
@@ -163,7 +197,7 @@
    * drifting round it, then hand back to your own camera. The world runs at ~30% speed for the first part. */
   const _kv = V3(), _kv2 = V3();
   RJ.killCam = function (victim, player) {
-    if (RJ.settings.killCam === false || (cam.temp && cam.temp.kind !== "msl") || !victim || !player || !player.alive) return false;
+    if (RJ.settings.killCam === false || !RJ.settings.autoCam || (cam.temp && cam.temp.kind !== "msl") || !victim || !player || !player.alive) return false;
     if (player.agl < 150 || player.incoming.length || player.state !== "flying") { if (cam.temp && cam.temp.kind === "msl") { cam.temp = null; cam.set(cam.mode, true); } return false; } // never blind you when it's dangerous
     const d = Math.max(victim.vis.dims.len, victim.vis.dims.span), side = Math.random() < 0.5 ? -1 : 1;
     const v = _kv.copy(victim.vel).setY(0); if (v.lengthSq() < 1) v.copy(victim.fwd).setY(0); v.normalize();
@@ -245,12 +279,13 @@
       const hd = RJ.bfm.padHead(f, cp), k = 1 - Math.exp(-dt * 9);
       LOOK.yaw += (hd.yaw - LOOK.yaw) * k; LOOK.pitch += (hd.pitch - LOOK.pitch) * k;
     }
-    if (mode === "chase" && pad) {
+    cam.distK = mode === "far" ? 2.2 : 1;
+    if (isChase(mode) && pad) {
       chaseTarget(f, dt, cp, cq); // keeps the chase state warm for the hand-back
       RJ.bfm.padChase(f, dt, cp, cq, cam.padIn); cam.padIn = false;
       fov += 4;
-    } else if (mode === "chase") {
-      chaseTarget(f, dt, cp, cq);
+    } else if (isChase(mode)) {
+      if (mode === "squad" && f.isPlayer) squadTarget(f, dt, cp, cq, fov); else chaseTarget(f, dt, cp, cq);
       if (LOOK.yaw || LOOK.pitch) {
         // swing round the jet: rotate the camera offset about the world vertical, then tilt it, and look back at the jet
         const o = tv.copy(cp).sub(f.pos), r = o.length();
@@ -339,7 +374,7 @@
     const mode = RJ.settings.boomCam;
     if (mode === "off") return;
     const side = Math.random() < 0.5 ? -1 : 1;
-    if (mode === "full") { cam.temp = { t: 2.8, dur: 2.8, side }; cam.blend = 1; return; }
+    if (mode === "full" && RJ.settings.autoCam) { cam.temp = { t: 2.8, dur: 2.8, side }; cam.blend = 1; return; }
     PIP.t = PIP.dur = 3.4; PIP.side = side; PIP.target = ac;
   }
   /** A scripted inset shot (e.g. the Grand Cannon firing): fn(camera, progress 0..1) places the camera. */
@@ -382,7 +417,7 @@
     // radial speed blur, strongest flying fast and low
     const sp = RJ.clamp((focus.speed - 260) / 700, 0, 1);
     const low = 1 - RJ.smooth(30, 450, focus.agl);
-    let motion = (camMode === "chase" || camMode === "cockpit") && focus.state === "flying" ? sp * (0.012 + 0.022 * low) : 0;
+    let motion = (isChase(camMode) || camMode === "cockpit") && focus.state === "flying" ? sp * (0.012 + 0.022 * low) : 0;
     if (focus.spec.x99 && focus.state === "flying") motion += RJ.smooth(400, 1100, focus.speed) * 0.01 + (focus.x99Hyper || 0) * 0.03;
     if (focus.spec.flight.model === "space" && focus.state === "flying") motion += RJ.smooth(800, 2300, focus.speed) * 0.012 + (focus.hyperK || 0) * 0.05;
     P.motion = RJ.damp(P.motion, motion, 3, dt);
@@ -392,7 +427,7 @@
     let rr = 2 * Math.atan2(dq.z, dq.w); if (dq.w < 0) rr = 2 * Math.atan2(-dq.z, -dq.w);
     pq.copy(camera.quaternion);
     const rRate = dt > 0 ? rr / dt : 0; // rad/s
-    const rollK = (camMode === "chase" || camMode === "cockpit") && focus.state === "flying" ? RJ.clamp((Math.abs(rRate) - 1.2) / 3, 0, 1) : 0;
+    const rollK = (isChase(camMode) || camMode === "cockpit") && focus.state === "flying" ? RJ.clamp((Math.abs(rRate) - 1.2) / 3, 0, 1) : 0;
     P.roll = RJ.damp(P.roll || 0, RJ.clamp(rr * 0.7, -0.05, 0.05) * rollK, 12, dt); P.rollT = performance.now();
     const ahead = tv.copy(focus.pos).addScaledVector(focus.vel, 3).project(camera);
     P.motionCenter = [RJ.clamp((ahead.x + 1) / 2, 0.2, 0.8), RJ.clamp((ahead.y + 1) / 2, 0.2, 0.8)];
@@ -674,7 +709,7 @@
     RJ.ui.hideAll();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     RJ.ui.gameChrome(true);
-    if (mode.player) { cam.set(RJ.settings.cam, true); cam.reset(mode.player); RJ.lever.reset(mode.player); }
+    if (mode.player) { cam.set(CAM_MODES.includes(RJ.settings.cam) ? RJ.settings.cam : "chase", true); cam.reset(mode.player); RJ.lever.reset(mode.player); }
     RJ.nav.reset(); RJ.sim.reset();
     cam.fov = RJ.settings.fov;
     RJ.state.mode = "playing";
@@ -939,7 +974,7 @@
       // the crossing itself makes no boom for an outside listener (that comes when the cone sweeps over them,
       // see RJ.sonic.listen); riding with the jet you get the structural / pressure cue and a short impulse
       const inPit = e.ac.isPlayer && cam.mode === "cockpit";
-      const riding = e.ac === RJ.game.mode.player && !cam.temp && (cam.mode === "chase" || cam.mode === "cockpit");
+      const riding = e.ac === RJ.game.mode.player && !cam.temp && (isChase(cam.mode) || cam.mode === "cockpit");
       if (riding) {
         RJ.audio.machCue(inPit, e.vis);
         cam.kick(inPit ? 0.45 : 0.8); cam.punch = 2.5;

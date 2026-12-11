@@ -48,6 +48,46 @@
     return speechSynthesis.getVoices().filter((v) => /^en([-_]|$)/i.test(v.lang))
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((v) => ({ name: v.name, lang: v.lang, female: isFemale(v), british: GB(v) }));
   };
+  /* ---------------- radio voices: one distinct pilot per callsign ----------------
+   * The best voices the browser has (Edge's "Online (Natural)" neural voices, Safari's Premium/Enhanced, Chrome's
+   * Google voices), ranked, then handed out so each wingman keeps the same voice and his own delivery. */
+  const PERSONA = [
+    null,
+    { rate: 0.98, pitch: 0.9, gap: 220 },  // 1: calm, experienced
+    { rate: 1.14, pitch: 1.04, gap: 110 }, // 2: aggressive, energetic, competitive
+    { rate: 1.03, pitch: 0.95, gap: 170 }, // 3: composed, tactical
+    { rate: 1.0, pitch: 0.84, gap: 190 },  // 4: deep, laconic
+    { rate: 1.1, pitch: 1.1, gap: 130 },   // 5: young, quick
+    { rate: 1.05, pitch: 0.98, gap: 160 }  // 6: dry, steady
+  ];
+  const natScore = (v) => (/natural|neural/i.test(v.name) ? 0 : /online|premium|enhanced|siri/i.test(v.name) ? 1 : /google/i.test(v.name) ? 2 : 3);
+  let radioPool = null, poolN = -1;
+  function radioVoices() {
+    const vs = speechSynthesis.getVoices();
+    if (radioPool && vs.length === poolN) return radioPool;
+    poolN = vs.length;
+    const arthurV = voice(false);
+    const en = vs.filter((v) => /^en([-_]|$)/i.test(v.lang) && v !== arthurV);
+    const males = en.filter((v) => !isFemale(v)).sort((a, b) => natScore(a) - natScore(b) || (/^en[-_]us/i.test(b.lang) - /^en[-_]us/i.test(a.lang)) || a.name.localeCompare(b.name));
+    radioPool = males.length ? males : en;
+    return radioPool;
+  }
+  const hashStr = (t) => { let h = 7; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h; };
+  /** Number in a callsign ("Viper 2" → 2), else a stable pseudo-number for other speakers. */
+  const callN = (sp) => { const m = /(\d)\b/.exec(sp || ""); return m ? +m[1] : (hashStr(sp || "x") % 6) + 1; };
+  function radioVoice(speaker) {
+    const pool = radioVoices(); if (!pool.length) return null;
+    const enemy = /bandit|cobra|shadow|red|hostile|ivan/i.test(speaker || "");
+    const n = callN(speaker);
+    // the top voices go to your own wingmen; opposition gets the rest of the pool so they sound different
+    const i = enemy ? (pool.length > 3 ? 3 + (n % Math.max(1, pool.length - 3)) : n % pool.length) : (n - 1) % pool.length;
+    return pool[i];
+  }
+  // spoken pronunciation (the caption keeps the written form)
+  const PRON = [[/\bF\/A-(\d+)([A-Z]?)\b/g, "F A $1 $2"], [/\bSu-(\d+)/g, "Sue $1"], [/\bMiG-(\d+)/g, "Mig $1"], [/\b([A-Z]{1,2})-(\d+)([A-Z])\b/g, "$1 $2 $3"], [/\b([A-Z]{1,2})-(\d+)\b/g, "$1 $2"],
+    [/\bRTB\b/g, "R T B"], [/\bkm\b/g, "kilometers"], [/\bAWACS\b/g, "Ay-wax"], [/\bSAM\b/g, "Sam"], [/\bIR\b/g, "I R"], [/\bo'clock\b/g, "o'clock"], [/(\d+)%/g, "$1 percent"]];
+  const pron = (t) => PRON.reduce((x, [re, to]) => x.replace(re, to), String(t)).replace(/\s+/g, " ");
+  C.radioVoiceFor = radioVoice;
   function voice(radio) {
     if (!window.speechSynthesis) return null;
     const vs = speechSynthesis.getVoices();
@@ -60,13 +100,16 @@
    * 3 critical (interrupts anything), 2 important (waits for the current line), 1 event/answer, 0 casual.
    * An item is spoken part by part; a streaming answer keeps adding parts while it is still open. */
   let current = null, pending = null;
+  const radioQ = [];
   const canSpeak = () => !!window.speechSynthesis && typeof SpeechSynthesisUtterance === "function";
   const split = (t) => (String(t).match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [String(t)]).map((s) => s.trim()).filter(Boolean);
   function speakNow(item) {
     current = item; item.i = item.i || 0;
     caption(item.text, item.speaker);
-    if (item.speaker) { RJ.audio.beep(1700, 0.05, 0.03); if (RJ.audio.radioStatic && item.speaker !== NAME) RJ.audio.radioStatic(); } // radio squelch + a breath of static
+    const onRadio = !!item.speaker && item.speaker !== NAME;
+    if (item.speaker && !onRadio) RJ.audio.beep(1700, 0.05, 0.03);
     const silent = !canSpeak() || S().muted || !(S().compVol > 0);
+    if (onRadio) { if (RJ.audio.radioBed && !silent) RJ.audio.radioBed(true); else if (RJ.audio.radioStatic) RJ.audio.radioStatic(); }
     if (RJ.audio.duck && !silent) RJ.audio.duck(0.6); // engines dip under his voice, never vanish
     if (C.state !== "error") status("speaking");
     item.next = () => {
@@ -75,12 +118,14 @@
       item.waiting = false;
       const part = item.parts[item.i++];
       if (silent) { setTimeout(item.next, 600 + part.length * 45); return; }
-      const u = new SpeechSynthesisUtterance(part), v = voice(item.radio);
+      const per = onRadio ? PERSONA[callN(item.speaker)] || PERSONA[1] : null;
+      const u = new SpeechSynthesisUtterance(onRadio ? pron(part) : part), v = onRadio ? radioVoice(item.speaker) || voice(true) : voice(item.radio);
       if (v) { u.voice = v; u.lang = v.lang; }
-      u.rate = (item.pri >= 3 ? 1.1 : 1.0) * (item.speaker ? 1.08 : 1);
-      u.pitch = item.radio ? 0.8 : 0.92;
+      // radio delivery: each pilot's own pace and pitch, a touch quicker when it's urgent; natural pauses between phrases
+      u.rate = per ? per.rate * (item.pri >= 3 ? 1.08 : 1) : (item.pri >= 3 ? 1.1 : 1.0) * (item.speaker ? 1.08 : 1);
+      u.pitch = per ? per.pitch : item.radio ? 0.8 : 0.92;
       u.volume = RJ.clamp(S().master * S().compVol, 0, 1);
-      u.onend = () => setTimeout(item.next, 70);
+      u.onend = () => setTimeout(item.next, per ? per.gap : 70);
       u.onerror = () => setTimeout(item.next, 30);
       try { speechSynthesis.speak(u); } catch (e) { done(item); }
     };
@@ -89,11 +134,12 @@
   function done(item) {
     if (current !== item) return;
     current = null; C.last = performance.now() / 1000;
+    if (RJ.audio.radioBed) RJ.audio.radioBed(false);
     if (RJ.audio.unduck) RJ.audio.unduck(0.8);
     if (!C.listening && !C.thinking && C.state !== "error") status(null);
     const after = item.after || [];
     after.forEach((f) => { try { f(); } catch (e) { console.warn("Arthur action", e); } });
-    if (pending) { const p = pending; pending = null; setTimeout(() => speakNow(p), 250); return; }
+    if (pending) { const p = pending; pending = radioQ.shift() || null; setTimeout(() => speakNow(p), p.speaker && p.speaker !== NAME ? 380 : 250); return; }
     if (item.followUp && S().compFollow !== false && RJ.state.mode === "playing" && !DICT) setTimeout(() => { if (!current && !C.listening) C.startTalk(true); }, 350);
   }
   function hush() {
@@ -114,7 +160,9 @@
     const busy = current || (window.speechSynthesis && speechSynthesis.speaking);
     if (busy) {
       if (item.pri >= 3 && (!current || current.pri < 3)) { hush(); speakNow(item); return true; }
-      if (item.pri >= 2 || reply) { if (!pending || pending.pri <= item.pri) pending = item; return true; }
+      // radio chatter queues in order (a flight checking in one after another); Arthur keeps a single next line
+      if (item.speaker && item.speaker !== NAME && pending && pending.speaker && pending.speaker !== NAME) { radioQ.push(item); if (radioQ.length > 4) { const i = radioQ.findIndex((x) => x.pri <= 1); radioQ.splice(i < 0 ? 0 : i, 1); } return true; }
+      if (item.pri >= 2 || reply) { if (!pending || pending.pri <= item.pri) { if (pending && pending.speaker && pending.speaker !== NAME) radioQ.unshift(pending); pending = item; } return true; }
       return false;
     }
     speakNow(item);

@@ -873,6 +873,28 @@
     thump(55, 0.6, 0.45, 0.07);
   };
   AU.radioStatic = () => { burst({ f0: 3200, f1: 1400, dur: 0.16, gain: 0.05, type: "bandpass", q: 0.7 }); };
+  /* An open-mic bed under radio voices: band-limited hiss with a faint carrier crackle, keyed on and off with a click.
+   * (Browser speech can't be routed through Web Audio, so the voice itself is clean; this sits under it.) */
+  AU.radioBed = function (on) {
+    if (!AU.ctx) return;
+    const ctx = AU.ctx, t = ctx.currentTime;
+    if (on) {
+      if (AU._bed) return;
+      const src = ctx.createBufferSource(); src.buffer = AU.white; src.loop = true;
+      const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 700;
+      const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3800;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.022, t + 0.06);
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 7.3; const lg = ctx.createGain(); lg.gain.value = 0.006; lfo.connect(lg).connect(g.gain);
+      src.connect(hp).connect(lp).connect(g).connect(AU.sfxBus); src.start(t, Math.random()); lfo.start(t);
+      AU._bed = { src, g, lfo };
+      burst({ f0: 2400, dur: 0.035, gain: 0.08, type: "bandpass", q: 2 }); // key-up click
+    } else {
+      const b = AU._bed; if (!b) return; AU._bed = null;
+      b.g.gain.cancelScheduledValues(t); b.g.gain.setValueAtTime(Math.max(0.0001, b.g.gain.value), t); b.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      b.src.stop(t + 0.15); b.lfo.stop(t + 0.15);
+      burst({ f0: 3000, f1: 1200, dur: 0.22, gain: 0.06, type: "bandpass", q: 0.7, delay: 0.02 }); // squelch tail
+    }
+  };
   AU.flare = () => { burst({ f0: 2500, f1: 800, dur: 0.25, gain: 0.25, type: "bandpass", q: 1 }); };
   AU.hit = () => { burst({ f0: 2200, dur: 0.12, gain: 0.35, type: "bandpass", q: 3 }); thump(140, 0.15, 0.3); };
   AU.hitMarker = () => { burst({ f0: 4200, dur: 0.05, gain: 0.12, type: "bandpass", q: 6, bus: AU.uiBus }); };

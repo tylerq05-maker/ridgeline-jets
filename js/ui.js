@@ -560,11 +560,12 @@
       h += Object.keys(RJ.ACTION_NAMES).map((act) => `<div class="setrow"><span>${esc(RJ.ACTION_NAMES[act])}</span><button class="keybtn" data-bind="${act}">${esc(RJ.keyLabel(RJ.settings.keys[act]))}</button></div>`).join("");
       h += row("Gamepad", "Left stick fly · RT/LT throttle · RB afterburner · A guns · B missile · X flares · Y target · Back camera · Start pause", "");
     } else if (t === "camera") {
-      h += row("Starting camera", null, chipCtl("cam", [["chase", "Chase"], ["cockpit", "Cockpit"], ["cinematic", "Cinematic"]]));
+      h += row("Starting camera", null, chipCtl("cam", [["chase", "Standard"], ["far", "Distant"], ["squad", "Squadron"], ["cockpit", "Cockpit"], ["cinematic", "Cinematic"]]));
       h += row("Field of view", null, range("fov", 55, 85, 1));
       h += row("Camera shake", "Afterburner, guns, G-load, turbulence, the sound barrier and explosions", toggle("shake"));
       h += row("Sonic boom camera", "Replay the boom from outside without taking control away", chipCtl("boomCam", [["inset", "Inset view"], ["full", "Full screen"], ["off", "Off"]]));
-      h += row("Kill cam", "Slow-motion shot of the wreck when your missile or guns score a kill (skipped when you're low or under attack)", toggle("killCam"));
+      h += row("Automatic camera cuts", "Off: the view only changes when you press the camera key. On: kill cam, full-screen boom replay and a brief swing to an off-screen target", toggle("autoCam"));
+      h += row("Kill cam", "Slow-motion shot of the wreck when your missile or guns score a kill (needs automatic camera cuts on)", toggle("killCam"));
       h += row("Controls", "Simple: one countermeasure key, missiles picked for you, cleaner HUD. Pro: flares and chaff apart, missile switching, G-limiter override, full combat HUD", chipCtl("controls", [["simple", "Simple"], ["pro", "Pro"]]));
       h += row("Gamepad rumble", "Hits, near misses, blasts and the gun shake your controller", toggle("rumble"));
       h += row("Adaptive enemies", "Dogfight pilots get sharper while you keep winning and ease off when you keep losing", toggle("adaptive"));
