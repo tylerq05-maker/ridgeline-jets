@@ -579,7 +579,7 @@
     if (!LITE) points(220, [-R * 0.8, R * 0.8, 1, Hc - 3, -L * 0.8, L * 0.8], { v: [0.05, 0.02, 0], jit: 0.06, size: 0.06, rgb: "255,240,210", op: 0.5, add: true, swirl: 0.05 });
     trophies(-R * 0.55, -L * 0.82, 0.25, 1);
     alarmEvt("Scramble alarm", 0xffa020, 0, Hc * 0.8, -L * 0.45, 30, 50, 6, 9);
-    return { reveal: "lights", bg: 0x1a2028, fog: [0x252b33, R * 1.2, R * 5], hemi: [0xdfe8f5, 0x3a3836, 0.55], key: [0xfff0dc, 1.15, [R * 0.3, Hc * 0.95, R * 0.2]], rim: [0xffa060, 0.6, [-R, Hc * 0.4, -L]], grade: { exposure: 0.95, bloom: 0.4 }, maxR: Math.min(R, L) * 0.9, ceil: Hc, mirror: true, amb: "hangar" };
+    return { reveal: "lights", bg: 0x1a2028, fog: [0x252b33, R * 1.2, R * 5], hemi: [0xdfe8f5, 0x3a3836, 0.4], key: [0xfff0dc, 1.0, [R * 0.3, Hc * 0.95, R * 0.2]], rim: [0xffa060, 0.6, [-R, Hc * 0.4, -L]], grade: { exposure: 0.85, bloom: 0.3 }, maxR: Math.min(R, L) * 0.9, ceil: Hc, mirror: true, amb: "hangar" };
   };
 
   B.carrier = (R, S) => {

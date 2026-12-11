@@ -512,15 +512,18 @@
     HV.hemi.color.set(set.hemi[0]); HV.hemi.groundColor.set(set.hemi[1]); HV.hemi.intensity = set.hemi[2];
     HV.key.color.set(set.key[0]); HV.key.intensity = set.key[1]; HV.key.position.set(...set.key[2]);
     HV.rim.color.set(set.rim[0]); HV.rim.intensity = set.rim[1]; HV.rim.position.set(...set.rim[2]);
-    try { // reflections: render the room into an environment map from where the jet stands
-      const tmp = new THREE.Scene(); tmp.background = new THREE.Color(set.bg); tmp.fog = HV.scene.fog;
-      tmp.add(set.g, HV.hemi.clone(), HV.key.clone(), HV.rim.clone());
+    try { // reflections: a small, bounded studio built from the hangar's colours (rendering the room itself could overflow to NaN on some GPUs and black out the whole view)
+      const tmp = new THREE.Scene(), bg = new THREE.Color(set.bg), sk = new THREE.Color(set.hemi[0]).multiplyScalar(Math.min(1.4, set.hemi[2] * 1.3)), gd = new THREE.Color(set.hemi[1]).multiplyScalar(0.6);
+      const geo = new THREE.SphereGeometry(50, 32, 16), pos = geo.attributes.position, cols = [], c = new THREE.Color();
+      for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 50; if (y > 0) c.copy(bg).lerp(sk, Math.min(1, y * 1.6)); else c.copy(bg).lerp(gd, Math.min(1, -y * 2)); cols.push(c.r, c.g, c.b); }
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+      tmp.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true, fog: false, toneMapped: false })));
+      const panel = (col, k, p, w) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.5), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(Math.min(2.5, k)), side: THREE.DoubleSide, fog: false, toneMapped: false })); m.position.set(...p).normalize().multiplyScalar(42); m.lookAt(0, 0, 0); tmp.add(m); };
+      panel(set.key[0], set.key[1] * 1.2, set.key[2], 30); panel(set.rim[0], set.rim[1] * 1.5, set.rim[2], 18);
       const pm = new THREE.PMREMGenerator(renderer);
       if (HV.env) HV.env.dispose();
-      let rt = pm.fromScene(tmp, 0.02, 0.5, 14000);
-      // some GPUs (and the older three.js in the Claude app) can produce a NaN-filled map from the room: probe it, fall back to a plain backdrop
-      if (HV.envBad(rt.texture)) { rt.dispose(); set.g.visible = false; rt = pm.fromScene(tmp, 0.02, 0.5, 14000); set.g.visible = true; }
-      HV.env = rt.texture; HV.scene.environment = HV.env; pm.dispose();
+      HV.env = pm.fromScene(tmp, 0.04, 0.1, 100).texture; HV.scene.environment = HV.env; pm.dispose();
+      tmp.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     } catch (e) { console.warn("hangar env", e); }
     HV.scene.add(set.g);
     if (!keepJet && HV.id) HV.setAircraft(HV.id, true);
