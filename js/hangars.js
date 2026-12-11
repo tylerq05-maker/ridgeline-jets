@@ -169,6 +169,34 @@
   /* ---------------- animation registry ---------------- */
   let ANIM = [];
   const anim = (f) => ANIM.push(f);
+  /* ---- big hangar events: each runs for `dur` seconds every a..b seconds (first one sooner) ----
+     fn(k, dt) gets progress 0..1 every frame while running, and is always called once with k = 1 to tidy up. */
+  let EVTS = [], LFX = null, FLY = [];
+  function evt(name, a, b, dur, fn, first) { EVTS.push({ name, a, b, dur, fn, left: first != null ? first : rr(a, b) * 0.5, k: -1 }); }
+  /** a flyable jet for fly-bys (built on first use, gear up, engines lit, kept out of H.dispose since its parts are shared) */
+  function flyJet(parent, ids) {
+    const id = ids.find((i) => RJ.AIRCRAFT && RJ.AIRCRAFT[i]) || "f16";
+    const m = RJ.buildAircraft(id, null); if (RJ.lighting && m.userData.materials) RJ.lighting.untrack(m.userData.materials);
+    m.traverse((o) => { if (o.name === "rjAcLights" || o.name === "rjLandingBeam") o.visible = false; if (o.isMesh) o.castShadow = true; });
+    (m.userData.flames || []).forEach((f) => { f.flame.visible = true; f.glow.material.opacity = 0.9; });
+    if (RJ.setGear) RJ.setGear(m, 0);
+    m.visible = false; parent.add(m); FLY.push(m); return m;
+  }
+  /** forward is -z: heading 0 flies toward -z, PI/2 toward -x, -PI/2 toward +x */
+  function aim(m, heading, pitch, roll) { m.rotation.set(0, 0, 0); m.rotateY(heading); m.rotateX(pitch || 0); m.rotateZ(roll || 0); }
+  const sfx = (f) => { try { f(); } catch (e) { } };
+  /** a rotating warning beacon + klaxon that runs as an event; dims the room lights while it spins */
+  function alarmEvt(name, col, x, y, z, a, b, dur, first) {
+    const lfx = LFX, l = new T.PointLight(col, 0, 90, 1.4); l.position.set(x, y - 1, z); G.add(l);
+    const lm = basic(col); lm.color.multiplyScalar(0.25); mesh(new T.CylinderGeometry(0.45, 0.45, 0.7, 14), lm, x, y, z, null, false);
+    let n = -1;
+    evt(name, a, b, dur, (k) => {
+      if (k >= 1) { l.intensity = 0; lfx.k = 1; lm.color.set(col).multiplyScalar(0.25); n = -1; return; }
+      const c = k * dur * 1.5, on = c % 1 < 0.5;
+      l.intensity = on ? 6 : 0.6; lm.color.set(col).multiplyScalar(on ? 2.5 : 0.25); lfx.k = 0.5;
+      if ((c | 0) !== n) { n = c | 0; sfx(() => blip(760, 590, 0.45, 0.05, "square", 900)); }
+    }, first);
+  }
 
   /* ---------------- particles ---------------- */
   const softTex = {};
@@ -550,7 +578,8 @@
     person({ x: S * 0.55, z: -S * 0.6, ry: -2.4, act: "kneel", vest: 0xd8ff2a });
     if (!LITE) points(220, [-R * 0.8, R * 0.8, 1, Hc - 3, -L * 0.8, L * 0.8], { v: [0.05, 0.02, 0], jit: 0.06, size: 0.06, rgb: "255,240,210", op: 0.5, add: true, swirl: 0.05 });
     trophies(-R * 0.55, -L * 0.82, 0.25, 1);
-    return { bg: 0x1a2028, fog: [0x252b33, R * 1.2, R * 5], hemi: [0xdfe8f5, 0x3a3836, 0.55], key: [0xfff0dc, 1.15, [R * 0.3, Hc * 0.95, R * 0.2]], rim: [0xffa060, 0.6, [-R, Hc * 0.4, -L]], grade: { exposure: 0.95, bloom: 0.4 }, maxR: Math.min(R, L) * 0.9, ceil: Hc, mirror: true, amb: "hangar" };
+    alarmEvt("Scramble alarm", 0xffa020, 0, Hc * 0.8, -L * 0.45, 30, 50, 6, 9);
+    return { reveal: "lights", bg: 0x1a2028, fog: [0x252b33, R * 1.2, R * 5], hemi: [0xdfe8f5, 0x3a3836, 0.55], key: [0xfff0dc, 1.15, [R * 0.3, Hc * 0.95, R * 0.2]], rim: [0xffa060, 0.6, [-R, Hc * 0.4, -L]], grade: { exposure: 0.95, bloom: 0.4 }, maxR: Math.min(R, L) * 0.9, ceil: Hc, mirror: true, amb: "hangar" };
   };
 
   B.carrier = (R, S) => {
@@ -602,7 +631,21 @@
     person({ path: [[W * 0.5, S * 2.2], [W * 0.2, -S * 3], [W * 0.55, -S * 3.2]], speed: 1.4, vest: 0xf0f0f0, suit: 0xc0c0c0, hat: "cranial", helmet: 0xf0f0f0, vestArms: true, stripe: false });
     for (const [x, z] of [[-S * 0.5, S * 0.4], [S * 0.5, S * 0.4]]) box(0.25, 0.2, 0.5, std(0xf2c230), x, 0.1, z);
     trophies(-W * 0.78 + 5.8, -Ld * 0.16 + 9, PI / 2, 1);
-    return { bg: 0x9a6a50, fog: [0xc78a64, 150, 3800], hemi: [0xffd0a8, 0x2a3a50, 0.7], key: [0xffb27a, 2.2, [-R * 0.5, R * 0.3, -R * 1.4]], rim: [0x7aa0ff, 0.5, [R, R * 0.4, R]], grade: { exposure: 1.0, bloom: 0.55, sat: 1.1 }, maxR: 200, ceil: 90, mirror: false, amb: "deck", sunDir: new T.Vector3(-0.35, 0.12, -1) };
+    // another jet launches off the waist catapult beside you
+    const hostC = G; let cj = null, fired = false; const cx = -W * 0.4, z0 = S * 0.8;
+    evt("Catapult launch", 30, 50, 7.5, (k) => {
+      if (!cj) cj = flyJet(hostC, ["fa18e", "f35a", "f14"]);
+      if (k >= 1) { cj.visible = false; fired = false; return; }
+      const gh = cj.userData.dims.gearH || 2;
+      if (!cj.visible) { cj.visible = true; if (RJ.setGear) RJ.setGear(cj, 1); sfx(() => swell(320, 2.8, 0.25)); }
+      const u = Math.max(0, (k - 0.35) / 0.65), dist = 1500 * u * u;
+      if (u > 0 && !fired) { fired = true; sfx(() => { blip(160, 50, 3, 0.12, "sawtooth", 350); swell(1000, 2.2, 0.2, 0.8); }); }
+      const air = Math.max(0, dist - Ld * 0.75 - z0);
+      cj.position.set(cx, gh + air * 0.2, z0 - dist + (u === 0 ? Math.sin(k * 90) * 0.03 : 0));
+      aim(cj, 0, Math.min(0.28, air * 0.004));
+      if (air > 15 && RJ.setGear) RJ.setGear(cj, 0);
+    }, 6);
+    return { reveal: "elevator", bg: 0x9a6a50, fog: [0xc78a64, 150, 3800], hemi: [0xffd0a8, 0x2a3a50, 0.7], key: [0xffb27a, 2.2, [-R * 0.5, R * 0.3, -R * 1.4]], rim: [0x7aa0ff, 0.5, [R, R * 0.4, R]], grade: { exposure: 1.0, bloom: 0.55, sat: 1.1 }, maxR: 200, ceil: 90, mirror: false, amb: "deck", sunDir: new T.Vector3(-0.35, 0.12, -1) };
   };
 
   B.bunker = (R, S) => {
@@ -619,8 +662,9 @@
     // blast doors (front): two leaves with ribs and hazard edges, a slit of daylight between them
     const doorM = std(0x5a5e5a, { metalness: 0.6, roughness: 0.55, map: tex(panels({ base: "#5e625c", px: 3, py: 4, streakRgb: "90,50,20" }), 1, 1) });
     const hz = new T.MeshStandardMaterial({ map: tex(stripesC(), 6, 1), roughness: 0.5 });
+    const doorsB = [];
     for (const sx of [-1, 1]) {
-      const d = grp(sx * R * 0.48, 0, -L + 0.8, 0);
+      const d = grp(sx * R * 0.48, 0, -L + 0.8, 0); doorsB.push([d, sx]);
       box(R * 0.94, Hc * 0.98, 1.6, doorM, 0, Hc * 0.49, 0, d);
       for (let i = 0; i < 5; i++) box(R * 0.94, 0.35, 0.5, doorM, 0, 1 + i * Hc * 0.2, 1.0, d);
       box(0.5, Hc * 0.98, 0.1, hz, -sx * R * 0.46, Hc * 0.49, 0.85, d).rotation.z = 0;
@@ -652,7 +696,9 @@
     person({ x: -R * 0.5, z: -L * 0.2, ry: PI / 2, act: "work", vest: 0xff7a10, suit: 0x3a4a2a, helmet: 0x3a4a2a });
     person({ x: S * 0.4, z: -S * 1.2, ry: 0.4, act: "look", vest: 0xd8ff2a, suit: 0x2a2a2a, hat: "cap", helmet: 0x2a2a2a });
     trophies(R * 0.55, L * 0.75, PI + 0.3, 1);
-    return { bg: 0x0c0a08, fog: [0x1a120c, R * 0.6, R * 3.5], hemi: [0xffb080, 0x1a0e08, 0.3], key: [0xffb070, 1.3, [R * 0.2, Hc * 0.95, R * 0.1]], rim: [0xff3020, 0.7, [-R, Hc * 0.5, L]], grade: { exposure: 1.0, bloom: 0.75, contrast: 1.12 }, maxR: Math.min(R, L) * 0.85, ceil: Hc, mirror: true, amb: "bunker" };
+    alarmEvt("Red alert", 0xff2010, 0, Hc * 0.92, 0, 28, 45, 6, 8);
+    const revealFx = (k) => { const o = k < 0.18 ? k / 0.18 : k < 0.78 ? 1 : 1 - (k - 0.78) / 0.22; for (const [d, sx] of doorsB) d.position.x = sx * R * (0.48 + 0.46 * o * o * (3 - 2 * o)); };
+    return { reveal: "doors", revealFx, bg: 0x0c0a08, fog: [0x1a120c, R * 0.6, R * 3.5], hemi: [0xffb080, 0x1a0e08, 0.3], key: [0xffb070, 1.3, [R * 0.2, Hc * 0.95, R * 0.1]], rim: [0xff3020, 0.7, [-R, Hc * 0.5, L]], grade: { exposure: 1.0, bloom: 0.75, contrast: 1.12 }, maxR: Math.min(R, L) * 0.85, ceil: Hc, mirror: true, amb: "bunker" };
   };
 
   B.stealth = (R, S) => {
@@ -693,7 +739,21 @@
     person({ path: [[R * 0.7, L * 0.7], [R * 0.7, -L * 0.7]], speed: 0.9, vest: 0x1a1a1a, suit: 0x1c2026, hat: "cap", helmet: 0x111111, stripe: false });
     person({ x: -S * 0.95, z: S * 0.7, ry: 0.6, act: "work", vest: 0x2a3a5a, suit: 0xdde4ee, hat: "cap", helmet: 0xdde4ee, stripe: false });
     trophies(-R * 0.6, -L * 0.8, 0.3, 1);
-    return { bg: 0x03050a, fog: [0x06101e, R * 0.6, R * 4], hemi: [0x6a9aff, 0x050608, 0.22], key: [0xbfd8ff, 1.2, [R * 0.1, Hc * 0.95, R * 0.25]], rim: [0x2a6aff, 1.0, [-R, Hc * 0.3, -L]], grade: { exposure: 1.05, bloom: 0.85, contrast: 1.12, tint: [0.92, 0.98, 1.08] }, maxR: Math.min(R, L) * 0.85, ceil: Hc, mirror: true, amb: "stealth" };
+    // a searchlight sweeps across the jet while the room lights dim
+    const lfxS = LFX, sLt = new T.SpotLight(0xe8f4ff, 0, R * 5, 0.17, 0.45, 1); sLt.position.set(-R * 0.8, Hc * 0.95, -L * 0.7); G.add(sLt); G.add(sLt.target);
+    const cone = beam(0, 0, 0, 1, 0.08, 1, 0xcfe4ff, 0); cone.visible = false;
+    const lampS = mesh(new T.CylinderGeometry(0.6, 0.8, 1.2, 14), std(0x222831, { metalness: 0.7 }), sLt.position.x, sLt.position.y, sLt.position.z);
+    evt("Searchlight", 18, 32, 6.5, (k) => {
+      if (k >= 1) { sLt.intensity = 0; cone.visible = false; lfxS.k = 1; return; }
+      const w = Math.min(1, k * 6, (1 - k) * 6);
+      if (!cone.visible) sfx(() => { blip(90, 60, 0.4, 0.1, "square", 200); });
+      sLt.intensity = 3.5 * w; lfxS.k = 1 - 0.55 * w;
+      sLt.target.position.set(-R * 0.7 + R * 1.4 * k, 0, Math.sin(k * PI * 2) * S * 0.6);
+      const d = sLt.target.position.clone().sub(sLt.position), len = d.length();
+      cone.visible = true; cone.position.copy(sLt.position); cone.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), d.normalize());
+      cone.scale.set(len * 0.17, len, len * 0.17); cone.material.opacity = 0.16 * w; lampS.lookAt(sLt.target.position);
+    }, 7);
+    return { reveal: "lights", bg: 0x03050a, fog: [0x06101e, R * 0.6, R * 4], hemi: [0x6a9aff, 0x050608, 0.22], key: [0xbfd8ff, 1.2, [R * 0.1, Hc * 0.95, R * 0.25]], rim: [0x2a6aff, 1.0, [-R, Hc * 0.3, -L]], grade: { exposure: 1.05, bloom: 0.85, contrast: 1.12, tint: [0.92, 0.98, 1.08] }, maxR: Math.min(R, L) * 0.85, ceil: Hc, mirror: true, amb: "stealth" };
   };
 
   B.desert = (R, S) => {
@@ -731,7 +791,20 @@
     person({ x: S * 0.7, z: S * 0.45, ry: -2.2, act: "work", vest: 0xd8ff2a, suit: 0xb8a070, hat: "cranial" });
     person({ x: -S * 2.3, z: -S * 1.2, ry: 0.4, act: "look", vest: 0x9a8a62, suit: 0xa89a72, hat: "cap", helmet: 0x8a7a52, stripe: false });
     trophies(-S * 2.0, -S * 0.2, 0.9, 1);
-    return { bg: 0x9fc3e8, fog: [0xd8c8a8, R * 4, R * 26], hemi: [0xbad8ff, 0xc8a070, 0.5], key: [0xfff0d0, 1.5, [R * 0.6, R * 1.1, -R * 0.4]], rim: [0xffd8a0, 0.3, [-R, R * 0.4, R]], grade: { exposure: 1.0, bloom: 0.35, sat: 1.05, contrast: 1.08 }, maxR: R * 3, ceil: 200, mirror: false, amb: "desert", sunDir: new T.Vector3(0.5, 0.75, -0.4), heat: true };
+    // a dust twister wanders across the flight line
+    const nD = LITE ? 150 : 420, dP = new Float32Array(nD * 3), dD = []; for (let i = 0; i < nD; i++) dD.push([rnd() * PI * 2, rnd(), rr(0.6, 1.5)]);
+    const dGeo = new T.BufferGeometry(); dGeo.setAttribute("position", new T.BufferAttribute(dP, 3));
+    softTex["205,170,125"] = softTex["205,170,125"] || tex(softC("205,170,125"));
+    const twister = new T.Points(dGeo, new T.PointsMaterial({ size: 4, map: softTex["205,170,125"], transparent: true, opacity: 0, depthWrite: false, fog: true })); twister.frustumCulled = false; G.add(twister);
+    evt("Dust twister", 25, 40, 12, (k) => {
+      if (k >= 1) { twister.material.opacity = 0; return; }
+      if (twister.material.opacity === 0) sfx(() => swell(520, 11, 0.25, 1.2));
+      twister.material.opacity = 0.55 * Math.min(1, k * 5, (1 - k) * 5);
+      const cx = -R * 2 + R * 4 * k, cz = -R * 1.7, tt = k * 12;
+      for (let i = 0; i < nD; i++) { const [a0, h, sp] = dD[i], y = h * R * 0.5, r = 1.5 + y * 0.3 + Math.sin(tt + h * 6) * 1.5, a = a0 + tt * sp * 3; dP[i * 3] = cx + Math.cos(a) * r + Math.sin(y * 0.1 + tt) * 3; dP[i * 3 + 1] = y; dP[i * 3 + 2] = cz + Math.sin(a) * r; }
+      dGeo.attributes.position.needsUpdate = true;
+    }, 8);
+    return { reveal: "taxi", bg: 0x9fc3e8, fog: [0xd8c8a8, R * 4, R * 26], hemi: [0xbad8ff, 0xc8a070, 0.5], key: [0xfff0d0, 1.5, [R * 0.6, R * 1.1, -R * 0.4]], rim: [0xffd8a0, 0.3, [-R, R * 0.4, R]], grade: { exposure: 1.0, bloom: 0.35, sat: 1.05, contrast: 1.08 }, maxR: R * 3, ceil: 200, mirror: false, amb: "desert", sunDir: new T.Vector3(0.5, 0.75, -0.4), heat: true };
   };
 
   B.arctic = (R, S) => {
@@ -771,7 +844,14 @@
     person({ x: S * 1.0, z: S * 0.2, ry: -2.0, act: "look", vest: 0xff7a10, suit: 0x8a2a1a, hat: "hood" });
     person({ x: -S * 0.6, z: S * 0.5, ry: 2.2, act: "work", vest: 0xd8ff2a, suit: 0x2a4a6a, hat: "hood" });
     trophies(R * 0.55, L * 0.8, PI - 0.3, 1);
-    return { bg: 0xcfdce8, fog: [0xd8e4ee, R * 2, R * 14], hemi: [0xe8f2ff, 0x6a7a8a, 0.75], key: [0xe8f4ff, 1.4, [-R * 0.3, Hc * 0.95, -R * 0.6]], rim: [0xff8a40, 0.6, [R, 2, R]], grade: { exposure: 1.02, bloom: 0.45, tint: [0.96, 1.0, 1.06] }, maxR: Math.min(R, L) * 0.9, ceil: Hc, mirror: true, amb: "arctic" };
+    // a snowstorm gusts in through the open door
+    const lfxA = LFX, gust = points(LITE ? 400 : 1400, [-R * 1.1, R * 1.1, 0, Hc, -L - R, L], { v: [5, -1.5, 10], jit: 2.5, size: 0.2, rgb: "255,255,255", op: 0 });
+    let gOn = false;
+    evt("Snowstorm", 25, 45, 10, (k) => {
+      const w = k >= 1 ? 0 : Math.sin(PI * k); gust.material.opacity = 0.9 * w; lfxA.fog = 1 - 0.75 * w; lfxA.k = 1 - 0.3 * w;
+      if (!gOn && k < 1) { gOn = true; sfx(() => { swell(600, 9, 0.35, 1.5); swell(240, 8, 0.25); }); } if (k >= 1) gOn = false;
+    }, 9);
+    return { reveal: "taxi", bg: 0xcfdce8, fog: [0xd8e4ee, R * 2, R * 14], hemi: [0xe8f2ff, 0x6a7a8a, 0.75], key: [0xe8f4ff, 1.4, [-R * 0.3, Hc * 0.95, -R * 0.6]], rim: [0xff8a40, 0.6, [R, 2, R]], grade: { exposure: 1.02, bloom: 0.45, tint: [0.96, 1.0, 1.06] }, maxR: Math.min(R, L) * 0.9, ceil: Hc, mirror: true, amb: "arctic" };
   };
   function nzLamps(R, L, Hc, col) { const n = Math.max(2, Math.round(L / 13)); for (let i = 0; i < n; i++) for (const sx of [-0.45, 0.45]) highBay(sx * R, Hc - 1.8, -L + (i + 0.5) * (2 * L / n), col, Hc - 1.8, 0.045); }
 
@@ -820,7 +900,16 @@
     person({ path: [[-S * 1.3, S * 1.2], [S * 1.3, S * 1.2], [S * 1.3, -S * 1.1], [-S * 1.3, -S * 1.1]], vest: 0xe8ecf0, suit: 0x1c2030, hat: "cap", helmet: 0xe8ecf0, stripe: false });
     person({ x: S * 0.65, z: -S * 0.95, ry: -2.6, act: "work", vest: 0x00e5ff, suit: 0x1c2030, hat: "cranial", helmet: 0xe8ecf0, stripe: false });
     trophies(R * 0.5, L * 0.7, PI - 0.4, 1);
-    return { bg: 0x050512, fog: [0x0a0a24, R * 0.8, R * 4], hemi: [0x7a9aff, 0x10081a, 0.35], key: [0xd8e8ff, 1.3, [R * 0.2, Hc * 0.95, R * 0.25]], rim: [0xff3ce0, 1.0, [-R, Hc * 0.4, -L]], grade: { exposure: 1.05, bloom: 0.95, contrast: 1.1, sat: 1.15 }, maxR: rad * 0.85, ceil: Hc, mirror: true, amb: "scifi" };
+    // a scanning plane of light sweeps over the jet
+    const sweepM = new T.MeshBasicMaterial({ color: 0x40e8ff, map: tex(gradC([[0, "rgba(255,255,255,0)"], [0.5, "rgba(255,255,255,1)"], [1, "rgba(255,255,255,0)"]], 256, 4)), transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false });
+    const sweep = mesh(new T.PlaneGeometry(S * 3.2, Hc * 0.7), sweepM, 0, Hc * 0.35, 0, null, false); sweep.rotation.y = PI / 2;
+    const sweepEdge = mesh(new T.BoxGeometry(0.15, 0.15, S * 3.2), basic(0x9ff6ff), 0, 0.1, 0, null, false); sweepEdge.visible = false;
+    evt("Scan sweep", 15, 28, 4.5, (k) => {
+      if (k >= 1) { sweepM.opacity = 0; sweepEdge.visible = false; return; }
+      if (!sweepEdge.visible) sfx(() => blip(380, 1600, 4, 0.03, "sine"));
+      const x = -S * 1.7 + S * 3.4 * k; sweep.position.x = x; sweepEdge.position.x = x; sweepEdge.visible = true; sweepM.opacity = 0.35 * Math.sin(PI * k);
+    }, 5);
+    return { reveal: "holo", bg: 0x050512, fog: [0x0a0a24, R * 0.8, R * 4], hemi: [0x7a9aff, 0x10081a, 0.35], key: [0xd8e8ff, 1.3, [R * 0.2, Hc * 0.95, R * 0.25]], rim: [0xff3ce0, 1.0, [-R, Hc * 0.4, -L]], grade: { exposure: 1.05, bloom: 0.95, contrast: 1.1, sat: 1.15 }, maxR: rad * 0.85, ceil: Hc, mirror: true, amb: "scifi" };
   };
 
   B.jungle = (R, S) => {
@@ -864,9 +953,19 @@
     person({ x: R * 0.75, z: -L * 0.45, ry: -2.0, act: "look", vest: 0x6a7a4a, suit: 0x6a7a4a, hat: "cap", helmet: 0x3a4a2a, stripe: false });
     trophies(-R * 0.55, L * 0.75, PI - 0.3, 1);
     // occasional lightning far out to sea
-    const flash = new T.HemisphereLight(0xdfe8ff, 0x222222, 0); G.add(flash); let nextF = 6;
-    anim((dt, t) => { nextF -= dt; if (nextF < 0) { nextF = rr(8, 20); flash.userData.t = 0.35; } if (flash.userData.t > 0) { flash.userData.t -= dt; flash.intensity = Math.max(0, flash.userData.t) * (Math.sin(t * 60) > 0 ? 5 : 2); } else flash.intensity = 0; });
-    return { bg: 0x6a7a7c, fog: [0x8a9a9a, R * 1.2, R * 9], hemi: [0xc8dcd8, 0x2a3a22, 0.7], key: [0xe8f0f0, 1.1, [R * 0.3, R * 1.4, -R * 0.4]], rim: [0x9ad0c0, 0.4, [-R, R * 0.4, R]], grade: { exposure: 1.02, bloom: 0.4, sat: 1.1 }, maxR: R * 1.6, ceil: Hc + R * 0.1, mirror: false, amb: "jungle" };
+    const flash = new T.HemisphereLight(0xdfe8ff, 0x222222, 0); G.add(flash);
+    const lfxJ = LFX, boltM = new T.LineBasicMaterial({ color: 0xeef4ff, transparent: true, opacity: 0, fog: false }), bolt = new T.LineSegments(new T.BufferGeometry(), boltM); bolt.frustumCulled = false; G.add(bolt);
+    const makeBolt = () => { const P = []; let p = new T.Vector3(rr(-R * 5, R * 5), R * 3.2, -L - R * rr(5, 10)); const seg = (a, b) => P.push(a.x, a.y, a.z, b.x, b.y, b.z);
+      while (p.y > 0) { const q = p.clone().add(new T.Vector3(rr(-R * 0.3, R * 0.3), -rr(R * 0.12, R * 0.3), rr(-R * 0.1, R * 0.1))); seg(p, q); if (rnd() < 0.3) seg(q, q.clone().add(new T.Vector3(rr(-R * 0.5, R * 0.5), -rr(R * 0.2, R * 0.4), 0))); p = q; }
+      bolt.geometry.dispose(); bolt.geometry = new T.BufferGeometry(); bolt.geometry.setAttribute("position", new T.Float32BufferAttribute(P, 3)); };
+    let struck = false;
+    evt("Lightning", 10, 22, 2.4, (k) => {
+      if (k >= 1) { flash.intensity = 0; boltM.opacity = 0; lfxJ.flash = 0; struck = false; return; }
+      if (!struck) { struck = true; makeBolt(); setTimeout(() => sfx(() => { swell(70, 4.5, 0.45); blip(110, 38, 1.8, 0.1, "sawtooth", 180); }), 900); }
+      const tt = k * 2.4, lit = tt < 0.08 || (tt > 0.16 && tt < 0.27) || (tt > 0.36 && tt < 0.42);
+      flash.intensity = lit ? 4 : 0; boltM.opacity = lit ? 1 : 0; lfxJ.flash = lit ? 1.1 : 0; lfxJ.flashCol = 0xdfe8ff;
+    }, 5);
+    return { reveal: "taxi", bg: 0x6a7a7c, fog: [0x8a9a9a, R * 1.2, R * 9], hemi: [0xc8dcd8, 0x2a3a22, 0.7], key: [0xe8f0f0, 1.1, [R * 0.3, R * 1.4, -R * 0.4]], rim: [0x9ad0c0, 0.4, [-R, R * 0.4, R]], grade: { exposure: 1.02, bloom: 0.4, sat: 1.1 }, maxR: R * 1.6, ceil: Hc + R * 0.1, mirror: false, amb: "jungle" };
   };
   function blotchMoss(R, L) { /* moss creeping in at the slab edges: a dark green decal ring */ const c = cv(512), g = c.getContext("2d"); g.clearRect(0, 0, 512, 512); blotch(g, 512, 512, 60, 10, 40, "40,70,30", 0.2, 0.5); for (const [x, z] of [[-R, -L], [R, -L], [-R, L], [R, L]]) decal(c, R * 0.6, L * 0.6, x * 0.85, z * 0.85, rnd() * 3); }
 
@@ -916,7 +1015,15 @@
     person({ path: [[-R * 0.5, L * 0.6], [R * 0.4, L * 0.6], [R * 0.4, -L * 0.4], [-R * 0.45, -L * 0.45]], vest: 0xff7a10, suit: 0x3a3a3a, hat: "", helmet: 0xf2c230, speed: 1.0 });
     person({ x: S * 1.0, z: S * 0.3, ry: -2.4, act: "work", vest: 0xd8ff2a, suit: 0x3a3a3a, hat: "", helmet: 0xf2c230 });
     trophies(-R * 0.55, L * 0.7, PI - 0.4, 1);
-    return { bg: 0x2a2a2c, fog: [0x6a6a6c, R * 2, R * 22], hemi: [0xd8c8b0, 0x2a2622, 0.45], key: [0xffe0b8, 1.6, [-R * 0.2, Hc * 1.6, -L * 1.2]], rim: [0xffb060, 0.6, [R, Hc * 0.5, L]], grade: { exposure: 1.0, bloom: 0.6, contrast: 1.1 }, maxR: Math.min(R, L) * 0.85, ceil: Hc * 1.05, mirror: false, amb: "cave" };
+    // a jet screams past outside the cave mouth
+    const hostV = G; let fj = null;
+    evt("Fly-by", 22, 40, 4.5, (k) => {
+      if (!fj) fj = flyJet(hostV, ["f16", "f15c", "f22"]);
+      if (k >= 1) { fj.visible = false; return; }
+      if (!fj.visible) sfx(() => { swell(220, 3.8, 0.38); blip(760, 200, 3.2, 0.05, "sawtooth", 900); });
+      fj.visible = true; fj.position.set(-R * 5 + R * 10 * k, Hc * 0.05 + Math.sin(k * 3) * 2, -L - R * 2.4); aim(fj, -PI / 2, 0, -0.5);
+    }, 8);
+    return { reveal: "taxi", bg: 0x2a2a2c, fog: [0x6a6a6c, R * 2, R * 22], hemi: [0xd8c8b0, 0x2a2622, 0.45], key: [0xffe0b8, 1.6, [-R * 0.2, Hc * 1.6, -L * 1.2]], rim: [0xffb060, 0.6, [R, Hc * 0.5, L]], grade: { exposure: 1.0, bloom: 0.6, contrast: 1.1 }, maxR: Math.min(R, L) * 0.85, ceil: Hc * 1.05, mirror: false, amb: "cave" };
   };
 
   B.flying = (R, S) => {
@@ -935,32 +1042,55 @@
     const sunSp = new T.Sprite(new T.SpriteMaterial({ map: tex(softC("255,248,220", 0.15)), blending: T.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })); sunSp.scale.set(900, 900, 1); sunSp.position.copy(sun).multiplyScalar(6000); G.add(sunSp);
     // speed streaks: faint air lines whipping past
     if (!LITE) points(240, [-S * 4, S * 4, -S * 2, S * 2, -S * 10, S * 4], { v: [0, 0, 160], jit: 4, size: 0.25, rgb: "255,255,255", op: 0.35 });
-    return { bg: 0x5a8fd0, fog: [0x9cc0e6, 2000, 12000], hemi: [0xbcd8ff, 0x8a9aaa, 0.55], key: [0xfff4e0, 1.7, [-R * 0.4, R * 0.5, -R]], rim: [0xbfd8ff, 0.6, [R, -R * 0.2, R]], grade: { exposure: 1.0, bloom: 0.5, sat: 1.05 }, maxR: 400, ceil: 9999, mirror: false, flying: true, amb: "flying", sunDir: sun };
+    // a wingman slides up alongside, holds, then breaks away
+    const hostF = G; let wj = null;
+    evt("Wingman", 20, 35, 9, (k) => {
+      if (!wj) wj = flyJet(hostF, ["f22", "f35a", "f15ex"]);
+      if (k >= 1) { wj.visible = false; return; }
+      if (!wj.visible) sfx(() => swell(480, 4, 0.22, 1));
+      wj.visible = true; let x = S * 1.9, y = S * 0.45, z = S * 1.1, pitch = 0, roll = 0;
+      if (k < 0.3) { const u = 1 - k / 0.3; z = 260 * u * u; } else if (k > 0.7) { const u = (k - 0.7) / 0.3; z = -420 * u * u; y += 130 * u * u; x += 90 * u * u; pitch = 0.35 * Math.min(1, u * 4); roll = -1.3 * Math.min(1, u * 3); }
+      wj.position.set(x + Math.sin(k * 21) * 0.3, y + Math.sin(k * 13) * 0.4, z); aim(wj, 0, pitch, roll);
+    }, 10);
+    return { reveal: "drop", bg: 0x5a8fd0, fog: [0x9cc0e6, 2000, 12000], hemi: [0xbcd8ff, 0x8a9aaa, 0.55], key: [0xfff4e0, 1.7, [-R * 0.4, R * 0.5, -R]], rim: [0xbfd8ff, 0.6, [R, -R * 0.2, R]], grade: { exposure: 1.0, bloom: 0.5, sat: 1.05 }, maxR: 400, ceil: 9999, mirror: false, flying: true, amb: "flying", sunDir: sun };
   };
 
   /* ======================= build / dispose ======================= */
   /** room half-width for a jet of this size, in a few buckets (the room is rebuilt only when the bucket changes) */
   H.roomR = (size) => [40, 56, 80, 110].find((r) => r >= size * 2 + 12) || 150;
   H.lite = () => !!(RJ.isTouch || RJ.settings.quality === "low");
+  H.sfx = { blip: (...a) => sfx(() => blip(...a)), swell: (...a) => sfx(() => swell(...a)) };
   H.build = function (id, size) {
-    LITE = H.lite(); TS = LITE ? 512 : 1024; seed = 7 + H.LIST.findIndex((h) => h.id === id) * 101; ANIM = []; beamTex = null; for (const k in softTex) delete softTex[k];
+    LITE = H.lite(); TS = LITE ? 512 : 1024; EVTS = []; FLY = []; LFX = { k: 1, flash: 0, flashCol: 0xffffff, fog: 1 }; seed = 7 + H.LIST.findIndex((h) => h.id === id) * 101; ANIM = []; beamTex = null; for (const k in softTex) delete softTex[k];
     const S = Math.max(9, size * 0.62);                                // half-size of the jet's parking box
     const R = H.roomR(size); H._holoJet = null;
     G = new T.Group(); G.name = "hangarSet";
     const fn = B[id] || B.airbase;
     let cfg;
     try { cfg = fn(R, S); } catch (e) { console.warn("hangar build", id, e); cfg = { bg: 0x10151c, fog: [0x10151c, 60, 300], hemi: [0xffffff, 0x222222, 0.6], key: [0xffffff, 1.5, [30, 60, 20]], rim: [0x88aaff, 0.6, [-40, 20, -40]], grade: {}, maxR: 80, ceil: 60, amb: "hangar" }; }
-    const anims = ANIM; let t = 0;
+    const anims = ANIM, evts = EVTS, lfx = LFX; let t = 0;
     // big glossy floors catch a pin-point light highlight that bloom turns into a white blob: cap their gloss
     G.traverse((o) => { const m = o.material, gp = o.geometry && o.geometry.parameters;
       if (m && m.roughness != null && gp && gp.width && gp.height && gp.width * gp.height > 300 && m.roughness < 0.7) m.roughness = 0.7; });
     cfg.g = G; cfg.id = id; cfg.R = R; cfg.S = S;
-    cfg.update = (dt) => { t += dt; for (const f of anims) f(dt, t); };
+    cfg.lfx = lfx; cfg.fly = FLY;
+    cfg.update = (dt) => {
+      t += dt; for (const f of anims) f(dt, t);
+      for (const e of evts) {
+        if (e.k < 0) { e.left -= dt; if (e.left <= 0) e.k = 0; continue; }
+        e.k = Math.min(1, e.k + dt / e.dur); e.fn(e.k, dt);
+        if (e.k >= 1) { e.k = -1; e.left = rr(e.a, e.b); }
+      }
+    };
+    /** start an event now (the showroom button / tests) */
+    cfg.fire = (name) => { for (const e of evts) if (!name || e.name === name) { if (e.k < 0) e.k = 0; return e.name; } return null; };
+    cfg.events = evts.map((e) => e.name); cfg.evts = evts;
     G = null;
     return cfg;
   };
   H.dispose = function (set) {
     if (!set || !set.g) return;
+    for (const m of set.fly || []) if (m.parent) m.parent.remove(m);   // fly-by jets share geometry with the game's jets
     set.g.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];

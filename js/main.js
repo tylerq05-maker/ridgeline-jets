@@ -536,6 +536,7 @@
     } catch (e) { return false; }
   };
   HV.setAircraft = function (id, fromHangar) {
+    HV.endReveal();
     if (HV.model) { HV.scene.remove(HV.model); HV.model.traverse((o) => { if (o.geometry && o.geometry.type !== "ConeGeometry") o.geometry.dispose(); }); }
     if (HV.mirror) { HV.scene.remove(HV.mirror); HV.mirror = null; }
     const prevId = HV.id; HV.id = id;
@@ -573,7 +574,81 @@
     HV.scene.add(HV.blob); HV.blob.visible = !set.flying;
     HV.blob.scale.set(d.span * 1.15, d.len * 1.1, 1);
     if (RJ.hangars) RJ.hangars.jetInfo(id);
-    if (prevId && prevId !== id && HV.slideDir) HV.slide = 1; // arrows: slide the new jet in
+    HV.startReveal();
+  };
+  /* ---- jet reveals: every time a jet appears, it arrives in the way its hangar would do it ----
+     lights (floodlight banks slam on) · elevator (rises on the carrier's deck lift) · doors (blast doors open, jet pushed in)
+     holo (materialises out of a scan) · drop (falls in from above and rolls level) · taxi (rolls forward into its spot) */
+  const RVDUR = { lights: 2.4, elevator: 3, doors: 3.6, holo: 2.6, drop: 2.2, taxi: 2.4 };
+  const hsfx = (f, ...a) => { if (RJ.hangars && RJ.hangars.sfx) RJ.hangars.sfx[f](...a); };
+  HV.startReveal = function () {
+    HV.endReveal();
+    const set = HV.set || {}, m = HV.model; if (!m) return;
+    const kind = set.reveal || "taxi", d = m.userData.dims;
+    const rv = HV.rv = { kind, k: 0, dur: RVDUR[kind] || 2.4, base: m.position.clone(), step: -1, mats: [] };
+    if (HV.mirror) HV.mirror.visible = false;
+    if (kind === "elevator") {
+      if (!HV.lift) { HV.lift = new THREE.Mesh(new THREE.BoxGeometry(1, 0.5, 1), new THREE.MeshStandardMaterial({ color: 0x4a4e54, metalness: 0.5, roughness: 0.6 })); HV.lift.receiveShadow = true; }
+      HV.lift.scale.set(d.span * 1.1 + 2, 1, d.len * 1.1 + 2); HV.scene.add(HV.lift); HV.lift.visible = true;
+      if (!HV.shaft) { HV.shaft = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x050607 })); HV.shaft.rotation.x = -Math.PI / 2; HV.shaft.position.y = 0.03; }
+      HV.shaft.scale.set(d.span * 1.1 + 2, d.len * 1.1 + 2, 1); HV.scene.add(HV.shaft); HV.shaft.visible = true;
+      for (let i = 0; i < 3; i++) setTimeout(() => hsfx("blip", 900, 700, 0.3, 0.04, "square", 1000), i * 450);
+      hsfx("swell", 140, 3, 0.25);
+    } else if (kind === "doors") { hsfx("swell", 85, 3.2, 0.35); hsfx("blip", 55, 40, 3, 0.06, "sawtooth", 140); }
+    else if (kind === "holo") {
+      renderer.localClippingEnabled = true;
+      rv.clipA = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0); rv.clipB = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      m.traverse((o) => { if (o.material && !rv.mats.includes(o.material)) rv.mats.push(o.material); });
+      for (const mt of rv.mats) { mt.userData.rvClip = mt.clippingPlanes; mt.clippingPlanes = [rv.clipA]; mt.needsUpdate = true; }
+      const wm = new THREE.MeshBasicMaterial({ color: 0x48e8ff, wireframe: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, clippingPlanes: [rv.clipB] });
+      rv.wire = m.clone(); rv.wire.traverse((o) => { if (o.isMesh) { if (o.material.transparent || o.material.type === "ShaderMaterial") o.visible = false; o.material = wm; o.castShadow = false; } else if (o.isPoints || o.isSprite) o.visible = false; });
+      rv.ring = new THREE.Mesh(new THREE.TorusGeometry(HV.size * 0.62, 0.12, 6, 64), new THREE.MeshBasicMaterial({ color: 0x9ff6ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+      rv.ring.rotation.x = Math.PI / 2; HV.scene.add(rv.wire, rv.ring);
+      hsfx("blip", 300, 1800, 2.4, 0.04, "sine"); hsfx("swell", 2600, 2.4, 0.03, 3);
+    } else if (kind === "drop") hsfx("swell", 420, 2.5, 0.3, 1);
+    else if (kind === "taxi") { hsfx("swell", 260, 2.6, 0.18); hsfx("blip", 140, 180, 2.4, 0.02, "sawtooth", 300); }
+    HV.applyReveal(0);
+  };
+  HV.applyReveal = function (dt) {
+    const rv = HV.rv, m = HV.model, set = HV.set || {}; if (!rv || !m) return;
+    rv.k = Math.min(1, rv.k + dt / rv.dur);
+    const k = rv.k, e = 1 - Math.pow(1 - k, 3), b = rv.base, d = m.userData.dims;
+    switch (rv.kind) {
+      case "lights": {
+        const st = k < 0.14 ? 0 : k < 0.36 ? 1 : k < 0.58 ? 2 : 3;
+        if (st !== rv.step) { rv.step = st; if (st > 0) hsfx("blip", 75, 45, 0.35, 0.18, "square", 160); }
+        HV.revealK = [0.03, 0.3, 0.62, 1][st]; break;
+      }
+      case "elevator": {
+        const depth = (d.height || 5) * 2 + 4; m.position.y = b.y - depth * (1 - e);
+        HV.lift.position.set(0, m.position.y - b.y - 0.26, 0); HV.shaft.visible = e < 0.97; break;
+      }
+      case "doors": {
+        if (set.revealFx) set.revealFx(k);
+        const zs = -(set.R || 40) * 1.25 - HV.size * 0.7, u = Math.min(1, Math.max(0, (k - 0.15) / 0.62));
+        m.position.z = zs * (1 - u * u * (3 - 2 * u));
+        if (k > 0.97 && !rv.slam) { rv.slam = true; hsfx("blip", 60, 35, 0.6, 0.2, "square", 120); }
+        break;
+      }
+      case "holo": {
+        const h = -0.5 + (b.y + (d.height || 5) + 2) * k * k * (3 - 2 * k);
+        rv.clipA.constant = h; rv.clipB.constant = -h; rv.ring.position.y = h; rv.ring.material.opacity = 0.9 * (1 - k * k); break;
+      }
+      case "drop": m.position.y += HV.size * 1.5 * (1 - e) * (1 - e); m.rotation.z += (1 - e) * Math.PI * 2; break;
+      case "taxi": m.position.z = HV.size * 1.8 * (1 - e); break;
+    }
+    if (k >= 1) HV.endReveal();
+  };
+  HV.endReveal = function () {
+    const rv = HV.rv; if (!rv) return; HV.rv = null; HV.revealK = 1;
+    const m = HV.model, set = HV.set || {};
+    if (m && rv.kind !== "drop") m.position.copy(rv.base);
+    for (const mt of rv.mats) { mt.clippingPlanes = mt.userData.rvClip || null; delete mt.userData.rvClip; mt.needsUpdate = true; }
+    if (rv.wire) { HV.scene.remove(rv.wire); rv.wire.traverse((o) => { if (o.isMesh && o.material && o.material.wireframe) o.material.dispose(); }); }
+    if (rv.ring) { HV.scene.remove(rv.ring); rv.ring.geometry.dispose(); rv.ring.material.dispose(); }
+    if (HV.lift) HV.lift.visible = false; if (HV.shaft) HV.shaft.visible = false;
+    if (rv.kind === "doors" && set.revealFx) set.revealFx(1);
+    if (HV.mirror) HV.mirror.visible = true;
   };
   /** arrows / keys: next or previous jet, sliding in from that side */
   HV.step = function (dir) { HV.slideDir = dir; };
@@ -585,12 +660,13 @@
     if (RJ.hangars) { RJ.hangars.ambient(set.amb || null); RJ.hangars.tickAudio(dt); }
     if (HV.model) {
       for (const p of HV.model.userData.props) p.hub.rotation.z += dt * (set.flying ? 40 : 2);
-      // slide-in after the arrows
-      HV.slide = Math.max(0, HV.slide - dt * 2.2);
-      const e = HV.slide * HV.slide, off = HV.slideDir * e * HV.size * 1.6;
-      HV.model.position.x = off;
       if (set.flying) { HV.model.position.y = Math.sin(HV.t * 0.6) * 0.5; HV.model.rotation.z = Math.sin(HV.t * 0.37) * 0.07; HV.model.rotation.x = Math.sin(HV.t * 0.29) * 0.02; }
-      if (HV.mirror) { HV.mirror.position.x = off; }
+      HV.applyReveal(dt);
+    }
+    if (set.hemi) {   // room lights: the reveal's light banks x the hangar's own events (alarms, storms, lightning)
+      const lf = set.lfx || { k: 1, flash: 0, fog: 1 }, rk = HV.revealK == null ? 1 : HV.revealK;
+      HV.hemi.intensity = set.hemi[2] * lf.k * rk + lf.flash * 0.6; HV.key.intensity = set.key[1] * lf.k * rk + lf.flash; HV.rim.intensity = set.rim[1] * rk;
+      if (HV.scene.fog && set.fog) { HV.scene.fog.near = set.fog[1] * lf.fog; HV.scene.fog.far = set.fog[2] * lf.fog; }
     }
     // frame the jet inside the viewer panel (the camera renders the whole screen with a view offset, so the panel
     // only sees part of the field of view): fit both the panel's height and width, then apply the user's zoom
