@@ -151,7 +151,7 @@
       vertexShader: "varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: "uniform vec3 top, hor, bot, sunDir, sunCol; varying vec3 vD; void main(){ vec3 d = normalize(vD); float h = d.y; vec3 c = h > 0.0 ? mix(hor, top, pow(max(h, 0.0), 0.5)) : mix(hor, bot, pow(max(-h, 0.0), 0.35)); float s = max(dot(d, sunDir), 0.0); c += sunCol * (pow(s, 900.0) * 2.2 + pow(s, 40.0) * 0.25 + pow(s, 6.0) * 0.1); gl_FragColor = vec4(c, 1.0); }"
     }));
-    m.renderOrder = -10; G.add(m); return m;
+    m.renderOrder = -10; G.add(m); LASTSKY = m; return m;
   }
   /** jagged distant ridgeline all round (or an arc), fading into the haze */
   function ridges(radius, h0, h1, color, seg, arc, a0, yb) {
@@ -527,6 +527,180 @@
 
   /* ======================= the ten scenes ======================= */
   const B = {};
+  let LASTSKY = null;
+
+  /* ======================= PHOTO BACKDROPS =======================
+   * Real 360° photos (Poly Haven, CC0) projected onto a dome whose lower half is flattened into a floor, so the jet
+   * stands on the photo's own floor. The same photo lights the jet (reflections), and a key light is aimed from the
+   * photo's brightest light source so shadows fall the right way. */
+  const PH = H.PHOTO = {
+    airbase: { h: 3.2, gain: 0.85, fb: 0x6a6660, key: [0.91, 0.37, 0.19], kc: 0xfff4e6, ki: 0.8, grade: { exposure: 0.95, bloom: 0.25, contrast: 1.05 } },
+    bunker: { h: 3.0, look: -2.135, gain: 1.0, fb: 0x5a4c3e, key: [0.75, 0.11, 0.66], kc: 0xfff2cc, ki: 1.0, grade: { exposure: 0.9, bloom: 0.35, contrast: 1.08, tint: [1.04, 0.98, 0.94] } },
+    stealth: { h: 3.4, gain: 1.0, fb: 0x10182a, key: [0.33, 0.85, 0.41], kc: 0x9ab8ff, ki: 0.9, grade: { exposure: 0.9, bloom: 0.45, contrast: 1.12 } },
+    desert: { h: 3.6, look: -1.07, gain: 0.85, fb: 0xc4a888, key: [0.53, 0.73, 0.43], kc: 0xfff4e0, ki: 1.2, grade: { exposure: 0.95, bloom: 0.25, sat: 1.05, contrast: 1.06 } },
+    arctic: { h: 3.6, gain: 0.9, fb: 0xc8d0d8, key: [0.75, 0.37, 0.55], kc: 0xffd8b8, ki: 1.0, grade: { exposure: 0.95, bloom: 0.35 } },
+    jungle: { h: 3.4, look: -1.26, gain: 1.0, fb: 0x4a5a3a, key: [0.81, 0.51, 0.28], kc: 0xe8f0ff, ki: 1.1, grade: { exposure: 0.95, bloom: 0.3, sat: 1.08 } },
+    cave: { h: 3.2, look: 2.51, gain: 1.0, fb: 0x6a6a62, key: [-0.76, 0.44, 0.47], kc: 0xe0e8ff, ki: 1.2, grade: { exposure: 0.95, bloom: 0.3, contrast: 1.08 } },
+    carrier: { sky: true, gain: 1.0, fb: 0x8a7a78, env: 0.4 },
+    flying: { env: true },
+    scifi: { env: true }
+  };
+  H.photoOn = () => !RJ.noPhotoHangars;
+  H.photoUrl = (id) => "assets/hangars/" + id + (LITE || RJ.isTouch || PH[id].env === true ? "_2k" : "") + ".jpg";
+  const PTEX = {}, PORDER = [];
+  /** load (or reuse) a backdrop photo; cb(texture) runs once it is ready (straight away if cached) */
+  H.photoTex = function (id, cb, err) {
+    const url = H.photoUrl(id), c = PTEX[url];
+    if (c) { if (c.tex) cb(c.tex); else c.cbs.push(cb); return; }
+    const e = PTEX[url] = { tex: null, cbs: [cb] }; PORDER.push(url);
+    while (PORDER.length > 4) { const old = PORDER.shift(), o = PTEX[old]; if (o && o.tex && (!H._cur || H._cur !== old)) { o.tex.dispose(); delete PTEX[old]; } else if (o) PORDER.push(old); if (PORDER.length > 4 && PORDER.every((u) => PTEX[u] && !PTEX[u].tex)) break; }
+    new T.TextureLoader().load(url, (t) => {
+      t.generateMipmaps = false; t.minFilter = T.LinearFilter; t.magFilter = T.LinearFilter; t.wrapS = T.RepeatWrapping; t.anisotropy = 1;
+      e.tex = t; for (const f of e.cbs) try { f(t); } catch (x) { console.warn(x); } e.cbs = [];
+    }, undefined, () => { delete PTEX[url]; if (err) err(); });
+  };
+  const DOME_VS = "varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
+  const DOME_FS = "uniform sampler2D map; uniform float k, rdy; uniform vec3 fb, add; varying vec3 vD; void main(){ vec3 d = normalize(vD); float az = abs(d.x) + abs(d.z) < 1e-5 ? 0.0 : atan(d.z, d.x); vec2 uv = vec2(az * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); vec3 c = mix(fb, texture2D(map, uv).rgb, rdy); gl_FragColor = vec4(c * k + add, 1.0); }";
+  /** a bounded copy of a photo for the reflection map: values can't exceed gain, so the PMREM can't overflow */
+  H.envScene = function (t, gain) {
+    // a plain textured sphere (a custom shader here came out NaN in the older engine's reflection bake); z is flipped so
+    // the sphere's own UVs line up with the dome's photo mapping
+    const geo = new T.SphereGeometry(50, 64, 32); geo.scale(1, 1, -1);
+    const sc = new T.Scene(), m = new T.Mesh(geo, new T.MeshBasicMaterial({ map: t, side: T.DoubleSide, depthWrite: false, fog: false, toneMapped: false, color: new T.Color(gain, gain, gain) }));
+    sc.add(m); return sc;
+  };
+  /** the photo dome. ground>0: flatten the lower half into a floor that far below the photo's camera */
+  function photoDome(id, rad, ground) {
+    const p = PH[id], geo = new T.SphereGeometry(rad, LITE ? 72 : 128, LITE ? 36 : 64);
+    if (ground) {
+      const pos = geo.attributes.position, v = new T.Vector3(), y1 = -ground * 1.5;
+      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); if (v.y < 0) { v.multiplyScalar(v.y < y1 ? -ground / v.y : 1 - (v.y * v.y) / (3 * y1 * y1)); pos.setXYZ(i, v.x, v.y, v.z); } }
+      geo.computeBoundingSphere();
+    }
+    const blank = new T.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true;
+    const mat = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { map: { value: blank }, k: { value: 1 }, rdy: { value: 0 }, fb: { value: new T.Color(p.fb) }, add: { value: new T.Color(0, 0, 0) } }, vertexShader: DOME_VS, fragmentShader: DOME_FS });
+    const m = new T.Mesh(geo, mat); m.position.y = ground || 0; m.renderOrder = -10; m.frustumCulled = false; m.name = "photoDome"; G.add(m);
+    const ph = { id, dome: m, gain: p.gain, envGain: p.env || 0.55, tex: null, onReady: [] };
+    H.photoTex(id, (t) => { mat.uniforms.map.value = t; ph.tex = t; blank.dispose(); let a = 0; const fade = (dt) => { a = Math.min(1, a + dt * 2.5); mat.uniforms.rdy.value = a; }; ph.fade = fade; for (const f of ph.onReady) f(t); ph.onReady = []; });
+    return ph;
+  }
+  /** shadows from the key light land on the photo's floor */
+  function catcher(size) {
+    const m = new T.Mesh(new T.PlaneGeometry(size, size), new T.ShadowMaterial({ opacity: LITE ? 0.4 : 0.5 })); m.rotation.x = -PI / 2; m.position.y = 0.01; m.receiveShadow = true; m.renderOrder = -5; G.add(m); return m;
+  }
+  /** shared shell for the photo hangars: dome + shadow catcher + lighting from the photo */
+  function photoRoom(id, R, S, o) {
+    const p = PH[id], h = p.h * Math.max(1, S / 10), rad = Math.max(h * 20, S * 9); // dome about the size of the real room, so its walls stand up instead of smearing across the floor
+    const ph = photoDome(id, rad, h); catcher(Math.max(S * 8, 80));
+    const kd = new T.Vector3(...p.key).normalize(); if (kd.y < 0.35) { kd.y = 0.35; kd.normalize(); }
+    const fbc = new T.Color(p.fb), sky = fbc.clone().lerp(new T.Color(p.kc), 0.4);
+    const cfg = Object.assign({ photo: ph, bg: p.fb, fog: [p.fb, rad * 3, rad * 10], hemi: [sky.getHex(), fbc.clone().multiplyScalar(0.6).getHex(), 0.22], key: [p.kc, p.ki, [kd.x * R * 2, kd.y * R * 2, kd.z * R * 2]], rim: [p.kc, 0.35, [-kd.x * R, R * 0.6, -kd.z * R]], grade: p.grade, maxR: rad * 0.6, look: p.look != null ? p.look : Math.atan2(p.key[0], p.key[2]) + 0.9, ceil: h * 3.2, mirror: false }, o || {});
+    return cfg;
+  }
+  /** light-only alarm: rotating coloured light sweeping the room, room dims, klaxon */
+  function lightAlarm(name, col, pos, a, b, dur, first) {
+    const lfx = LFX, l = new T.PointLight(col, 0, 120, 1.2); l.position.copy(pos); G.add(l); let n = -1;
+    evt(name, a, b, dur, (k) => {
+      if (k >= 1) { l.intensity = 0; lfx.k = 1; lfx.flash = 0; n = -1; return; }
+      const c = k * dur * 1.5, on = c % 1 < 0.5; l.intensity = on ? 7 : 0.5; lfx.k = 0.45; lfx.flash = on ? 0.35 : 0; lfx.flashCol = col;
+      if ((c | 0) !== n) { n = c | 0; sfx(() => blip(760, 590, 0.45, 0.05, "square", 900)); }
+    }, first);
+  }
+  const PB = {};
+  PB.airbase = (R, S) => {
+    const cfg = photoRoom("airbase", R, S, { reveal: "lights", amb: "hangar" });
+    if (!LITE) points(260, [-S * 3, S * 3, 1, S * 2, -S * 3, S * 3], { v: [0.05, 0.02, 0], jit: 0.06, size: 0.07, rgb: "255,240,210", op: 0.45, add: true, swirl: 0.05 });
+    trophies(-S * 1.9, -S * 1.4, 0.5, 1);
+    lightAlarm("Scramble alarm", 0xffa020, new T.Vector3(0, S * 1.6, -S * 1.5), 30, 50, 6, 9);
+    return cfg;
+  };
+  PB.bunker = (R, S) => {
+    const cfg = photoRoom("bunker", R, S, { reveal: "lights", amb: "bunker" });
+    if (!LITE) points(200, [-S * 3, S * 3, 0.5, S * 1.6, -S * 3, S * 3], { v: [0.02, 0.01, 0.04], jit: 0.04, size: 0.06, rgb: "255,210,170", op: 0.4, add: true, swirl: 0.04 });
+    trophies(-S * 1.8, S * 1.4, PI - 0.5, 1);
+    lightAlarm("Red alert", 0xff2010, new T.Vector3(S * 0.5, S * 1.4, -S * 1.2), 28, 45, 6, 10);
+    return cfg;
+  };
+  PB.stealth = (R, S) => {
+    const cfg = photoRoom("stealth", R, S, { reveal: "lights", amb: "stealth" });
+    if (!LITE) points(220, [-S * 3, S * 3, 0.5, S * 2, -S * 3, S * 3], { v: [0.03, 0.01, 0.02], jit: 0.04, size: 0.06, rgb: "170,200,255", op: 0.45, add: true, swirl: 0.05 });
+    // a blue light ring on the floor round the parking spot
+    const ring = new T.Mesh(new T.RingGeometry(S * 1.55, S * 1.62, 96), basic(0x3a8aff, { transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false })); ring.rotation.x = -PI / 2; ring.position.y = 0.03; G.add(ring);
+    anim((dt, t) => { ring.material.opacity = 0.55 + Math.sin(t * 1.6) * 0.25; });
+    trophies(-S * 1.9, -S * 1.3, 0.5, 1);
+    const lfxS = LFX, sLt = new T.SpotLight(0xe8f4ff, 0, S * 12, 0.2, 0.45, 1); sLt.position.set(-S * 2.5, S * 2.6, -S * 2.2); G.add(sLt); G.add(sLt.target);
+    const cone = beam(0, 0, 0, 1, 0.08, 1, 0xcfe4ff, 0); cone.visible = false;
+    evt("Searchlight", 18, 32, 6.5, (k) => {
+      if (k >= 1) { sLt.intensity = 0; cone.visible = false; lfxS.k = 1; return; }
+      const w = Math.min(1, k * 6, (1 - k) * 6);
+      if (!cone.visible) sfx(() => { blip(90, 60, 0.4, 0.1, "square", 200); });
+      sLt.intensity = 4 * w; lfxS.k = 1 - 0.6 * w;
+      sLt.target.position.set(-S * 2 + S * 4 * k, 0, Math.sin(k * PI * 2) * S * 0.6);
+      const d = sLt.target.position.clone().sub(sLt.position), len = d.length();
+      cone.visible = true; cone.position.copy(sLt.position); cone.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), d.normalize());
+      cone.scale.set(len * 0.2, len, len * 0.2); cone.material.opacity = 0.14 * w;
+    }, 7);
+    return cfg;
+  };
+  PB.desert = (R, S) => {
+    const cfg = photoRoom("desert", R, S, { reveal: "taxi", amb: "desert" });
+    if (!LITE) points(400, [-S * 5, S * 5, 0, 2.5, -S * 5, S * 5], { v: [4, 0.2, 1.2], jit: 1.0, size: 0.1, rgb: "220,190,140", op: 0.45 });
+    trophies(-S * 2.0, -S * 0.4, 0.9, 1);
+    const nD = LITE ? 150 : 420, dP = new Float32Array(nD * 3), dD = []; for (let i = 0; i < nD; i++) dD.push([rnd() * PI * 2, rnd(), rr(0.6, 1.5)]);
+    const dGeo = new T.BufferGeometry(); dGeo.setAttribute("position", new T.BufferAttribute(dP, 3));
+    softTex["205,170,125"] = softTex["205,170,125"] || tex(softC("205,170,125"));
+    const twister = new T.Points(dGeo, new T.PointsMaterial({ size: 4, map: softTex["205,170,125"], transparent: true, opacity: 0, depthWrite: false })); twister.frustumCulled = false; G.add(twister);
+    const D = S * 5;
+    evt("Dust twister", 25, 40, 12, (k) => {
+      if (k >= 1) { twister.material.opacity = 0; return; }
+      if (twister.material.opacity === 0) sfx(() => swell(520, 11, 0.25, 1.2));
+      twister.material.opacity = 0.55 * Math.min(1, k * 5, (1 - k) * 5);
+      const cx = -D + D * 2 * k, cz = -D * 0.9, tt = k * 12;
+      for (let i = 0; i < nD; i++) { const [a0, h, sp] = dD[i], y = h * S * 2.5, r = 1.5 + y * 0.3 + Math.sin(tt + h * 6) * 1.5, a = a0 + tt * sp * 3; dP[i * 3] = cx + Math.cos(a) * r + Math.sin(y * 0.1 + tt) * 3; dP[i * 3 + 1] = y; dP[i * 3 + 2] = cz + Math.sin(a) * r; }
+      dGeo.attributes.position.needsUpdate = true;
+    }, 8);
+    return cfg;
+  };
+  PB.arctic = (R, S) => {
+    const cfg = photoRoom("arctic", R, S, { reveal: "taxi", amb: "arctic" });
+    points(LITE ? 300 : 900, [-S * 4, S * 4, 0, S * 2.5, -S * 4, S * 4], { v: [0.6, -1.2, 0.3], jit: 0.4, size: 0.09, rgb: "255,255,255", op: 0.85 });
+    trophies(S * 1.9, S * 1.3, PI - 0.4, 1);
+    const lfxA = LFX, gust = points(LITE ? 400 : 1400, [-S * 4, S * 4, 0, S * 2.5, -S * 4, S * 4], { v: [6, -1.5, 4], jit: 2.5, size: 0.2, rgb: "255,255,255", op: 0 });
+    let gOn = false;
+    evt("Snowstorm", 25, 45, 10, (k) => {
+      const w = k >= 1 ? 0 : Math.sin(PI * k); gust.material.opacity = 0.9 * w; lfxA.fog = 1 - 0.75 * w; lfxA.k = 1 - 0.3 * w; lfxA.flash = 0.25 * w; lfxA.flashCol = 0xffffff;
+      if (!gOn && k < 1) { gOn = true; sfx(() => { swell(600, 9, 0.35, 1.5); swell(240, 8, 0.25); }); } if (k >= 1) gOn = false;
+    }, 9);
+    return cfg;
+  };
+  PB.jungle = (R, S) => {
+    const cfg = photoRoom("jungle", R, S, { reveal: "taxi", amb: "jungle" });
+    rain(LITE ? 200 : 700, [-S * 4, S * 4, 0, S * 3, -S * 4, S * 4], 14, 0xc8d4dc, 0.35, 1.5);
+    if (!LITE) points(120, [-S * 3, S * 3, 0.5, S * 1.5, -S * 3, S * 3], { v: [0.1, 0.05, 0], jit: 0.2, size: 0.07, rgb: "220,255,150", op: 0.8, add: true, swirl: 0.3 });
+    trophies(-S * 1.9, S * 1.3, PI - 0.3, 1);
+    const flash = new T.HemisphereLight(0xdfe8ff, 0x222222, 0); G.add(flash);
+    const lfxJ = LFX; let struck = false;
+    evt("Lightning", 10, 22, 2.4, (k) => {
+      if (k >= 1) { flash.intensity = 0; lfxJ.flash = 0; struck = false; return; }
+      if (!struck) { struck = true; setTimeout(() => sfx(() => { swell(70, 4.5, 0.45); blip(110, 38, 1.8, 0.1, "sawtooth", 180); }), 900); }
+      const tt = k * 2.4, lit = tt < 0.08 || (tt > 0.16 && tt < 0.27) || (tt > 0.36 && tt < 0.42);
+      flash.intensity = lit ? 3 : 0; lfxJ.flash = lit ? 0.9 : 0; lfxJ.flashCol = 0xdfe8ff;
+    }, 5);
+    return cfg;
+  };
+  PB.cave = (R, S) => {
+    const cfg = photoRoom("cave", R, S, { reveal: "taxi", amb: "cave" });
+    if (!LITE) points(220, [-S * 3, S * 3, 0.5, S * 2, -S * 3, S * 3], { v: [0, 0.03, -0.1], jit: 0.05, size: 0.06, rgb: "255,230,190", op: 0.5, add: true, swirl: 0.05 });
+    trophies(-S * 1.9, S * 1.2, PI - 0.4, 1);
+    const hostV = G; let fj = null; const D = S * 9;
+    evt("Fly-by", 22, 40, 4.5, (k) => {
+      if (!fj) fj = flyJet(hostV, ["f16", "f15c", "f22"]);
+      if (k >= 1) { fj.visible = false; return; }
+      if (!fj.visible) sfx(() => { swell(220, 3.8, 0.38); blip(760, 200, 3.2, 0.05, "sawtooth", 900); });
+      fj.visible = true; fj.position.set(-D + D * 2 * k, S * 1.6 + Math.sin(k * 3) * 2, -D * 0.8); aim(fj, -PI / 2, 0, -0.5);
+    }, 8);
+    return cfg;
+  };
 
   B.airbase = (R, S) => {
     const L = R * 1.2, Hc = Math.max(16, R * 0.62);
@@ -1065,9 +1239,13 @@
     const S = Math.max(9, size * 0.62);                                // half-size of the jet's parking box
     const R = H.roomR(size); H._holoJet = null;
     G = new T.Group(); G.name = "hangarSet";
-    const fn = B[id] || B.airbase;
+    const usePhoto = H.photoOn() && PH[id];
+    const fn = (usePhoto && PB[id]) || B[id] || B.airbase; LASTSKY = null;
     let cfg;
-    try { cfg = fn(R, S); } catch (e) { console.warn("hangar build", id, e); cfg = { bg: 0x10151c, fog: [0x10151c, 60, 300], hemi: [0xffffff, 0x222222, 0.6], key: [0xffffff, 1.5, [30, 60, 20]], rim: [0x88aaff, 0.6, [-40, 20, -40]], grade: {}, maxR: 80, ceil: 60, amb: "hangar" }; }
+    try { cfg = fn(R, S);
+      if (usePhoto && PH[id].sky) { if (LASTSKY) LASTSKY.visible = false; cfg.photo = photoDome(id, (cfg.fog && cfg.fog[2]) ? Math.min(9000, Math.max(3000, cfg.fog[2] * 0.6)) : 4000, 0); }
+      if (usePhoto && PH[id].env) { const ph = { id, env: true, envGain: id === "flying" ? 0.5 : 0.7, onReady: [] }; H.photoTex(id, (t) => { ph.tex = t; for (const f of ph.onReady) f(t); ph.onReady = []; }); cfg.photo = ph; }
+    } catch (e) { console.warn("hangar build", id, e); cfg = { bg: 0x10151c, fog: [0x10151c, 60, 300], hemi: [0xffffff, 0x222222, 0.6], key: [0xffffff, 1.5, [30, 60, 20]], rim: [0x88aaff, 0.6, [-40, 20, -40]], grade: {}, maxR: 80, ceil: 60, amb: "hangar" }; }
     const anims = ANIM, evts = EVTS, lfx = LFX; let t = 0;
     // big glossy floors catch a pin-point light highlight that bloom turns into a white blob: cap their gloss
     G.traverse((o) => { const m = o.material, gp = o.geometry && o.geometry.parameters;

@@ -424,7 +424,7 @@
   };
 
   /* ---------------- hangar ---------------- */
-  UI.hangar = { from: "main", sel: RJ.settings.aircraft, yaw: 0.6, pitch: 0.22, dist: 1, drag: null, auto: true };
+  UI.hangar = { from: "main", sel: RJ.settings.aircraft, yaw: 0.6, pitch: 0.13, dist: 1, drag: null, auto: true };
   UI.openHangar = function (from) {
     const h = UI.hangar;
     h.from = from;
@@ -780,6 +780,8 @@
       if (f === "free") { UI.renderFree(); UI.show("scr-free"); } else if (f === "fight") { UI.renderFight(); UI.show("scr-fight"); } else if (f === "aces" && RJ.campaign) { RJ.campaign.show(); } else if (f === "beasts" && RJ.beasts) { RJ.beasts.show(); } else if (f === "chal") { UI.renderChal(); UI.show("scr-chal"); } else if (f === "mp") { UI.renderMP(); UI.show("scr-mp"); } else { UI.refreshMain(); UI.show("scr-main"); }
     };
     $("hg-back").onclick = () => { UI.click(); leaveHangar(); };
+    $("hg-more").onclick = () => { UI.click(); const s = $("scr-hangar"); s.classList.toggle("hg-min"); $("hg-more").textContent = s.classList.contains("hg-min") ? "Details ▸" : "Hide ▾"; };
+    if (innerWidth <= 1100) { $("scr-hangar").classList.add("hg-min"); $("hg-more").textContent = "Details ▸"; }
     $("hg-select").onclick = () => {
       UI.click();
       const id = UI.hangar.sel, f = UI.hangar.from;

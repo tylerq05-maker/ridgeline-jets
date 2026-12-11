@@ -230,8 +230,11 @@ h2.title { font-family: var(--font-display); font-weight: 400; font-size: clamp(
 .setup { max-width: 620px; }
 
 /* ---------- Hangar ---------- */
-#scr-hangar { display: grid; grid-template-columns: 290px 1fr 360px; gap: 14px; padding-block: max(14px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-bottom, 0px)); overflow: hidden; }
-#scr-hangar .panel { overflow-y: auto; min-height: 0; }
+#scr-hangar { display: grid; grid-template-columns: 260px 1fr 330px; gap: 14px; padding-block: max(14px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-bottom, 0px)); overflow: hidden; }
+#scr-hangar .panel { overflow-y: auto; min-height: 0; background: rgba(9,13,19,.58); backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); border-color: rgba(255,255,255,.09); }
+#scr-hangar.hg-min .hg-info > :not(.hg-keep) { display: none !important; }
+#scr-hangar.hg-min .hg-info { align-self: end; }
+#scr-hangar.hg-min .hg-info #hg-role { display: none; }
 .hg-list { display: grid; gap: 14px; align-content: start; }
 .hg-cat h3 { margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .hg-items { display: grid; gap: 3px; }
@@ -402,12 +405,13 @@ body.is-touch .touch { display: block; }
 @media (max-width: 1100px) {
   #scr-hangar { grid-template-columns: 250px 1fr; grid-template-rows: 1fr auto; }
   #scr-hangar .hg-info { grid-column: 1 / -1; max-height: 42vh; }
+  #scr-hangar.hg-min .hg-info { max-height: none; }
 }
 @media (max-width: 760px) {
   #scr-main { grid-template-columns: 1fr; align-items: start; }
   .scrim-left { background: rgba(10,15,21,.55); }
   .opts.cols-2 { grid-template-columns: 1fr; }
-  #scr-hangar { grid-template-columns: 1fr; grid-template-rows: 28vh 30vh auto; overflow-y: auto; }
+  #scr-hangar { grid-template-columns: 1fr; grid-template-rows: 20vh 46vh auto; overflow-y: auto; }
   #scr-hangar .hg-info { max-height: none; }
   .stat { grid-template-columns: 96px 1fr 56px; }
   .setrow { grid-template-columns: 1fr; }
@@ -644,7 +648,8 @@ body.is-touch #lever { top: 22%; }
   </div>
   <div class="hg-view" id="hg-view"><div id="hg-fade"></div><button class="hg-arrow" id="hg-prev" aria-label="Previous jet">&#8249;</button><button class="hg-arrow r" id="hg-next" aria-label="Next jet">&#8250;</button><span class="tip">Drag to rotate · scroll or pinch to zoom · arrows for the next jet</span><div class="hg-strip-wrap"><p class="hg-strip-t" id="hg-strip-t">Hangar</p><div class="hg-strip" id="hg-strip"></div></div></div>
   <div class="panel hg-info">
-    <div>
+    <div class="hg-keep">
+      <button class="ghost small" id="hg-more" style="float:right">Hide ▾</button>
       <p class="eyebrow" id="hg-cat">Modern fighter</p>
       <h2 class="title" id="hg-name">F-16 Fighting Falcon</h2>
       <p class="sub" id="hg-role"></p>
@@ -659,7 +664,7 @@ body.is-touch #lever { top: 22%; }
     <p class="eyebrow" style="margin:6px 0 4px" id="hg-bomb-t">Bombs</p>
     <div class="chips" id="hg-bomb"></div>
     <div class="lockbox" id="hg-lock" hidden></div>
-    <div class="row">
+    <div class="row hg-keep">
       <button class="btn" id="hg-select" style="font-size:18px">SELECT</button>
       <button class="ghost" id="hg-test">Test flight</button>
     </div>

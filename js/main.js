@@ -525,6 +525,16 @@
       HV.env = pm.fromScene(tmp, 0.04, 0.1, 100).texture; HV.scene.environment = HV.env; pm.dispose();
       tmp.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     } catch (e) { console.warn("hangar env", e); }
+    // photo hangars: once the 360° photo has loaded it becomes the jet's reflections too
+    const ph = set.photo;
+    if (ph) {
+      const useTex = (t) => {
+        if (HV.set !== set) return;
+        try { const pm = new THREE.PMREMGenerator(renderer), es = RJ.hangars.envScene(t, ph.envGain || 0.6), env = pm.fromScene(es, 0, 0.1, 100).texture; pm.dispose(); es.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); if (HV.env) HV.env.dispose(); HV.env = env; HV.scene.environment = env; }
+        catch (e) { console.warn("hangar photo env", e); }
+      };
+      if (ph.tex) useTex(ph.tex); else ph.onReady.push(useTex);
+    }
     HV.scene.add(set.g);
     if (!keepJet && HV.id) HV.setAircraft(HV.id, true);
   };
@@ -638,7 +648,7 @@
         rv.clipA.constant = h; rv.clipB.constant = -h; rv.ring.position.y = h; rv.ring.material.opacity = 0.9 * (1 - k * k); break;
       }
       case "drop": m.position.y += HV.size * 1.5 * (1 - e) * (1 - e); m.rotation.z += (1 - e) * Math.PI * 2; break;
-      case "taxi": m.position.z = HV.size * 1.8 * (1 - e); break;
+      case "taxi": { const dd = HV.size * 1.8 * (1 - e), ry = m.rotation.y; m.position.x = rv.base.x + Math.sin(ry) * dd; m.position.z = rv.base.z + Math.cos(ry) * dd; break; } // rolls forward along its own nose
     }
     if (k >= 1) HV.endReveal();
   };
@@ -670,6 +680,8 @@
       const lf = set.lfx || { k: 1, flash: 0, fog: 1 }, rk = HV.revealK == null ? 1 : HV.revealK;
       HV.hemi.intensity = set.hemi[2] * lf.k * rk + lf.flash * 0.6; HV.key.intensity = set.key[1] * lf.k * rk + lf.flash; HV.rim.intensity = set.rim[1] * rk;
       if (HV.scene.fog && set.fog) { HV.scene.fog.near = set.fog[1] * lf.fog; HV.scene.fog.far = set.fog[2] * lf.fog; }
+      const ph = set.photo;
+      if (ph && ph.dome) { const u = ph.dome.material.uniforms; u.k.value = (ph.gain || 1) * lf.k * (0.06 + 0.94 * rk); u.add.value.set(lf.flashCol || 0xffffff).multiplyScalar(lf.flash * 0.12); if (ph.fade) ph.fade(dt); }
     }
     // frame the jet inside the viewer panel (the camera renders the whole screen with a view offset, so the panel
     // only sees part of the field of view): fit both the panel's height and width, then apply the user's zoom
@@ -679,9 +691,21 @@
     let r = Math.max(fitV, fitH, HV.size * 0.9) * h.dist + 4;
     if (set.maxR) r = Math.min(r, set.maxR);
     const target = V3(0, HV.model ? Math.max(1.5, HV.model.position.y * 0.8) : 3, 0);
-    HV.cam.position.set(Math.sin(h.yaw) * Math.cos(h.pitch) * r, target.y + Math.sin(h.pitch) * r, Math.cos(h.yaw) * Math.cos(h.pitch) * r);
-    if (set.ceil) HV.cam.position.y = Math.min(HV.cam.position.y, set.ceil * 0.88);
-    if (!set.flying) HV.cam.position.y = Math.max(0.6, HV.cam.position.y);
+    const ph = set.photo, turn = ph && ph.dome && ph.dome.position.y > 0;
+    if (turn) {
+      // photo rooms are a turntable: the camera stands where the photographer stood (so the photo lines up exactly)
+      // and dragging turns the jet instead of walking round it
+      r *= 0.84; const look = set.look || 0, ch = ph.dome.position.y, cy = Math.min(ch * 2.2, Math.max(ch * 0.7, ch + (h.pitch - 0.13) * r * 0.6));
+      HV.cam.position.set(Math.sin(look) * r, cy, Math.cos(look) * r);
+      ph.dome.position.x = HV.cam.position.x; ph.dome.position.z = HV.cam.position.z; ph.dome.position.y = ch;
+      if (HV.model) { HV.model.rotation.y = h.yaw - look - 0.6; if (HV.blob) HV.blob.rotation.z = HV.model.rotation.y; }
+      target.y = Math.max(target.y * 0.85, 1.2);
+    } else {
+      if (HV.model && !set.flying) HV.model.rotation.y = 0; if (HV.blob) HV.blob.rotation.z = 0;
+      HV.cam.position.set(Math.sin(h.yaw) * Math.cos(h.pitch) * r, target.y + Math.sin(h.pitch) * r, Math.cos(h.yaw) * Math.cos(h.pitch) * r);
+      if (set.ceil) HV.cam.position.y = Math.min(HV.cam.position.y, set.ceil * 0.88);
+      if (!set.flying) HV.cam.position.y = Math.max(0.6, HV.cam.position.y);
+    }
     HV.cam.lookAt(target);
     const el = $("hg-view").getBoundingClientRect();
     const W = innerWidth, H = innerHeight;
@@ -689,7 +713,7 @@
     HV.cam.updateProjectionMatrix();
     const P = RJ.post.fx;
     P.motion = 0; P.heat = []; P.shocks = []; P.flash = 0; P.sun = null; P.chroma = 0; // no sun shafts or lens flare in the showroom
-    P.dof = [r, Math.max(10, HV.size * 1.2), 0.6];
+    P.dof = set.photo && set.photo.dome && !set.flying ? [r, Math.max(60, HV.size * 5), 0.08] : [r, Math.max(10, HV.size * 1.2), 0.6]; // photo rooms: only a light focus falloff, the photo is already sharp
     const gr = Object.assign({ exposure: 1.05, sat: 1.04, contrast: 1.06, tint: [1, 1, 1], bloom: 0.45 }, set.grade || {});
     RJ.post.render(HV.scene, HV.cam, null, gr, dt);
   };
