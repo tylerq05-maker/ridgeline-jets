@@ -25,7 +25,7 @@
     light: { agl: [500, 1400], spd: 0.75, civ: true, call: ["Cessna", "Mustang", "November"] },
     heli: { agl: [320, 750], kin: 62, mil: true, call: ["Dustoff", "Saber"] },
     oddity: { agl: [260, 650], kin: 58, civ: true, call: ["Skylark", "Jetson"] },
-    fighter: { alt: [4500, 11000], spd: 0.46, mil: true, call: ["Viper", "Eagle", "Hornet", "Lancer", "Ghost"] },
+    fighter: { alt: [4500, 11000], spd: 0.46, mil: true, call: ["Cobra", "Eagle", "Hornet", "Lancer", "Shadow"] }, // (Viper and Ghost are your squadron's callsigns)
     bomber: { alt: [6500, 11500], spd: 0.72, mil: true, call: ["Doom", "Spirit", "Bone"] },
     recon: { alt: [15500, 22000], spd: 0.62, mil: true, call: ["Aspen", "Blackbird"] },
     space: { agl: [700, 2600], kin: 380, civ: true, call: ["Rogue", "Gold"] }
@@ -480,7 +480,7 @@
     const p = fwd.applyAxisAngle(UP, brg).multiplyScalar(D).add(pl.pos);
     p.y = Math.max(RJ.clamp(pl.pos.y + rand(-500, 800), 1200, 14000), legTop(p, pl.pos) + 900);
     const yaw = Math.atan2(-(pl.pos.x - p.x), -(pl.pos.z - p.z));
-    const ac = make(id, "red", p, yaw, RJ.AIRCRAFT[id].flight.vmax * 0.6, { kind: "fighter", mil: true, callsign: `Viper ${W.wave}-${responders().length + 1}` });
+    const ac = make(id, "red", p, yaw, RJ.AIRCRAFT[id].flight.vmax * 0.6, { kind: "fighter", mil: true, callsign: `Bandit ${W.wave}-${responders().length + 1}` });
     ac.air.resp = true;
     if (l === 1) {
       // one star: an interceptor comes to look, then sits off your wing and talks; it only shoots if you do
@@ -561,7 +561,7 @@
     cargo: { w: 8, ids: ["c17"], fl: [280, 360], spd: 225, as: "airliner", mil: true, call: ["Reach", "Moose"] },
     bizjet: { w: 10, ids: ["g650"], fl: [410, 450], spd: 250, as: "business", civ: true, call: ["Exec", "Gulf", "Citation"] },
     ga: { w: 11, pool: "light", agl: [450, 2400], spd: 0.7, as: "light", civ: true, local: true, call: ["Cessna", "November", "Mustang"] },
-    military: { w: 12, pool: "milx", fl: [160, 380], spd: 0.5, as: "fighter", mil: true, pair: 0.5, call: ["Viper", "Eagle", "Hornet", "Doom", "Bone"] },
+    military: { w: 12, pool: "milx", fl: [160, 380], spd: 0.5, as: "fighter", mil: true, pair: 0.5, call: ["Cobra", "Eagle", "Hornet", "Doom", "Bone"] },
     recon: { w: 1.2, pool: "recon", fl: [560, 720], spd: 0.6, as: "recon", mil: true, call: ["Aspen", "Blackbird"] },
     heli: { w: 4, pool: "heli", agl: [250, 650], spd: 62, as: "heli", mil: true, local: true, city: true, call: ["Saber", "Dustoff", "Newscopter"] }
   };

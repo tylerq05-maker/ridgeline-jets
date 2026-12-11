@@ -52,10 +52,11 @@ window.RJ = window.RJ || {};
   RJ.DEFAULT_KEYS = {
     pitchUp: "w", pitchDown: "s", rollLeft: "a", rollRight: "d", yawLeft: "q", yawRight: "e",
     throttleUp: "r", throttleDown: "f", afterburner: "shift", airbrake: "b",
-    guns: "space", missile: "x", flares: "c", target: "t", camera: "v", hud: "u", pause: "p", mute: "n", map: "m", hyper: "h", autopilot: "l", gear: "g", retry: "backspace", replay: "k", photo: "o", ghost: "j", wingAttack: "1", wingCover: "2", wingForm: "3", wingDefend: "4", talk: "y", timeflow: "i", weapon: "z", dodge: "alt", cobra: "5", kulbit: "6", psm: "7", mslcam: "8", chaff: "tab", glimit: "0"
+    guns: "space", missile: "x", flares: "c", target: "t", camera: "v", hud: "u", pause: "p", mute: "n", map: "m", hyper: "h", autopilot: "l", gear: "g", retry: "backspace", replay: "k", photo: "o", ghost: "j", wingAttack: "1", wingCover: "2", wingForm: "3", wingDefend: "4", talk: "y", timeflow: "i", weapon: "z", dodge: "alt", cobra: "5", kulbit: "6", psm: "7", mslcam: "8", chaff: "tab", glimit: "0", squad: "9"
   };
   RJ.KEY_ALTS = { pitchUp: "arrowup", pitchDown: "arrowdown", rollLeft: "arrowleft", rollRight: "arrowright", pause: "escape", throttleUp: "pageup", throttleDown: "pagedown" };
   RJ.ACTION_NAMES = {
+    squad: "Squadron radio menu (wingmen orders)",
     pitchUp: "Pitch up (climb)", pitchDown: "Pitch down (dive)", rollLeft: "Roll left", rollRight: "Roll right",
     yawLeft: "Rudder left", yawRight: "Rudder right", throttleUp: "Throttle up", throttleDown: "Throttle down",
     afterburner: "Afterburner (hold)", airbrake: "Air brake (hold)", guns: "Guns / bombs", missile: "Fire missile",

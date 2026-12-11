@@ -872,6 +872,7 @@
     burst({ f0: 4200, f1: 400, dur: 2.4, gain: 0.5, attack: 0.015, delay: 0.07 }); burst({ brown: true, f0: 650, f1: 90, dur: 1.8, gain: 0.6, delay: 0.07 });
     thump(55, 0.6, 0.45, 0.07);
   };
+  AU.radioStatic = () => { burst({ f0: 3200, f1: 1400, dur: 0.16, gain: 0.05, type: "bandpass", q: 0.7 }); };
   AU.flare = () => { burst({ f0: 2500, f1: 800, dur: 0.25, gain: 0.25, type: "bandpass", q: 1 }); };
   AU.hit = () => { burst({ f0: 2200, dur: 0.12, gain: 0.35, type: "bandpass", q: 3 }); thump(140, 0.15, 0.3); };
   AU.hitMarker = () => { burst({ f0: 4200, dur: 0.05, gain: 0.12, type: "bandpass", q: 6, bus: AU.uiBus }); };

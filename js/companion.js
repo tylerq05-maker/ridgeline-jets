@@ -65,7 +65,7 @@
   function speakNow(item) {
     current = item; item.i = item.i || 0;
     caption(item.text, item.speaker);
-    if (item.speaker) RJ.audio.beep(1700, 0.05, 0.03); // radio squelch
+    if (item.speaker) { RJ.audio.beep(1700, 0.05, 0.03); if (RJ.audio.radioStatic && item.speaker !== NAME) RJ.audio.radioStatic(); } // radio squelch + a breath of static
     const silent = !canSpeak() || S().muted || !(S().compVol > 0);
     if (RJ.audio.duck && !silent) RJ.audio.duck(0.6); // engines dip under his voice, never vanish
     if (C.state !== "error") status("speaking");
@@ -283,6 +283,7 @@
       "[[bandits N]] (N 1-5) call in hostile military jets right here in Free Flight; [[bandits 0]] stands them down.",
       `[[dogfight MATCH]] start a dogfight in the current jet: ${matches}.`,
       "[[press ACTION]] press a control for sir: target (lock next target), flares, camera, hud, gear, wingAttack, wingCover, wingForm, wingDefend.",
+      "[[squad ORDER]] relay an order to sir's AI squadron (up to three wingmen): ORDER is plain words such as: bring in my squadron | request an f22 and an f16 | form up | fly alongside me | v formation | trail | tighten formation | spread out | move to my left | defend me | engage hostile aircraft | attack my target | break off | race me | report status | dismiss squadron | return to base. Configure it with [[squadcfg SLOT AIRCRAFT]] (SLOT 1-3, AIRCRAFT an id above or none).",
       "[[remember FACT]] save something about sir for future flights (only when he asks you to remember, or tells you a lasting preference).",
       "Only act when sir asks (or clearly wants it). Never invent ids. Restarting commands (goto, jet, dogfight) cancel the current flight, so do them once."
     ].join("\n");
@@ -317,6 +318,8 @@
       case "bandits": if (free && RJ.airspace && RJ.airspace.setWanted) RJ.airspace.setWanted(RJ.clamp(parseInt(a0, 10) || 0, 0, 5), "Called in by Arthur"); break;
       case "press": if (/^(target|flares|camera|hud|gear|wingattack|wingcover|wingform|wingdefend)$/i.test(a0)) RJ.input.touchEdges.add(a0.replace(/^wing(\w)/i, (s, c) => "wing" + c.toUpperCase())); break;
       case "remember": remember(arg); break;
+      case "squad": if (RJ.squad) later(() => RJ.squad.hear(arg)); break;
+      case "squadcfg": if (RJ.squad) { const [sl, id] = arg.toLowerCase().split(/\s+/), c = RJ.squad.cfg(), i = (parseInt(sl, 10) || 0) - 1; if (i >= 0 && i < 3 && (id === "none" || RJ.AIRCRAFT[id])) { c.slots[i] = id === "none" ? null : id; RJ.saveSettings(); } } break;
       default: console.warn("Arthur: unknown command", cmd, arg);
     }
   }
@@ -388,6 +391,8 @@
   /** The pilot said or typed something: think, then answer out loud as the answer streams in. */
   C.ask = async function (q) {
     q = String(q || "").trim();
+    // squadron radio calls are understood right here on the page (website and Claude alike), instantly
+    if (q && RJ.squad && RJ.squad.hear(q)) { C.chat.push({ who: "pilot", text: q }, { who: "arthur", text: "(relayed to the squadron)" }); if (C.chat.length > 24) C.chat.splice(0, 2); caption(q, "You"); return; }
     if (!q || !S().compOn) return;
     if (C.ctl) try { C.ctl.abort(); } catch (e) { /* none */ }
     hush(); pending = null;

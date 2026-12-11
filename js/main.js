@@ -65,7 +65,9 @@
 
   function chaseTarget(f, dt, outP, outQ) {
     const d = f.vis.dims;
-    const upO = Math.max(2.5, d.height * 0.9 + d.len * 0.08), back = d.len * 1.3 + d.span * 0.3 + 6;
+    // your squadron in close formation: the camera eases back and up so the wingmen are in the shot
+    const sqK = f.isPlayer && RJ.squad ? RJ.squad.camK() : 1;
+    const upO = Math.max(2.5, d.height * 0.9 + d.len * 0.08) * (1 + (sqK - 1) * 0.9), back = (d.len * 1.3 + d.span * 0.3 + 6) * sqK;
     const pull = f.state === "flying" ? RJ.clamp(f.g - 1, 0, 8) : 0;
     // longitudinal acceleration: the camera drops back when you light the burners, closes in on the brakes
     const acc = (f.speed - (cam.lastSpeed != null ? cam.lastSpeed : f.speed)) / Math.max(dt, 1e-3);
@@ -869,6 +871,7 @@
     RJ.audio.warn(missileIn ? "missile" : lockedOn ? "lock" : null, missileIn && RJ.bfm ? RJ.bfm.urgency(player) : 0);
     if (RJ.bfm && !spect) RJ.bfm.frame(dt, player, camMode);
     if (RJ.radio && !spect) RJ.radio.update(dt);
+    if (RJ.squad) RJ.squad.update(dt);
     if (RJ.campaign && !spect) RJ.campaign.frame(dt, player);
     if (RJ.beasts) RJ.beasts.frame();
     RJ.ui.banner(spect ? null : missileIn ? "missile" : lockedOn ? "lock" : null);

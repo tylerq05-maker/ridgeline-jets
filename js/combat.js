@@ -720,6 +720,9 @@
       this.phaseT -= dtT; this.clock += dtT; this.brake = false;
       // scripted break (formation split, flank): hold a heading for a moment, terrain permitting
       if (this.overT > 0) { this.overT -= dtT; this.mode = "break"; this.desired.copy(this.overDir); this.thr = 1; this.ab = true; this.fireWish = false; this.avoidTerrain(); return; }
+      // your own squadron (squadron.js): formation, joining, racing and leaving are flown there; combat falls through
+      this.sqBrake = false;
+      if (this.sq && RJ.squad && RJ.squad.think(this)) { this.avoidTerrain(); return; }
       // ---------- target selection by role / order ----------
       if (this.role === "wingman" && this.leader && this.leader.alive) this.pickWingTarget();
       else if (this.role === "fighter" || this.role === "wingman") {
@@ -822,14 +825,28 @@
     pickWingTarget() {
       const ac = this.ac, L = this.leader;
       if (this.order === "attack") { ac.target = L.target && L.target.alive && L.target.team !== ac.team ? L.target : (ac.target && ac.target.alive ? ac.target : null); if (!ac.target) C.autoTarget(ac); return; }
+      // squadron "engage": every hostile in reach, spread across the flight (nobody piles onto one bandit if another is free)
+      const taken = (e) => C.aircraft.some((o) => o !== ac && o.alive && o.sq && o.target === e);
+      if (this.order === "engage") {
+        if (ac.target && ac.target.alive && !ac.target.neutral && ac.target.team !== ac.team && ac.target.pos.distanceTo(L.pos) < 30000) return;
+        let best = null, bs = Infinity;
+        for (const e of C.enemiesOf(ac)) {
+          const d = e.pos.distanceTo(L.pos); if (d > 30000) continue;
+          const sc = d * 0.6 + e.pos.distanceTo(ac.pos) + (taken(e) ? 6000 : 0) - (e.target === L ? 4000 : 0);
+          if (sc < bs) { bs = sc; best = e; }
+        }
+        if (best !== ac.target) { ac.target = best; ac.lockT = 0; ac.locked = false; }
+        return;
+      }
       if (this.order === "cover") {
         // engage whoever is threatening the leader: aiming at them, locked on, or sitting in their rear hemisphere
         let best = null, bs = Infinity;
         for (const e of C.enemiesOf(ac)) {
           const rel = tv.copy(L.pos).sub(e.pos), d = rel.length();
-          const threat = e.target === L || (d < 3000 && rel.dot(e.fwd) / d > 0.7);
+          // squadron escorts also go out to meet anything closing on the leader inside 9 km
+          const threat = e.target === L || (d < 3000 && rel.dot(e.fwd) / d > 0.7) || (this.sq && d < 9000 && rel.dot(e.fwd) / d > 0.6);
           if (!threat) continue;
-          const sc = d + e.pos.distanceTo(ac.pos) * 0.5;
+          const sc = d + e.pos.distanceTo(ac.pos) * 0.5 + (this.sq && taken(e) ? 2500 : 0);
           if (sc < bs) { bs = sc; best = e; }
         }
         if (best) { if (ac.target !== best) { ac.target = best; ac.lockT = 0; ac.locked = false; } return; }
@@ -1180,6 +1197,7 @@
       if (!ac.alive) return;
       this.t -= dt;
       if (this.t <= 0) { this.t = this.sk.react * RJ.rand(0.8, 1.2); this.think(); }
+      if (this.sq && RJ.squad) RJ.squad.steer(this, dt); // formation / race steering runs every frame
       // bank-to-turn steering toward the desired direction
       const inv = new THREE.Quaternion().copy(ac.q).invert();
       const l = tv.copy(this.desired).applyQuaternion(inv);
@@ -1189,6 +1207,7 @@
       const roll = RJ.clamp(rollErr * 2.4, -1, 1);
       let pitch = 0;
       let gUse = this.mode === "form" || this.mode === "route" || this.mode === "orbit" ? Math.min(this.sk.gUse, 0.55) : this.sk.gUse;
+      if (this.sq && (this.mode === "form" || this.mode === "join" || this.mode === "race")) gUse = Math.max(0.6, this.sk.gUse); // keep up with the leader's hardest turns
       if (this.mode === "evade" || this.mode === "defend" || this.mode === "climb" || this.mode === "splitS") gUse = Math.min(1, gUse + 0.12); // defensive / pull-up: everything the jet has
       if (l.y > 0 || Math.abs(rollErr) < 1.2) pitch = RJ.clamp(off * 3.2, 0, 1) * Math.max(0, Math.cos(rollErr)) * gUse;
       if (off < 0.1) pitch = RJ.clamp(l.y * 12, -0.4, 1) * gUse;
@@ -1197,7 +1216,7 @@
       ac.input.yaw = off < 0.15 ? RJ.clamp(l.x * 8, -1, 1) : 0;
       ac.input.thrAbs = this.thr;
       ac.input.ab = this.ab;
-      ac.input.brake = (this.mode === "form" && this.thr < 0.2) || (this.brake && this.mode === "scissors");
+      ac.input.brake = (this.mode === "form" && this.thr < 0.2) || (this.brake && this.mode === "scissors") || !!this.sqBrake;
       if (this.rollT > 0 && ac.agl > 400 && this.mode !== "climb" && this.mode !== "recover") { this.rollT -= dt; ac.input.roll = this.rollDir; ac.input.pitch = 0.5 * gUse; ac.input.yaw = 0; }
       // fire in bursts
       if (this.fireWish && !ac.overheated) { this.burstT += dt; ac.input.guns = this.burstT < 0.7; if (this.burstT > 1.1) this.burstT = 0; }
@@ -1260,6 +1279,7 @@
       else {
         if (ac.pilot) ac.pilot.update(dt);
         ac.update(dt);
+        if (ac.sqAssist && ac.alive) ac.sqAssist(dt); // squadron station keeping (squadron.js)
       }
       if (ac.alive) {
         updateLock(ac, dt);
@@ -1283,6 +1303,7 @@
     for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) {
       const a = A[i], b = A[j];
       if (!a.alive || !b.alive || (a.team === b.team && a.air && b.air && a.air.show && a.air.show === b.air.show)) continue; // a display team's choreography never collides with itself
+      if ((a.sq && (b.sq || b.isPlayer)) || (b.sq && a.isPlayer)) continue; // your squadron flies its own separation; a brush in close formation isn't fatal
       const r = (a.radius + b.radius) * 0.55;
       if (a.pos.distanceToSquared(b.pos) < r * r) { a.destroy(b, "collision"); b.destroy(a, "collision"); }
     }
