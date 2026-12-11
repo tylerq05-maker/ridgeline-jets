@@ -243,7 +243,19 @@ h2.title { font-family: var(--font-display); font-weight: 400; font-size: clamp(
 .hg-item.locked .n { color: var(--muted); }
 .hg-view { position: relative; min-height: 0; cursor: grab; touch-action: none; }
 .hg-view:active { cursor: grabbing; }
-.hg-view .tip { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-size: 12px; color: var(--muted); background: rgba(10,15,21,.6); padding: 4px 10px; border-radius: 3px; white-space: nowrap; }
+.hg-arrow { position: absolute; top: 42%; transform: translateY(-50%); left: 10px; width: 46px; height: 64px; border-radius: 6px; border: 1px solid rgba(255,255,255,.18); background: rgba(10,15,21,.55); color: #fff; font-size: 40px; line-height: 1; cursor: pointer; z-index: 3; backdrop-filter: blur(4px); }
+.hg-arrow.r { left: auto; right: 10px; }
+.hg-arrow:hover { background: rgba(255,184,28,.25); border-color: var(--hazard); }
+#hg-fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .28s ease; z-index: 2; }
+.hg-strip-wrap { position: absolute; left: 0; right: 0; bottom: 6px; z-index: 3; padding: 0 8px; }
+.hg-strip-t { margin: 0 0 4px 4px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 3px #000; }
+.hg-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.hg-card { flex: 0 0 auto; width: 92px; height: 58px; border-radius: 5px; border: 2px solid rgba(255,255,255,.15); cursor: pointer; position: relative; overflow: hidden; color: #fff; text-align: left; padding: 4px 6px; font-size: 11px; font-weight: 700; line-height: 1.1; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+.hg-card .i { position: absolute; right: 5px; top: 3px; font-size: 20px; }
+.hg-card .n { position: absolute; left: 6px; bottom: 4px; right: 4px; }
+.hg-card[aria-pressed="true"] { border-color: var(--hazard); box-shadow: 0 0 0 2px rgba(255,184,28,.35); }
+.hg-card:hover { border-color: rgba(255,255,255,.5); }
+.hg-view .tip { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); font-size: 12px; color: var(--muted); background: rgba(10,15,21,.6); padding: 4px 10px; border-radius: 3px; white-space: nowrap; }
 .stats { display: grid; gap: 7px; }
 .stat { display: grid; grid-template-columns: 112px 1fr 64px; gap: 10px; align-items: center; font-size: 13px; }
 .stat .lb { color: var(--muted); }
@@ -630,7 +642,7 @@ body.is-touch #lever { top: 22%; }
     <div class="row"><div><p class="eyebrow">Hangar</p><h2 class="title" style="font-size:30px">AIRCRAFT</h2></div><span class="spacer"></span><button class="ghost small" id="hg-back">Back</button></div>
     <div class="hg-list" id="hg-list"></div>
   </div>
-  <div class="hg-view" id="hg-view"><span class="tip">Drag to rotate · scroll or pinch to zoom</span></div>
+  <div class="hg-view" id="hg-view"><div id="hg-fade"></div><button class="hg-arrow" id="hg-prev" aria-label="Previous jet">&#8249;</button><button class="hg-arrow r" id="hg-next" aria-label="Next jet">&#8250;</button><span class="tip">Drag to rotate · scroll or pinch to zoom · arrows for the next jet</span><div class="hg-strip-wrap"><p class="hg-strip-t" id="hg-strip-t">Hangar</p><div class="hg-strip" id="hg-strip"></div></div></div>
   <div class="panel hg-info">
     <div>
       <p class="eyebrow" id="hg-cat">Modern fighter</p>
@@ -949,6 +961,7 @@ if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElemen
 <script defer src="js/challenges.js"></script>
 <script defer src="js/campaign.js"></script>
 <script defer src="js/beasts.js"></script>
+<script defer src="js/hangars.js"></script>
 <script defer src="js/replay.js"></script>
 <script defer src="vendor/peerjs.min.js"></script>
 <script defer src="js/net.js"></script>

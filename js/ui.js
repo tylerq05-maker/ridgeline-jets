@@ -429,10 +429,16 @@
     const h = UI.hangar;
     h.from = from;
     h.sel = from === "free" ? UI.freeSel.aircraft : from === "fight" ? UI.fightSel.aircraft : from === "chal" ? UI.chalSel.aircraft : from === "mp" ? (RJ.mp.inLobby() ? RJ.mp.me.ac : RJ.settings.aircraft) : RJ.settings.aircraft;
-    UI.renderHangar();
+    UI.renderHangar(); UI.renderHangarStrip();
     UI.show("scr-hangar");
     RJ.state.mode = "hangar";
     RJ.hangarView.setAircraft(h.sel);
+  };
+  UI.renderHangarStrip = function () {
+    if (!RJ.hangars) return;
+    const cur = RJ.settings.hangar || "airbase";
+    $("hg-strip").innerHTML = RJ.hangars.LIST.map((h) => `<button class="hg-card" data-hangar="${h.id}" aria-pressed="${h.id === cur}" style="background:linear-gradient(160deg,${h.c[0]},${h.c[1]})"><span class="i">${h.icon}</span><span class="n">${esc(h.name)}</span></button>`).join("");
+    $("hg-strip-t").textContent = "Hangar · " + RJ.hangars.byId(cur).name;
   };
   UI.renderHangar = function () {
     const h = UI.hangar;
@@ -746,8 +752,27 @@
 
     $("hg-list").onclick = (e) => {
       const b = e.target.closest("[data-id]"); if (!b) return;
-      UI.click(); UI.hangar.sel = b.dataset.id; UI.renderHangar(); RJ.hangarView.setAircraft(b.dataset.id);
+      UI.click(); RJ.hangarView.step(0); UI.hangar.sel = b.dataset.id; UI.renderHangar(); RJ.hangarView.setAircraft(b.dataset.id);
       const act = $("hg-list").querySelector(`[data-id="${b.dataset.id}"]`); if (act) act.focus({ preventScroll: true });
+    };
+    // big-jet browsing: arrows and the arrow keys step through every jet, sliding the next one in
+    const stepJet = (dir) => {
+      const L = RJ.AIRCRAFT_ORDER, i = L.indexOf(UI.hangar.sel), id = L[(i + dir + L.length) % L.length];
+      UI.click(); RJ.hangarView.step(dir); UI.hangar.sel = id; UI.renderHangar(); RJ.hangarView.setAircraft(id);
+      const b = $("hg-list").querySelector(`[data-id="${id}"]`); if (b && b.scrollIntoView) b.scrollIntoView({ block: "nearest" });
+    };
+    $("hg-prev").onclick = () => stepJet(-1); $("hg-next").onclick = () => stepJet(1);
+    addEventListener("keydown", (e) => {
+      if (RJ.state.mode !== "hangar" || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "")) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); stepJet(-1); } else if (e.key === "ArrowRight") { e.preventDefault(); stepJet(1); }
+    });
+    // the hangar you're standing in: ten scenes, remembered
+    $("hg-strip").onclick = (e) => {
+      const c = e.target.closest("[data-hangar]"); if (!c || !RJ.hangars) return;
+      const id = c.dataset.hangar; if (id === RJ.settings.hangar) return;
+      UI.click(); RJ.settings.hangar = id; RJ.saveSettings(); UI.renderHangarStrip();
+      $("hg-fade").style.opacity = "1";
+      setTimeout(() => { try { RJ.hangarView.setHangar(id); } catch (x) { console.warn(x); } $("hg-fade").style.opacity = "0"; }, 300);
     };
     const leaveHangar = () => {
       RJ.state.mode = "menu";
@@ -933,7 +958,7 @@
     // hangar orbit controls
     const view = $("hg-view"), h = UI.hangar;
     const pts = new Map();
-    view.addEventListener("pointerdown", (e) => { view.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); h.auto = false; });
+    view.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; view.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); h.auto = false; });
     view.addEventListener("pointermove", (e) => {
       const p = pts.get(e.pointerId); if (!p) return;
       if (pts.size === 2) {
