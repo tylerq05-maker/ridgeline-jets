@@ -691,41 +691,137 @@
     if (ab) { W.airbaseGroup = buildAirbase(ab); W.scene.add(W.airbaseGroup); W.airbaseLights = W.airbaseGroup.userData.lights; } else W.airbaseLights = null;
   };
 
-  function runwayTexture(L) {
-    const k = 3200 / (L || 3200); // markings were drawn for a 3.2 km runway: keep their real proportions on longer ones
-    const c = document.createElement("canvas"); c.width = 256; c.height = 2048;
-    const g = c.getContext("2d");
-    g.fillStyle = "#2f3133"; g.fillRect(0, 0, 256, 2048);
-    for (let i = 0; i < 9000; i++) { const v = 40 + Math.random() * 30; g.fillStyle = `rgba(${v},${v},${v + 2},0.5)`; g.fillRect(Math.random() * 256, Math.random() * 2048, 2, 2); }
-    for (let i = 0; i < 40; i++) { g.fillStyle = "rgba(15,15,15,0.25)"; g.fillRect(100 + Math.random() * 56, Math.random() * 2048, 6 + Math.random() * 10, 40 + Math.random() * 120); }
-    // texels are ~0.18 m across but ~1.56 m along the runway, so lengths below are pre-squashed
-    g.fillStyle = "#cfcfc8";
-    g.fillRect(8, 0, 4, 2048); g.fillRect(244, 0, 4, 2048);
-    for (let y = 90; y < 1958; y += 40 * k) g.fillRect(126, y, 4, 22 * k);
-    for (const y0 of [8, 2020]) for (let j = 0; j < 8; j++) g.fillRect(24 + j * 27, y0, 14, 20 * k);
-    g.font = "bold 64px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-    // each number reads upright for the pilot landing over that threshold
-    g.save(); g.translate(128, 52); g.scale(1, 0.32 * k); g.rotate(Math.PI); g.fillText("27", 0, 0); g.restore();
-    g.save(); g.translate(128, 1996); g.scale(1, 0.32 * k); g.fillText("09", 0, 0); g.restore();
-    for (const y0 of [200 * k, 2048 - 228 * k]) { g.fillRect(70, y0, 22, 30 * k); g.fillRect(164, y0, 22, 30 * k); }
-    const t = new THREE.CanvasTexture(c);
-    t.anisotropy = 8;
-    return t;
+
+  /* ---- runway textures (canvas, drawn once per airbase) ---- */
+  function pave(g, w, h, base, slabs) {
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < w * h / 40; i++) { const v = 52 + Math.random() * 36; g.fillStyle = `rgba(${v},${v},${v + 3},0.45)`; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
+    if (slabs) {
+      // concrete slabs ~7.6 m wide with sealed joints; each slab a slightly different shade
+      const sw = w / 6, sl = slabs;
+      for (let y = 0; y < h; y += sl) for (let x = 0; x < w; x += sw) { g.fillStyle = `rgba(${Math.random() < 0.5 ? "255,255,255" : "0,0,0"},${0.025 + Math.random() * 0.04})`; g.fillRect(x, y, sw, sl); }
+      g.fillStyle = "rgba(18,18,18,0.55)";
+      for (let x = sw; x < w; x += sw) g.fillRect(x - 0.6, 0, 1.2, h);
+      for (let y = sl; y <= h; y += sl) g.fillRect(0, y - 0.6, w, 1.2);
+    }
   }
+  const PAINT = "#e8e6dc", YEL = "#e0b326";
+  // middle section: 46 m × 120 m per tile (256 × 1024 px), centreline 36 m dash / 24 m gap
+  function runwayMidTex() {
+    const W2 = 256, H2 = 1024, mx = W2 / 46, my = H2 / 120;
+    const c = document.createElement("canvas"); c.width = W2; c.height = H2; const g = c.getContext("2d");
+    pave(g, W2, H2, "#45474a", 7.5 * my);
+    for (let i = 0; i < 14; i++) { g.fillStyle = "rgba(20,20,20,0.18)"; g.fillRect(W2 / 2 + (Math.random() - 0.5) * 60, Math.random() * H2, 3 + Math.random() * 6, 30 + Math.random() * 120); }
+    g.fillStyle = PAINT;
+    g.fillRect(1 * mx, 0, 0.9 * mx, H2); g.fillRect(W2 - 1.9 * mx, 0, 0.9 * mx, H2);
+    for (const y0 of [0, 60]) g.fillRect(W2 / 2 - 0.45 * mx, y0 * my, 0.9 * mx, 36 * my);
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
+  }
+  // threshold / touchdown section: threshold at the canvas bottom, junction with the middle at the top
+  function runwayEndTex(num, len) {
+    const W2 = 512, H2 = 2048, mx = W2 / 46, my = H2 / len;
+    const c = document.createElement("canvas"); c.width = W2; c.height = H2; const g = c.getContext("2d");
+    pave(g, W2, H2, "#45474a", 7.5 * my);
+    const Y = (d) => H2 - d * my; // d = metres from the threshold
+    // tyre rubber in the touchdown zone
+    for (let i = 0; i < 260; i++) { const d = 180 + Math.random() * 520, x = W2 / 2 + (Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 7) * mx; g.fillStyle = `rgba(12,12,12,${0.08 + Math.random() * 0.12})`; g.fillRect(x, Y(d), 0.6 * mx + Math.random() * mx, -(8 + Math.random() * 40) * my); }
+    g.fillStyle = PAINT;
+    g.fillRect(1 * mx, 0, 0.9 * mx, H2); g.fillRect(W2 - 1.9 * mx, 0, 0.9 * mx, H2); // edge stripes
+    // threshold "piano keys": 8 each side, 1.8 m wide, 30 m long
+    for (let k = 0; k < 8; k++) for (const sd of [-1, 1]) { const x = W2 / 2 + sd * (3 + k * 2.4 + 0.9) * mx; g.fillRect(x - 0.9 * mx, Y(36), 1.8 * mx, 30 * my); }
+    // runway designator, 9 m tall glyphs drawn tall to survive the along-runway squash
+    g.save(); g.translate(W2 / 2, Y(60)); g.scale(1, (18 * my) / 120); g.font = "bold 140px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(num, 0, 0); g.restore();
+    // touchdown zone bars (3-3-2-2-1-1 pairs) and the big aiming point blocks at 300 m
+    const tdz = [[150, 3], [450, 2], [600, 2], [750, 1], [900, 1]];
+    for (const [d, n] of tdz) if (d < len - 10) for (const sd of [-1, 1]) for (let k = 0; k < n; k++) { const x = W2 / 2 + sd * (6 + k * 2.6) * mx; g.fillRect(x - 0.9 * mx, Y(d + 22.5), 1.8 * mx, 22.5 * my); }
+    for (const sd of [-1, 1]) g.fillRect(W2 / 2 + sd * 9.5 * mx - 5 * mx, Y(400), 10 * mx, 50 * my);
+    // centreline: dashes phased from the junction so they continue into the middle tiles
+    for (let s = 0; s < len; s += 60) { const top = s, bot = Math.min(s + 36, len - 90); if (bot > top) g.fillRect(W2 / 2 - 0.45 * mx, top * my, 0.9 * mx, (bot - top) * my); }
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
+  }
+  function shoulderTex() {
+    const c = document.createElement("canvas"); c.width = 64; c.height = 512; const g = c.getContext("2d");
+    pave(g, 64, 512, "#3b3d3e", 0);
+    g.fillStyle = YEL; for (let y = 0; y < 512; y += 64) { g.save(); g.translate(32, y + 32); g.rotate(0.9); g.fillRect(-30, -2, 60, 4); g.restore(); }
+    const t = new THREE.CanvasTexture(c); t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 40); return t;
+  }
+  function blastPadTex() {
+    const c = document.createElement("canvas"); c.width = 256; c.height = 512; const g = c.getContext("2d");
+    pave(g, 256, 512, "#3a3c3d", 0);
+    g.strokeStyle = YEL; g.lineWidth = 14;
+    for (let y = 40; y < 512; y += 90) { g.beginPath(); g.moveTo(8, y + 70); g.lineTo(128, y); g.lineTo(248, y + 70); g.stroke(); }
+    return new THREE.CanvasTexture(c);
+  }
+  function taxiwayTex() {
+    const c = document.createElement("canvas"); c.width = 128; c.height = 256; const g = c.getContext("2d");
+    pave(g, 128, 256, "#3e4042", 0);
+    g.fillStyle = YEL; g.fillRect(62, 0, 4, 256); g.fillRect(4, 0, 3, 256); g.fillRect(10, 0, 3, 256); g.fillRect(115, 0, 3, 256); g.fillRect(121, 0, 3, 256);
+    return new THREE.CanvasTexture(c);
+  }
+  function holdShortTex() {
+    const c = document.createElement("canvas"); c.width = 256; c.height = 32; const g = c.getContext("2d");
+    g.fillStyle = YEL; g.fillRect(0, 2, 256, 5); g.fillRect(0, 10, 256, 5);
+    for (let x = 0; x < 256; x += 24) { g.fillRect(x, 18, 14, 5); g.fillRect(x, 26, 14, 5); }
+    return new THREE.CanvasTexture(c);
+  }
+  function sockTex() {
+    const c = document.createElement("canvas"); c.width = 128; c.height = 8; const g = c.getContext("2d");
+    for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? "#f2f2f2" : "#ff6a1a"; g.fillRect(i * 25.6, 0, 25.6, 8); }
+    return new THREE.CanvasTexture(c);
+  }
+  /** Night-only animation: rabbit flashers sweep in to each threshold twice a second; PAPI shows the camera's glide path. */
+  W.updateRunway = function (dt, cam) {
+    const g = W.airbaseGroup, r = g && g.userData.rwy; if (!r || !W.airbaseLights || !W.airbaseLights.visible) return;
+    r.t = (r.t + dt * 2) % 1;
+    r.poles.forEach(([[z0, y0], [z1, y1]], e) => { const k = r.t; _m4.makeTranslation(0, y0 + (y1 - y0) * k, z0 + (z1 - z0) * k); r.rab.setMatrixAt(e, _m4); });
+    r.rab.instanceMatrix.needsUpdate = true;
+    if (!cam) return;
+    _p.copy(cam.position); g.worldToLocal(_p);
+    r.papiPos.forEach(([x, z, sg], i) => {
+      const d = Math.max(1, (z - _p.z) * sg), ang = Math.atan2(_p.y - 0.9, d) * 57.3;
+      const red = ang < 2.5 + (3 - (i % 4)) * 0.33; // the inner units turn red first as you sink below 3°
+      r.papi.setColorAt(i, red ? _c.setRGB(2.4, 0.25, 0.2) : _c.setRGB(2.4, 2.4, 2.3));
+    });
+    r.papi.instanceColor.needsUpdate = true;
+  };
+
   function buildAirbase(ab) {
     const grp = new THREE.Group();
     grp.position.set(ab.x, ab.elev, ab.z);
     grp.rotation.y = ab.yaw;
     const L = ab.len;
     const mat = (c, r = 0.9, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
-    const flat = (w, l, x, z, y, m) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, l), m); p.rotation.x = -Math.PI / 2; p.position.set(x, y, z); p.receiveShadow = true; grp.add(p); return p; };
     const tx = (m, k, s) => (RJ.tex ? RJ.tex.detail(m, k, { scale: s, albedo: 0.55, normal: 0.6 }) : m); // real concrete / asphalt grain
-    flat(90, L + 300, 0, 0, 0.15, tx(mat(0x5f6258, 1), "concrete", 6));
-    flat(46, L, 0, 0, 0.35, tx(new THREE.MeshStandardMaterial({ map: runwayTexture(L), roughness: 0.85 }), "concrete", 7));
-    const tarmac = tx(mat(0x3c3f40, 0.92), "asphalt", 9);
-    flat(24, L * 0.8, 160, 0, 0.3, tarmac);
-    for (const z of [-L * 0.38, 0, L * 0.38]) flat(140, 22, 80, z, 0.28, tarmac);
-    flat(220, 520, 330, 0, 0.26, mat(0x4a4d4e, 0.9));
+    // Every paved surface is cut into ~40 m sections. The world bends down with distance (earth curvature, done
+    // per vertex), so one long two-triangle sheet sagged below the flattened terrain mid-way and grass showed through.
+    const flatS = (w, l, x, z, y, m, rot) => {
+      const g = new THREE.PlaneGeometry(w, l, Math.max(1, Math.round(w / 60)), Math.max(1, Math.ceil(l / 40)));
+      const p = new THREE.Mesh(g, m); p.rotation.x = -Math.PI / 2; if (rot) p.rotation.z = rot; p.position.set(x, y, z); p.receiveShadow = true; grp.add(p); return p;
+    };
+    const RW = 46, END = 900;
+    const mid = Math.max(120, Math.floor((L - 2 * END) / 120) * 120), endL = (L - mid) / 2;
+    // graded strip + paved shoulders, overruns with blast-pad chevrons beyond both ends
+    flatS(110, L + 420, 0, 0, 0.1, tx(mat(0x4f5348, 1), "concrete", 6));
+    const sh = tx(new THREE.MeshStandardMaterial({ map: shoulderTex(), roughness: 0.95 }), "asphalt", 8);
+    for (const sx of [-(RW / 2 + 5), RW / 2 + 5]) flatS(10, L + 300, sx, 0, 0.22, sh);
+    const bp = new THREE.MeshStandardMaterial({ map: blastPadTex(), roughness: 0.95 });
+    flatS(RW, 150, 0, L / 2 + 75, 0.3, bp);
+    flatS(RW, 150, 0, -L / 2 - 75, 0.3, bp, Math.PI);
+    // runway: two detailed threshold/touchdown sections and a tiled middle whose centreline dashes line up with them
+    const midTex = runwayMidTex(); midTex.wrapT = THREE.RepeatWrapping; midTex.repeat.set(1, mid / 120);
+    flatS(RW, mid, 0, 0, 0.35, tx(new THREE.MeshStandardMaterial({ map: midTex, roughness: 0.82 }), "concrete", 7));
+    const e1 = runwayEndTex("09", endL), e2 = runwayEndTex("27", endL);
+    flatS(RW, endL, 0, mid / 2 + endL / 2, 0.35, tx(new THREE.MeshStandardMaterial({ map: e1, roughness: 0.82 }), "concrete", 7));
+    flatS(RW, endL, 0, -mid / 2 - endL / 2, 0.35, tx(new THREE.MeshStandardMaterial({ map: e2, roughness: 0.82 }), "concrete", 7), Math.PI);
+    // parallel taxiway with yellow centreline, connectors and hold-short bars
+    const taxiTex = taxiwayTex(); taxiTex.wrapT = THREE.RepeatWrapping; taxiTex.repeat.set(1, (L * 0.8) / 40);
+    const tarmac = tx(new THREE.MeshStandardMaterial({ map: taxiTex, roughness: 0.9 }), "asphalt", 9);
+    flatS(24, L * 0.8, 160, 0, 0.3, tarmac);
+    const conTex = taxiwayTex(); conTex.wrapT = THREE.RepeatWrapping; conTex.repeat.set(1, 110 / 40);
+    const conMat = tx(new THREE.MeshStandardMaterial({ map: conTex, roughness: 0.9 }), "asphalt", 9);
+    const hold = new THREE.MeshStandardMaterial({ map: holdShortTex(), roughness: 0.9, transparent: true, depthWrite: false });
+    for (const z of [-L * 0.38, 0, L * 0.38]) { flatS(22, 110, 93, z, 0.29, conMat, Math.PI / 2); flatS(22, 4, 66, z, 0.33, hold, Math.PI / 2); }
+    flatS(220, 520, 330, 0, 0.26, tx(mat(0x55585a, 0.9), "concrete", 6));
     // arched hangars
     const hangarMat = mat(0x6e756d, 0.7, 0.35), doorMat = mat(0x3a3d3f, 0.6, 0.4);
     for (let i = 0; i < 4; i++) {
@@ -741,12 +837,38 @@
     cab.position.set(300, 35, 300); grp.add(cab);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(16, 1.2, 16), mat(0x444444)); roof.position.set(300, 38.6, 300); grp.add(roof);
     for (let i = 0; i < 3; i++) { const tk = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 12, 20), mat(0xd8d8d0, 0.6, 0.3)); tk.position.set(420 + i * 24, 6, 420); tk.castShadow = true; grp.add(tk); }
-    // runway edge, threshold and approach lights
-    const lightsP = [], lightsC = [];
-    for (let z = -L / 2; z <= L / 2; z += 60) for (const x of [-24, 24]) { lightsP.push(x, 0.8, z); lightsC.push(1, 0.92, 0.7); }
-    for (let x = -22; x <= 22; x += 4) { lightsP.push(x, 0.8, L / 2 + 2); lightsC.push(0.3, 1, 0.4); lightsP.push(x, 0.8, -L / 2 - 2); lightsC.push(1, 0.25, 0.2); }
-    for (let k = 1; k <= 14; k++) for (const x of [-6, 0, 6]) { lightsP.push(x, 1.2, L / 2 + 30 * k); lightsC.push(1, 0.95, 0.85); }
-    const lg = new THREE.SphereGeometry(0.55, 8, 6);
+    // ---- lighting: edge (amber in the last 600 m), centreline (red/white then red at the far end), touchdown zone,
+    // threshold green / runway-end red, and an approach light system with crossbar and red side rows at each end ----
+    const lightsP = [], lightsC = [], poles = [];
+    const put = (x, y, z, r, g, b) => { lightsP.push(x, y, z); lightsC.push(r, g, b); };
+    const groundAt = (lx, lz) => { // local runway coords → terrain height above the pad
+      const c = Math.cos(ab.yaw), s2 = Math.sin(ab.yaw), wx = ab.x + lx * c + lz * s2, wz = ab.z - lx * s2 + lz * c;
+      return gen.height(wx, wz) - ab.elev;
+    };
+    for (let z = -L / 2; z <= L / 2 + 0.1; z += 60) for (const x of [-RW / 2 - 1, RW / 2 + 1]) {
+      const toEnd = L / 2 - Math.abs(z), amber = toEnd < 600; // each direction sees amber over its last 600 m; we light both halves
+      if (amber) put(x, 0.8, z, 1, 0.72, 0.25); else put(x, 0.8, z, 1, 0.95, 0.8);
+    }
+    for (let z = -L / 2 + 15; z < L / 2; z += 15) {
+      const toEnd = L / 2 - Math.abs(z);
+      if (toEnd < 300) put(0, 0.45, z, 1, 0.15, 0.1);
+      else if (toEnd < 900 && Math.round(z / 15) % 2) put(0, 0.45, z, 1, 0.15, 0.1);
+      else put(0, 0.45, z, 0.95, 0.95, 1);
+    }
+    for (const sg of [1, -1]) {
+      const th = sg * L / 2;
+      for (let x = -RW / 2; x <= RW / 2; x += 3) { put(x, 0.8, th + sg * 1.5, 0.3, 1, 0.4); put(x, 0.8, th - sg * 1.5, 1, 0.2, 0.15); }
+      for (let d = 60; d <= 900; d += 30) for (const bx of [-11, 11]) for (const k of [-1.5, 0, 1.5]) put(bx + k, 0.45, th - sg * d, 1, 1, 0.95);
+      for (let d = 30; d <= 900; d += 30) {
+        const z = th + sg * (d + 150), gy = Math.max(0, groundAt(0, z)) + 1.4;
+        if (gy > 3) poles.push(0, z, gy);
+        for (let k = -2; k <= 2; k++) put(k * 1.05, gy, z, 1, 0.97, 0.88);
+        if (d === 300) for (let k = -7; k <= 7; k++) if (Math.abs(k) > 2) put(k * 1.5, gy, z, 1, 0.97, 0.88);
+        if (d <= 270) for (const sx of [-6, 6]) for (let k = -1; k <= 1; k++) put(sx + k * 1.2, gy, z, 1, 0.2, 0.15);
+      }
+    }
+    for (let z = -L * 0.4; z <= L * 0.4; z += 60) for (const x of [147, 173]) put(x, 0.6, z, 0.25, 0.4, 1); // taxiway edge (blue)
+    const lg = new THREE.SphereGeometry(0.5, 8, 6);
     const lm = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true });
     const li = new THREE.InstancedMesh(lg, lm, lightsP.length / 3);
     for (let i = 0; i < lightsP.length / 3; i++) {
@@ -754,7 +876,33 @@
       li.setColorAt(i, _c.setRGB(lightsC[i * 3] * 2.2, lightsC[i * 3 + 1] * 2.2, lightsC[i * 3 + 2] * 2.2));
     }
     grp.add(li);
-    grp.userData.lights = li;
+    if (poles.length) {
+      const pm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15, 0.2, 1, 6), mat(0x8a8a80, 0.7, 0.5), poles.length / 3);
+      for (let i = 0; i < poles.length / 3; i++) { const h = poles[i * 3 + 2]; _m4.makeScale(1, h, 1).setPosition(poles[i * 3], h / 2, poles[i * 3 + 1]); pm.setMatrixAt(i, _m4); }
+      grp.add(pm);
+    }
+    // sequenced flashers ("the rabbit") racing toward each threshold, and PAPI glide-slope lights left of each touchdown zone
+    const rab = new THREE.InstancedMesh(new THREE.SphereGeometry(0.9, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true }), 2);
+    rab.frustumCulled = false; grp.add(rab);
+    const papiG = new THREE.BoxGeometry(2.2, 1.1, 0.6), papi = new THREE.InstancedMesh(papiG, new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true }), 8);
+    const papiPos = [];
+    [1, -1].forEach((sg, e) => { for (let k = 0; k < 4; k++) { const x = -(RW / 2 + 15 + k * 9), z = sg * (L / 2 - 300); papiPos.push([x, z, sg]); _m4.makeTranslation(x, 0.9, z); papi.setMatrixAt(e * 4 + k, _m4); papi.setColorAt(e * 4 + k, _c.setRGB(2, 2, 2)); } });
+    grp.add(papi);
+    const lights = new THREE.Group(); grp.remove(li); grp.remove(rab); grp.remove(papi); lights.add(li, rab, papi); grp.add(lights);
+    grp.userData.lights = lights;
+    grp.userData.rwy = { rab, papi, papiPos, L, t: 0, poles: [1, -1].map((sg) => [900, 30].map((d) => { const z = sg * (L / 2 + d + 150); return [z, Math.max(0, groundAt(0, z)) + 1.4]; })) };
+    // windsock by each touchdown zone, and the ILS localizer antenna array beyond each far end
+    const poleM = mat(0x9a9a94, 0.6, 0.5), sockM = new THREE.MeshStandardMaterial({ map: sockTex(), roughness: 0.8, side: THREE.DoubleSide });
+    for (const sg of [1, -1]) {
+      const wsx = RW / 2 + 40, wsz = sg * (L / 2 - 250);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 7, 6), poleM); pole.position.set(wsx, 3.5, wsz); grp.add(pole);
+      const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.8, 4, 12, 1, true), sockM);
+      sock.geometry.rotateZ(Math.PI / 2); sock.geometry.translate(2.1, 0, 0);
+      sock.position.set(wsx, 6.8, wsz); sock.rotation.z = -0.25; sock.rotation.y = 0.6 + sg; grp.add(sock);
+      const loc = new THREE.InstancedMesh(new THREE.BoxGeometry(0.25, 3, 0.25), poleM, 14);
+      for (let k = 0; k < 14; k++) { _m4.makeTranslation((k - 6.5) * 2.4, 1.5, -sg * (L / 2 + 330)); loc.setMatrixAt(k, _m4); }
+      grp.add(loc);
+    }
     // parked aircraft on the apron
     if (RJ.buildAircraft) {
       ["f15c", "f16", "fa18e"].forEach((id, i) => {
@@ -1777,6 +1925,7 @@
     if (focusVel && focusVel.lengthSq() > 350 * 350) { _ahead.copy(focusVel).multiplyScalar(Math.min(4, 3500 / focusVel.length())).add(focus); W.updateChunks(_ahead, 6); }
     else W.updateChunks(focus, 6);
     updateFar(cam);
+    if (W.updateRunway) W.updateRunway(dt, cam);
     if (RJ.nearfield) RJ.nearfield.update(dt, cam, focus, focusVel); // grass, boulders and sea spray around the camera
     pickReflectionLevel(cam, dt);
     W.skyMesh.position.copy(cam.position);
