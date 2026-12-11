@@ -405,7 +405,7 @@
     const pl = player();
     w.forEach((p, i) => later(i * 2.6, () => {
       const ac = p.ac, hp = Math.round(ac.hp / ac.maxHp * 100);
-      const where = p.mode === "form" && p.sq.err < 200 ? "in position" : ac.target && ac.target.alive ? `engaged with a ${shortOf(ac.target)}` : `${(ac.pos.distanceTo(pl.pos) / NM).toFixed(1)} miles, ${RJ.bfm ? RJ.bfm.clock(pl, ac.pos) : 6} o'clock`;
+      const where = p.mode === "form" && p.sq.err < 200 ? "in position" : ac.target && ac.target.alive ? `engaged with ${/^[AEFHILMNORSX8]/.test(shortOf(ac.target)) ? "an" : "a"} ${shortOf(ac.target)}` : `${(ac.pos.distanceTo(pl.pos) / NM).toFixed(1)} miles, ${RJ.bfm ? RJ.bfm.clock(pl, ac.pos) : 6} o'clock`;
       const fuel = ac.fuel != null && ac.spec.flight.fuel ? `, fuel ${Math.round(RJ.clamp(ac.fuel / ac.spec.flight.fuel, 0, 1) * 100)} percent` : "";
       say(cs(p), `${cs(p)}, ${shortOf(ac)}. ${where[0].toUpperCase() + where.slice(1)}, airframe ${hp} percent, ${ac.missiles} missile${ac.missiles === 1 ? "" : "s"}${fuel}.${p.sq.skill === "ace" && hp > 90 ? " Ready for anything." : hp < 50 ? " I'm hurting, lead." : ""}`, { pri: 1, voice: i < 3 });
     }));
@@ -512,7 +512,7 @@
         const s0 = _t.copy(st.prev).sub(g.p).dot(g.n), s1 = _t2.copy(ac.pos).sub(g.p).dot(g.n);
         if (s0 < 0 && s1 >= 0) {
           const k = s0 / (s0 - s1), hit = _t.copy(st.prev).lerp(ac.pos, k);
-          if (hit.distanceTo(g.p) < g.R * (ac === pl ? 1.05 : 1.3)) {
+          if (hit.distanceTo(g.p) < g.R * (ac === pl ? 1.05 : 1.25)) {
             st.next++;
             if (ac === pl) { RJ.audio.beep(1050, 0.08, 0.06); if (RJ.audio.ring) RJ.audio.ring(); }
             if (st.next >= r.gates.length) {
@@ -571,17 +571,27 @@
     const r = SQ.race, ac = p.ac;
     if (!r || r.phase !== "go") { p.mode = "form"; return; }
     const st = r.r.get(ac);
-    if (!st || st.fin) { p.mode = "form"; p.thr = 0.8; p.ab = false; return; }
+    if (!st || st.fin) { p.mode = "form"; p.thr = 0.8; p.ab = false; p.sq.joined = false; return; }
     if (p.sq.raceDelay > 0) { p.sq.raceDelay -= dt; return; }
     const g = r.gates[st.next], g2 = r.gates[st.next + 1];
     const sk = { rookie: 0.0, veteran: 0.45, ace: 0.85 }[p.sq.skill] || 0.45;
     const d = ac.pos.distanceTo(g.p);
-    // thread the gate: fly to its approach line first (so we arrive lined up), then down the line through the ring;
-    // a missed gate means swinging back round to the start of the approach line
-    const along = _t2.copy(g.p).sub(ac.pos).dot(g.n);
-    const aim = _t.copy(g.p).addScaledVector(g.n, -(along > 0 ? RJ.clamp(along * 0.55, 0, 1800) : 1800));
-    // racing line: inside the ring toward the next gate (aces cut it fine)
-    if (g2 && along > 0 && along < 900) { const cut = _t2.copy(g2.p).sub(g.p); cut.addScaledVector(g.n, -cut.dot(g.n)).normalize(); aim.addScaledVector(cut, g.R * 0.5 * sk); }
+    // thread the gate: each racer has its own lane through the ring; follow that lane's approach line with a
+    // carrot (a point one look-ahead further down the line), so we arrive lined up instead of slewing at the last
+    // second. Behind the gate's plane means we missed it: swing round to the far end of the approach line.
+    const lr = _rel.set(-g.n.z, 0, g.n.x); if (lr.lengthSq() < 1e-4) lr.set(1, 0, 0); lr.normalize();
+    const lane = [[-0.42, 0], [0.42, 0], [0, 0.42]][(p.sq.n - 1) % 3];
+    const c = _t2.copy(g.p).addScaledVector(lr, lane[0] * g.R).addScaledVector(UP, lane[1] * g.R);
+    const before = -_t.copy(ac.pos).sub(c).dot(g.n), look = Math.max(700, ac.speed * 2.2);
+    const along = before;
+    // a missed gate: come off the burner (tighter turn) and swing back far enough for this jet's turn radius
+    if (p.sq.gate !== st.next) { p.sq.gate = st.next; p.sq.gateT = 0; }
+    p.sq.gateT += dt;
+    const missed = before < 0 || p.sq.gateT > 40;
+    const turnR = ac.speed * ac.speed / (9.81 * 6);
+    const aim = _t.copy(c).addScaledVector(g.n, -(before > 0 ? Math.max(0, before - look) : Math.max(2600, turnR * 2.4)));
+    // racing line: on the final run-in, lean toward the next gate (aces cut it fine)
+    if (g2 && before > 0 && before < 900) { const cut = _t2.copy(g2.p).sub(g.p); cut.addScaledVector(g.n, -cut.dot(g.n)).normalize(); aim.addScaledVector(cut, g.R * 0.25 * sk); }
     // rookies wander a little
     if (p.sq.skill === "rookie" && along > 900) aim.addScaledVector(ac.right, Math.sin(now() * 0.7 + p.sq.n) * 25);
     // overtaking: a racer just ahead and in the way → go round him
@@ -594,15 +604,13 @@
         break;
       }
     }
-    // near the gate, aim at its centre so we actually pass inside
-    if (d < 500 && along > 0) aim.lerp(g.p, 1 - d / 500);
     p.desired.copy(aim).sub(ac.pos).normalize();
-    p.thr = 1; p.ab = true; p.sqBrake = false;
+    p.thr = missed ? 0.7 : 1; p.ab = !missed; p.sqBrake = false;
     // separation from everyone in the race (the leader included)
     for (const o of r.r.keys()) {
       if (o === ac || !o.alive) continue;
       _rel.copy(ac.pos).sub(o.pos); const dd = _rel.length();
-      if (dd < 70 && dd > 0.1) p.desired.addScaledVector(_rel, (70 - dd) / 70 * 0.9 / dd * 1).normalize();
+      if (dd < 38 && dd > 0.1) p.desired.addScaledVector(_rel, (38 - dd) / 38 * 0.6 / dd).normalize();
     }
   }
 
@@ -808,7 +816,8 @@
     #sq-race{position:fixed;right:16px;top:96px;z-index:30;padding:8px 12px;border:1px solid rgba(255,190,80,.5);border-radius:6px;background:rgba(16,10,2,.75);color:#ffe3b0;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;pointer-events:none;min-width:190px}
     #sq-race h4{margin:0 0 4px;font:700 11px/1 system-ui;letter-spacing:.2em;color:#ffb31c}
     #sq-race .me{color:#fff;font-weight:700}
-    @media (max-width:640px){#sq-radio{left:8px;top:auto;bottom:210px;transform:none;font-size:12px}#sq-race{top:64px;right:8px}}`;
+    @media (max-width:640px){#sq-radio{left:8px;top:auto;bottom:210px;transform:none;font-size:12px}#sq-race{top:64px;right:8px}}
+    @media (max-height:520px){#sq-radio{top:8px;bottom:auto;transform:none;max-height:calc(100vh - 16px);overflow:auto;font-size:11px;padding:6px 10px}}`;
     document.head.appendChild(st);
     el = document.createElement("div"); el.id = "sq-radio"; el.hidden = true;
     el.setAttribute("role", "menu"); el.setAttribute("aria-label", "Squadron radio");

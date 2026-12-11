@@ -150,6 +150,7 @@
       const p = proj(o.pos, cam);
       if (!p.on) continue;
       if (o === pl.target) continue;
+      if (o.sq && d < 400) continue; // your own wingmen in close formation: no clutter on top of them
       x.strokeStyle = enemy ? RED : neutral ? "rgba(225,232,240,0.75)" : BLUE; x.fillStyle = x.strokeStyle;
       const r = RJ.clamp(4000 / d, 6, 16);
       x.beginPath();
