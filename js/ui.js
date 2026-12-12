@@ -424,7 +424,7 @@
   };
 
   /* ---------------- hangar ---------------- */
-  UI.hangar = { from: "main", sel: RJ.settings.aircraft, yaw: 0.6, pitch: 0.13, dist: 1, drag: null, auto: true };
+  UI.hangar = { from: "main", sel: RJ.settings.aircraft, yaw: 0.6, pitch: 0.22, dist: 1, drag: null, auto: true };
   UI.openHangar = function (from) {
     const h = UI.hangar;
     h.from = from;

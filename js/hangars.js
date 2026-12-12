@@ -240,7 +240,7 @@
 
   /* ---------------- people ---------------- */
   const SKIN = [0xe0b494, 0xc68b62, 0x8d5a3b, 0xf1c9a5, 0x6b432a];
-  function person(o) {
+  function personOld(o) {
     o = o || {};
     const g = grp(o.x, 0, o.z, o.ry || 0, o.p), suit = std(o.suit || 0x3c4a5a, { roughness: 0.85 }), vest = std(o.vest || 0xd8ff2a, { roughness: 0.6, emissive: o.vest || 0xd8ff2a, emissiveIntensity: 0.08 });
     const skin = std(pick(SKIN), { roughness: 0.6 }), boot = std(0x1c1a18, { roughness: 0.8 });
@@ -529,178 +529,7 @@
   const B = {};
   let LASTSKY = null;
 
-  /* ======================= PHOTO BACKDROPS =======================
-   * Real 360° photos (Poly Haven, CC0) projected onto a dome whose lower half is flattened into a floor, so the jet
-   * stands on the photo's own floor. The same photo lights the jet (reflections), and a key light is aimed from the
-   * photo's brightest light source so shadows fall the right way. */
-  const PH = H.PHOTO = {
-    airbase: { h: 3.2, gain: 0.85, fb: 0x6a6660, key: [0.91, 0.37, 0.19], kc: 0xfff4e6, ki: 0.8, grade: { exposure: 0.95, bloom: 0.25, contrast: 1.05 } },
-    bunker: { h: 3.0, look: -2.135, gain: 1.0, fb: 0x5a4c3e, key: [0.75, 0.11, 0.66], kc: 0xfff2cc, ki: 1.0, grade: { exposure: 0.9, bloom: 0.35, contrast: 1.08, tint: [1.04, 0.98, 0.94] } },
-    stealth: { h: 3.4, gain: 1.0, fb: 0x10182a, key: [0.33, 0.85, 0.41], kc: 0x9ab8ff, ki: 0.9, grade: { exposure: 0.9, bloom: 0.45, contrast: 1.12 } },
-    desert: { h: 3.6, look: -1.07, gain: 0.85, fb: 0xc4a888, key: [0.53, 0.73, 0.43], kc: 0xfff4e0, ki: 1.2, grade: { exposure: 0.95, bloom: 0.25, sat: 1.05, contrast: 1.06 } },
-    arctic: { h: 3.6, gain: 0.9, fb: 0xc8d0d8, key: [0.75, 0.37, 0.55], kc: 0xffd8b8, ki: 1.0, grade: { exposure: 0.95, bloom: 0.35 } },
-    jungle: { h: 3.4, look: -1.26, gain: 1.0, fb: 0x4a5a3a, key: [0.81, 0.51, 0.28], kc: 0xe8f0ff, ki: 1.1, grade: { exposure: 0.95, bloom: 0.3, sat: 1.08 } },
-    cave: { h: 3.2, look: 2.51, gain: 1.0, fb: 0x6a6a62, key: [-0.76, 0.44, 0.47], kc: 0xe0e8ff, ki: 1.2, grade: { exposure: 0.95, bloom: 0.3, contrast: 1.08 } },
-    carrier: { sky: true, gain: 1.0, fb: 0x8a7a78, env: 0.4 },
-    flying: { env: true },
-    scifi: { env: true }
-  };
-  H.photoOn = () => !RJ.noPhotoHangars;
-  H.photoUrl = (id) => "assets/hangars/" + id + (LITE || RJ.isTouch || PH[id].env === true ? "_2k" : "") + ".jpg";
-  const PTEX = {}, PORDER = [];
-  /** load (or reuse) a backdrop photo; cb(texture) runs once it is ready (straight away if cached) */
-  H.photoTex = function (id, cb, err) {
-    const url = H.photoUrl(id), c = PTEX[url];
-    if (c) { if (c.tex) cb(c.tex); else c.cbs.push(cb); return; }
-    const e = PTEX[url] = { tex: null, cbs: [cb] }; PORDER.push(url);
-    while (PORDER.length > 4) { const old = PORDER.shift(), o = PTEX[old]; if (o && o.tex && (!H._cur || H._cur !== old)) { o.tex.dispose(); delete PTEX[old]; } else if (o) PORDER.push(old); if (PORDER.length > 4 && PORDER.every((u) => PTEX[u] && !PTEX[u].tex)) break; }
-    new T.TextureLoader().load(url, (t) => {
-      t.generateMipmaps = false; t.minFilter = T.LinearFilter; t.magFilter = T.LinearFilter; t.wrapS = T.RepeatWrapping; t.anisotropy = 1;
-      e.tex = t; for (const f of e.cbs) try { f(t); } catch (x) { console.warn(x); } e.cbs = [];
-    }, undefined, () => { delete PTEX[url]; if (err) err(); });
-  };
-  const DOME_VS = "varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
-  const DOME_FS = "uniform sampler2D map; uniform float k, rdy; uniform vec3 fb, add; varying vec3 vD; void main(){ vec3 d = normalize(vD); float az = abs(d.x) + abs(d.z) < 1e-5 ? 0.0 : atan(d.z, d.x); vec2 uv = vec2(az * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); vec3 c = mix(fb, texture2D(map, uv).rgb, rdy); gl_FragColor = vec4(c * k + add, 1.0); }";
-  /** a bounded copy of a photo for the reflection map: values can't exceed gain, so the PMREM can't overflow */
-  H.envScene = function (t, gain) {
-    // a plain textured sphere (a custom shader here came out NaN in the older engine's reflection bake); z is flipped so
-    // the sphere's own UVs line up with the dome's photo mapping
-    const geo = new T.SphereGeometry(50, 64, 32); geo.scale(1, 1, -1);
-    const sc = new T.Scene(), m = new T.Mesh(geo, new T.MeshBasicMaterial({ map: t, side: T.DoubleSide, depthWrite: false, fog: false, toneMapped: false, color: new T.Color(gain, gain, gain) }));
-    sc.add(m); return sc;
-  };
-  /** the photo dome. ground>0: flatten the lower half into a floor that far below the photo's camera */
-  function photoDome(id, rad, ground) {
-    const p = PH[id], geo = new T.SphereGeometry(rad, LITE ? 72 : 128, LITE ? 36 : 64);
-    if (ground) {
-      const pos = geo.attributes.position, v = new T.Vector3(), y1 = -ground * 1.5;
-      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); if (v.y < 0) { v.multiplyScalar(v.y < y1 ? -ground / v.y : 1 - (v.y * v.y) / (3 * y1 * y1)); pos.setXYZ(i, v.x, v.y, v.z); } }
-      geo.computeBoundingSphere();
-    }
-    const blank = new T.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true;
-    const mat = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { map: { value: blank }, k: { value: 1 }, rdy: { value: 0 }, fb: { value: new T.Color(p.fb) }, add: { value: new T.Color(0, 0, 0) } }, vertexShader: DOME_VS, fragmentShader: DOME_FS });
-    const m = new T.Mesh(geo, mat); m.position.y = ground || 0; m.renderOrder = -10; m.frustumCulled = false; m.name = "photoDome"; G.add(m);
-    const ph = { id, dome: m, gain: p.gain, envGain: p.env || 0.55, tex: null, onReady: [] };
-    H.photoTex(id, (t) => { mat.uniforms.map.value = t; ph.tex = t; blank.dispose(); let a = 0; const fade = (dt) => { a = Math.min(1, a + dt * 2.5); mat.uniforms.rdy.value = a; }; ph.fade = fade; for (const f of ph.onReady) f(t); ph.onReady = []; });
-    return ph;
-  }
-  /** shadows from the key light land on the photo's floor */
-  function catcher(size) {
-    const m = new T.Mesh(new T.PlaneGeometry(size, size), new T.ShadowMaterial({ opacity: LITE ? 0.4 : 0.5 })); m.rotation.x = -PI / 2; m.position.y = 0.01; m.receiveShadow = true; m.renderOrder = -5; G.add(m); return m;
-  }
-  /** shared shell for the photo hangars: dome + shadow catcher + lighting from the photo */
-  function photoRoom(id, R, S, o) {
-    const p = PH[id], h = p.h * Math.max(1, S / 10), rad = Math.max(h * 20, S * 9); // dome about the size of the real room, so its walls stand up instead of smearing across the floor
-    const ph = photoDome(id, rad, h); catcher(Math.max(S * 8, 80));
-    const kd = new T.Vector3(...p.key).normalize(); if (kd.y < 0.35) { kd.y = 0.35; kd.normalize(); }
-    const fbc = new T.Color(p.fb), sky = fbc.clone().lerp(new T.Color(p.kc), 0.4);
-    const cfg = Object.assign({ photo: ph, bg: p.fb, fog: [p.fb, rad * 3, rad * 10], hemi: [sky.getHex(), fbc.clone().multiplyScalar(0.6).getHex(), 0.22], key: [p.kc, p.ki, [kd.x * R * 2, kd.y * R * 2, kd.z * R * 2]], rim: [p.kc, 0.35, [-kd.x * R, R * 0.6, -kd.z * R]], grade: p.grade, maxR: rad * 0.6, look: p.look != null ? p.look : Math.atan2(p.key[0], p.key[2]) + 0.9, ceil: h * 3.2, mirror: false }, o || {});
-    return cfg;
-  }
-  /** light-only alarm: rotating coloured light sweeping the room, room dims, klaxon */
-  function lightAlarm(name, col, pos, a, b, dur, first) {
-    const lfx = LFX, l = new T.PointLight(col, 0, 120, 1.2); l.position.copy(pos); G.add(l); let n = -1;
-    evt(name, a, b, dur, (k) => {
-      if (k >= 1) { l.intensity = 0; lfx.k = 1; lfx.flash = 0; n = -1; return; }
-      const c = k * dur * 1.5, on = c % 1 < 0.5; l.intensity = on ? 7 : 0.5; lfx.k = 0.45; lfx.flash = on ? 0.35 : 0; lfx.flashCol = col;
-      if ((c | 0) !== n) { n = c | 0; sfx(() => blip(760, 590, 0.45, 0.05, "square", 900)); }
-    }, first);
-  }
-  const PB = {};
-  PB.airbase = (R, S) => {
-    const cfg = photoRoom("airbase", R, S, { reveal: "lights", amb: "hangar" });
-    if (!LITE) points(260, [-S * 3, S * 3, 1, S * 2, -S * 3, S * 3], { v: [0.05, 0.02, 0], jit: 0.06, size: 0.07, rgb: "255,240,210", op: 0.45, add: true, swirl: 0.05 });
-    trophies(-S * 1.9, -S * 1.4, 0.5, 1);
-    lightAlarm("Scramble alarm", 0xffa020, new T.Vector3(0, S * 1.6, -S * 1.5), 30, 50, 6, 9);
-    return cfg;
-  };
-  PB.bunker = (R, S) => {
-    const cfg = photoRoom("bunker", R, S, { reveal: "lights", amb: "bunker" });
-    if (!LITE) points(200, [-S * 3, S * 3, 0.5, S * 1.6, -S * 3, S * 3], { v: [0.02, 0.01, 0.04], jit: 0.04, size: 0.06, rgb: "255,210,170", op: 0.4, add: true, swirl: 0.04 });
-    trophies(-S * 1.8, S * 1.4, PI - 0.5, 1);
-    lightAlarm("Red alert", 0xff2010, new T.Vector3(S * 0.5, S * 1.4, -S * 1.2), 28, 45, 6, 10);
-    return cfg;
-  };
-  PB.stealth = (R, S) => {
-    const cfg = photoRoom("stealth", R, S, { reveal: "lights", amb: "stealth" });
-    if (!LITE) points(220, [-S * 3, S * 3, 0.5, S * 2, -S * 3, S * 3], { v: [0.03, 0.01, 0.02], jit: 0.04, size: 0.06, rgb: "170,200,255", op: 0.45, add: true, swirl: 0.05 });
-    // a blue light ring on the floor round the parking spot
-    const ring = new T.Mesh(new T.RingGeometry(S * 1.55, S * 1.62, 96), basic(0x3a8aff, { transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false })); ring.rotation.x = -PI / 2; ring.position.y = 0.03; G.add(ring);
-    anim((dt, t) => { ring.material.opacity = 0.55 + Math.sin(t * 1.6) * 0.25; });
-    trophies(-S * 1.9, -S * 1.3, 0.5, 1);
-    const lfxS = LFX, sLt = new T.SpotLight(0xe8f4ff, 0, S * 12, 0.2, 0.45, 1); sLt.position.set(-S * 2.5, S * 2.6, -S * 2.2); G.add(sLt); G.add(sLt.target);
-    const cone = beam(0, 0, 0, 1, 0.08, 1, 0xcfe4ff, 0); cone.visible = false;
-    evt("Searchlight", 18, 32, 6.5, (k) => {
-      if (k >= 1) { sLt.intensity = 0; cone.visible = false; lfxS.k = 1; return; }
-      const w = Math.min(1, k * 6, (1 - k) * 6);
-      if (!cone.visible) sfx(() => { blip(90, 60, 0.4, 0.1, "square", 200); });
-      sLt.intensity = 4 * w; lfxS.k = 1 - 0.6 * w;
-      sLt.target.position.set(-S * 2 + S * 4 * k, 0, Math.sin(k * PI * 2) * S * 0.6);
-      const d = sLt.target.position.clone().sub(sLt.position), len = d.length();
-      cone.visible = true; cone.position.copy(sLt.position); cone.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), d.normalize());
-      cone.scale.set(len * 0.2, len, len * 0.2); cone.material.opacity = 0.14 * w;
-    }, 7);
-    return cfg;
-  };
-  PB.desert = (R, S) => {
-    const cfg = photoRoom("desert", R, S, { reveal: "taxi", amb: "desert" });
-    if (!LITE) points(400, [-S * 5, S * 5, 0, 2.5, -S * 5, S * 5], { v: [4, 0.2, 1.2], jit: 1.0, size: 0.1, rgb: "220,190,140", op: 0.45 });
-    trophies(-S * 2.0, -S * 0.4, 0.9, 1);
-    const nD = LITE ? 150 : 420, dP = new Float32Array(nD * 3), dD = []; for (let i = 0; i < nD; i++) dD.push([rnd() * PI * 2, rnd(), rr(0.6, 1.5)]);
-    const dGeo = new T.BufferGeometry(); dGeo.setAttribute("position", new T.BufferAttribute(dP, 3));
-    softTex["205,170,125"] = softTex["205,170,125"] || tex(softC("205,170,125"));
-    const twister = new T.Points(dGeo, new T.PointsMaterial({ size: 4, map: softTex["205,170,125"], transparent: true, opacity: 0, depthWrite: false })); twister.frustumCulled = false; G.add(twister);
-    const D = S * 5;
-    evt("Dust twister", 25, 40, 12, (k) => {
-      if (k >= 1) { twister.material.opacity = 0; return; }
-      if (twister.material.opacity === 0) sfx(() => swell(520, 11, 0.25, 1.2));
-      twister.material.opacity = 0.55 * Math.min(1, k * 5, (1 - k) * 5);
-      const cx = -D + D * 2 * k, cz = -D * 0.9, tt = k * 12;
-      for (let i = 0; i < nD; i++) { const [a0, h, sp] = dD[i], y = h * S * 2.5, r = 1.5 + y * 0.3 + Math.sin(tt + h * 6) * 1.5, a = a0 + tt * sp * 3; dP[i * 3] = cx + Math.cos(a) * r + Math.sin(y * 0.1 + tt) * 3; dP[i * 3 + 1] = y; dP[i * 3 + 2] = cz + Math.sin(a) * r; }
-      dGeo.attributes.position.needsUpdate = true;
-    }, 8);
-    return cfg;
-  };
-  PB.arctic = (R, S) => {
-    const cfg = photoRoom("arctic", R, S, { reveal: "taxi", amb: "arctic" });
-    points(LITE ? 300 : 900, [-S * 4, S * 4, 0, S * 2.5, -S * 4, S * 4], { v: [0.6, -1.2, 0.3], jit: 0.4, size: 0.09, rgb: "255,255,255", op: 0.85 });
-    trophies(S * 1.9, S * 1.3, PI - 0.4, 1);
-    const lfxA = LFX, gust = points(LITE ? 400 : 1400, [-S * 4, S * 4, 0, S * 2.5, -S * 4, S * 4], { v: [6, -1.5, 4], jit: 2.5, size: 0.2, rgb: "255,255,255", op: 0 });
-    let gOn = false;
-    evt("Snowstorm", 25, 45, 10, (k) => {
-      const w = k >= 1 ? 0 : Math.sin(PI * k); gust.material.opacity = 0.9 * w; lfxA.fog = 1 - 0.75 * w; lfxA.k = 1 - 0.3 * w; lfxA.flash = 0.25 * w; lfxA.flashCol = 0xffffff;
-      if (!gOn && k < 1) { gOn = true; sfx(() => { swell(600, 9, 0.35, 1.5); swell(240, 8, 0.25); }); } if (k >= 1) gOn = false;
-    }, 9);
-    return cfg;
-  };
-  PB.jungle = (R, S) => {
-    const cfg = photoRoom("jungle", R, S, { reveal: "taxi", amb: "jungle" });
-    rain(LITE ? 200 : 700, [-S * 4, S * 4, 0, S * 3, -S * 4, S * 4], 14, 0xc8d4dc, 0.35, 1.5);
-    if (!LITE) points(120, [-S * 3, S * 3, 0.5, S * 1.5, -S * 3, S * 3], { v: [0.1, 0.05, 0], jit: 0.2, size: 0.07, rgb: "220,255,150", op: 0.8, add: true, swirl: 0.3 });
-    trophies(-S * 1.9, S * 1.3, PI - 0.3, 1);
-    const flash = new T.HemisphereLight(0xdfe8ff, 0x222222, 0); G.add(flash);
-    const lfxJ = LFX; let struck = false;
-    evt("Lightning", 10, 22, 2.4, (k) => {
-      if (k >= 1) { flash.intensity = 0; lfxJ.flash = 0; struck = false; return; }
-      if (!struck) { struck = true; setTimeout(() => sfx(() => { swell(70, 4.5, 0.45); blip(110, 38, 1.8, 0.1, "sawtooth", 180); }), 900); }
-      const tt = k * 2.4, lit = tt < 0.08 || (tt > 0.16 && tt < 0.27) || (tt > 0.36 && tt < 0.42);
-      flash.intensity = lit ? 3 : 0; lfxJ.flash = lit ? 0.9 : 0; lfxJ.flashCol = 0xdfe8ff;
-    }, 5);
-    return cfg;
-  };
-  PB.cave = (R, S) => {
-    const cfg = photoRoom("cave", R, S, { reveal: "taxi", amb: "cave" });
-    if (!LITE) points(220, [-S * 3, S * 3, 0.5, S * 2, -S * 3, S * 3], { v: [0, 0.03, -0.1], jit: 0.05, size: 0.06, rgb: "255,230,190", op: 0.5, add: true, swirl: 0.05 });
-    trophies(-S * 1.9, S * 1.2, PI - 0.4, 1);
-    const hostV = G; let fj = null; const D = S * 9;
-    evt("Fly-by", 22, 40, 4.5, (k) => {
-      if (!fj) fj = flyJet(hostV, ["f16", "f15c", "f22"]);
-      if (k >= 1) { fj.visible = false; return; }
-      if (!fj.visible) sfx(() => { swell(220, 3.8, 0.38); blip(760, 200, 3.2, 0.05, "sawtooth", 900); });
-      fj.visible = true; fj.position.set(-D + D * 2 * k, S * 1.6 + Math.sin(k * 3) * 2, -D * 0.8); aim(fj, -PI / 2, 0, -0.5);
-    }, 8);
-    return cfg;
-  };
+
 
   B.airbase = (R, S) => {
     const L = R * 1.2, Hc = Math.max(16, R * 0.62);
@@ -843,7 +672,7 @@
       for (let i = 0; i < 5; i++) box(R * 0.94, 0.35, 0.5, doorM, 0, 1 + i * Hc * 0.2, 1.0, d);
       box(0.5, Hc * 0.98, 0.1, hz, -sx * R * 0.46, Hc * 0.49, 0.85, d).rotation.z = 0;
     }
-    const slit = plane(0.35, Hc * 0.95, basic(0xfff4dc, { toneMapped: false }), 0, Hc * 0.48, -L + 0.0); beam(0, Hc * 0.5, -L + 0.3, L * 0.9, 0.3, 4, 0xfff0d0, 0.08, new T.Vector3(0, -0.15, 1));
+    // (doors now rest open on the cavern beyond)
     const backW = plane(R * 2, Hc, std(0xffffff, { map: tex(vc, 2, 1), roughness: 0.9 }), 0, Hc / 2, L); backW.rotation.y = PI;
     fan(0, Hc * 0.55, L - 0.3, PI, Math.min(3, Hc * 0.2));
     // red rotating beacons + sodium lamps
@@ -871,7 +700,8 @@
     person({ x: S * 0.4, z: -S * 1.2, ry: 0.4, act: "look", vest: 0xd8ff2a, suit: 0x2a2a2a, hat: "cap", helmet: 0x2a2a2a });
     trophies(R * 0.55, L * 0.75, PI + 0.3, 1);
     alarmEvt("Red alert", 0xff2010, 0, Hc * 0.92, 0, 28, 45, 6, 8);
-    const revealFx = (k) => { const o = k < 0.18 ? k / 0.18 : k < 0.78 ? 1 : 1 - (k - 0.78) / 0.22; for (const [d, sx] of doorsB) d.position.x = sx * R * (0.48 + 0.46 * o * o * (3 - 2 * o)); };
+    const revealFx = (k) => { const o = k < 0.18 ? 0.7 + 0.3 * k / 0.18 : k < 0.78 ? 1 : 1 - 0.3 * (k - 0.78) / 0.22; for (const [d, sx] of doorsB) d.position.x = sx * R * (0.48 + 0.46 * o * o * (3 - 2 * o)); };
+    revealFx(1);
     return { reveal: "doors", revealFx, bg: 0x0c0a08, fog: [0x1a120c, R * 0.6, R * 3.5], hemi: [0xffb080, 0x1a0e08, 0.3], key: [0xffb070, 1.3, [R * 0.2, Hc * 0.95, R * 0.1]], rim: [0xff3020, 0.7, [-R, Hc * 0.5, L]], grade: { exposure: 1.0, bloom: 0.75, contrast: 1.12 }, maxR: Math.min(R, L) * 0.85, ceil: Hc, mirror: true, amb: "bunker" };
   };
 
@@ -1234,23 +1064,737 @@
   H.roomR = (size) => [40, 56, 80, 110].find((r) => r >= size * 2 + 12) || 150;
   H.lite = () => !!(RJ.isTouch || RJ.settings.quality === "low");
   H.sfx = { blip: (...a) => sfx(() => blip(...a)), swell: (...a) => sfx(() => swell(...a)) };
+  /* ======================= DETAIL KIT: jointed crew with jobs, vehicles, scenery ======================= */
+  // shared geometry/material caches for one build (H.dispose disposes them via the meshes that use them)
+  let GC = {}, MCc = {};
+  const gG = (k, f) => GC[k] || (GC[k] = f());
+  const sm = (c, o) => { const k = c + "|" + JSON.stringify(o || {}); return MCc[k] || (MCc[k] = std(c, o)); };
+  const OUTFIT = {
+    ground: { suit: 0x39424c, tops: [0xd8ff2a, 0xff7a1a, 0xd8ff2a], hat: "cranial", vest: true },
+    deck: { suit: 0x2c3440, tops: [0xf2d21c, 0x7a3cc8, 0x2e9a3a, 0xc8281e, 0xf0f0f0, 0x2a5ad8, 0x7a5030], hat: "cranial", jersey: true },
+    arctic: { suit: 0x26303c, tops: [0xff5a1a, 0x2a2f36, 0xd8ff2a, 0xc8281e], hat: "hood", bulk: 1.22, gloves: true },
+    jungle: { suit: 0x4e5a34, tops: [0x5d6a3c, 0x6e6a48, 0xd8ff2a], hat: "boonie" },
+    desert: { suit: 0xb3976a, tops: [0xc8aa7a, 0xd8ff2a, 0xb3976a], hat: "cap" },
+    stealth: { suit: 0x121418, tops: [0x15181d, 0x1d2630], hat: "none", accent: 0x3cf0ff },
+    scifi: { suit: 0xd5dbe5, tops: [0xe8ecf2, 0xa8b2c2, 0x2a3040], hat: "visor", accent: 0x3cf0ff },
+    under: { suit: 0x30343a, tops: [0xff7a1a, 0xd8ff2a, 0x3a4048], hat: "helmet" },
+    alpine: { suit: 0xe6e9ee, tops: [0xd8dde4, 0xff5a1a, 0x8a96a4], hat: "hood", bulk: 1.12, gloves: true },
+  };
+  /** a jointed person (faces +z): hips > torso > head/shoulders > elbows; hips > thighs > knees */
+  function rig(o) {
+    const of = OUTFIT[o.outfit] || OUTFIT.ground, hat = o.hat || of.hat, top = o.top != null ? o.top : pick(of.tops), b = of.bulk || 1;
+    const root = grp(o.x, 0, o.z, o.ry || 0, o.p);
+    const suit = sm(o.suit || of.suit, { roughness: 0.85 }), shirt = sm(top, { roughness: 0.62, emissive: of.vest || of.jersey ? top : 0x000000, emissiveIntensity: 0.1 });
+    const skin = sm(pick(SKIN), { roughness: 0.6 }), boot = sm(0x1a1816, { roughness: 0.8 }), glove = of.gloves ? sm(0x1c1c1c, { roughness: 0.8 }) : skin;
+    const limb = gG("limb", () => { const g = new T.CylinderGeometry(0.068, 0.058, 0.45, 8); g.translate(0, -0.225, 0); return g; });
+    const ball = gG("ball", () => new T.SphereGeometry(1, 10, 8));
+    const sh = !LITE;
+    const M = (geo, mat, x, y, z, p, sx, sy, sz) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); if (sx) m.scale.set(sx, sy, sz); m.castShadow = sh; p.add(m); return m; };
+    const hips = new T.Group(); hips.position.y = 0.95; root.add(hips);
+    M(gG("pelvis", () => new T.BoxGeometry(0.36, 0.2, 0.22)), suit, 0, -0.02, 0, hips, b, 1, b);
+    const torso = new T.Group(); hips.add(torso);
+    M(gG("torso", () => { const g = new T.CylinderGeometry(0.2, 0.16, 0.56, 10); g.scale(1, 1, 0.62); return g; }), shirt, 0, 0.3, 0, torso, b, 1, b);
+    if (of.vest) { M(gG("vstripe", () => new T.BoxGeometry(0.43, 0.045, 0.27)), sm(0xe8e8e8, { emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.3 }), 0, 0.26, 0, torso, b, 1, b); }
+    if (of.accent) M(gG("accent", () => new T.BoxGeometry(0.03, 0.4, 0.26)), glow(of.accent, 1.6), 0.16 * b, 0.32, 0, torso);
+    M(ball, skin, 0, 0.6, 0, torso, 0.05, 0.06, 0.05);
+    const head = new T.Group(); head.position.y = 0.66; torso.add(head);
+    M(ball, skin, 0, 0.1, 0.01, head, 0.105, 0.125, 0.11);
+    const hm = sm(o.helmet || (hat === "cranial" ? top : 0xeeeeee), { roughness: 0.4 });
+    if (hat === "cranial") { M(gG("dome", () => new T.SphereGeometry(0.125, 12, 6, 0, PI * 2, 0, PI * 0.55)), hm, 0, 0.13, 0, head); M(gG("cup", () => new T.CylinderGeometry(0.05, 0.05, 0.05, 10)), sm(0x202020), 0.12, 0.1, 0, head).rotation.z = PI / 2; M(gG("cup"), sm(0x202020), -0.12, 0.1, 0, head).rotation.z = PI / 2; M(gG("goggle", () => new T.BoxGeometry(0.19, 0.05, 0.05)), sm(0x1a1a1a, { metalness: 0.6, roughness: 0.2 }), 0, 0.2, 0.09, head); }
+    else if (hat === "hood") { M(gG("hood", () => new T.SphereGeometry(0.15, 12, 8, 0, PI * 2, 0, PI * 0.62)), sm(top, { roughness: 0.95 }), 0, 0.09, -0.01, head); M(gG("fur", () => new T.TorusGeometry(0.11, 0.035, 6, 14)), sm(0xcfc2a8, { roughness: 1 }), 0, 0.09, 0.06, head); }
+    else if (hat === "cap") { M(gG("cap", () => new T.SphereGeometry(0.118, 12, 6, 0, PI * 2, 0, PI * 0.45)), sm(0x6a5a3a), 0, 0.12, 0, head); M(gG("brim", () => new T.BoxGeometry(0.15, 0.018, 0.11)), sm(0x6a5a3a), 0, 0.15, 0.12, head); }
+    else if (hat === "boonie") { M(gG("cap"), sm(0x5d6a3c), 0, 0.12, 0, head); M(gG("boon", () => new T.CylinderGeometry(0.2, 0.2, 0.015, 14)), sm(0x5d6a3c), 0, 0.15, 0, head); }
+    else if (hat === "helmet") { M(gG("dome"), sm(0xf2c21c, { roughness: 0.4 }), 0, 0.13, 0, head); }
+    else if (hat === "visor") { M(gG("dome"), sm(0xeef2f8, { roughness: 0.25, metalness: 0.3 }), 0, 0.12, 0, head); M(gG("visor", () => new T.BoxGeometry(0.2, 0.06, 0.04)), glow(of.accent || 0x3cf0ff, 1.5), 0, 0.12, 0.1, head); }
+    const leg = (sx) => { const th = new T.Group(); th.position.set(sx * 0.1, -0.06, 0); hips.add(th); M(limb, suit, 0, 0, 0, th, 1.3 * b, 1, 1.3 * b); const kn = new T.Group(); kn.position.y = -0.44; th.add(kn); M(limb, suit, 0, 0, 0, kn, 1.12 * b, 1, 1.12 * b); M(gG("boot", () => new T.BoxGeometry(0.13, 0.1, 0.28)), boot, 0, -0.45, 0.05, kn); return [th, kn]; };
+    const arm = (sx) => { const s = new T.Group(); s.position.set(sx * 0.25 * b, 0.55, 0); torso.add(s); M(limb, shirt, 0, 0, 0, s, 0.9 * b, 0.74, 0.9 * b); const el = new T.Group(); el.position.y = -0.33; s.add(el); M(limb, of.jersey || of.vest ? suit : shirt, 0, 0, 0, el, 0.78 * b, 0.68, 0.78 * b); const hand = new T.Group(); hand.position.y = -0.32; el.add(hand); M(ball, glove, 0, 0, 0, hand, 0.05, 0.06, 0.05); return [s, el, hand]; };
+    const P = { root, hips, torso, head, L: leg(-1), Rl: leg(1), A: arm(-1), B: arm(1), props: {} };
+    // hand props
+    const pr = o.props || [];
+    const hb = P.B[2], ha = P.A[2];
+    const prop = (k, f) => { if (pr.includes(k)) { const m = f(); m.visible = false; P.props[k] = m; } };
+    if (pr.includes("wands")) P.props.wands = { parts: [ha, hb].map((hh) => { const w = new T.Mesh(gG("wand", () => new T.CylinderGeometry(0.025, 0.025, 0.42, 6)), glow(0xff6a1a, 4)); w.position.y = -0.2; w.visible = false; hh.add(w); return w; }) };
+    prop("nozzle", () => { const m = new T.Mesh(gG("noz", () => new T.CylinderGeometry(0.04, 0.05, 0.35, 8)), sm(0x2a2a2a, { metalness: 0.6 })); m.rotation.x = PI / 2; m.position.set(0, -0.04, 0.16); hb.add(m); return m; });
+    prop("rag", () => { const m = new T.Mesh(gG("rag", () => new T.BoxGeometry(0.16, 0.03, 0.14)), sm(0xd8d0b0, { roughness: 1 })); m.position.set(0, -0.06, 0.03); hb.add(m); return m; });
+    prop("torch", () => { const g = new T.Group(); const m = new T.Mesh(gG("torch", () => new T.CylinderGeometry(0.03, 0.035, 0.22, 8)), sm(0x222222, { metalness: 0.5 })); m.rotation.x = PI / 2; g.add(m); const c = beam(0, 0, 0, 3.2, 0.03, 0.55, 0xfff2d0, LITE ? 0.08 : 0.14, null, g); c.rotation.x = -PI / 2; c.position.z = 0.1; g.position.set(0, -0.05, 0.12); hb.add(g); return g; });
+    prop("box", () => { const m = new T.Mesh(gG("cbox", () => new T.BoxGeometry(0.5, 0.36, 0.38)), sm(0x5f6a3e, { roughness: 0.8 })); m.position.set(-0.25, -0.05, 0.25); hb.add(m); return m; });
+    prop("tablet", () => { const m = new T.Mesh(gG("tab", () => new T.BoxGeometry(0.24, 0.02, 0.17)), glow(0x4ab8ff, 0.9)); m.position.set(0, -0.06, 0.1); m.rotation.x = 0.6; hb.add(m); return m; });
+    prop("wrench", () => { const m = new T.Mesh(gG("wr", () => new T.BoxGeometry(0.04, 0.3, 0.03)), sm(0xb8bcc2, { metalness: 0.9, roughness: 0.25 })); m.position.set(0, -0.12, 0.04); hb.add(m); return m; });
+    prop("shovel", () => { const g = new T.Group(); const h = new T.Mesh(gG("shh", () => new T.CylinderGeometry(0.02, 0.02, 1.2, 6)), sm(0x6a4a2a)); h.position.y = -0.4; g.add(h); const bl = new T.Mesh(gG("shb", () => new T.BoxGeometry(0.32, 0.02, 0.36)), sm(0xd03020, { metalness: 0.4 })); bl.position.set(0, -1.0, 0.1); g.add(bl); hb.add(g); return g; });
+    return P;
+  }
+  /** set a pose. t = time, ph = phase. Conventions: thigh/shoulder x < 0 swings forward (+z), knee > 0 bends back, elbow < 0 bends forward */
+  function pose(P, name, t, w) {
+    let hy = 0.95, tl = 0, ty = 0, hx = 0, hyw = 0, th = [0, 0], kn = [0, 0], sx = [0.05, 0.05], sz = [0, 0], el = [-0.15, -0.15];
+    const s1 = Math.sin(t), s2 = Math.sin(t * 2.3);
+    switch (name) {
+      case "walk": case "carry": case "push": { const sp = name === "walk" ? 1 : 0.8, a = Math.sin(t * 7 * sp) * (name === "push" ? 0.45 : 0.55); th = [a, -a]; kn = [Math.max(0, a) * 1.1 + 0.05, Math.max(0, -a) * 1.1 + 0.05]; hy = 0.95 - 0.02 + Math.abs(Math.cos(t * 7 * sp)) * 0.035;
+        if (name === "walk") { sx = [-a * 0.8, a * 0.8]; el = [-0.25, -0.25]; }
+        else if (name === "carry") { sx = [-0.75, -0.75]; el = [-1.1, -1.1]; sz = [-0.15, 0.15]; }
+        else { tl = 0.35; sx = [-1.4, -1.4]; el = [-0.2, -0.2]; }
+        break; }
+      case "idle": sx = [0.08 + s1 * 0.02, 0.06]; hyw = Math.sin(t * 0.3) * 0.4; break;
+      case "look": hx = -0.25; hyw = Math.sin(t * 0.4) * 0.3; sx = [0.05, -0.15]; break;
+      case "talk": sx = [0.1, -0.7 + s2 * 0.25]; el = [-0.2, -1.0 + Math.sin(t * 3.1) * 0.35]; sz = [0, 0.2]; hyw = Math.sin(t * 0.7) * 0.25; break;
+      case "salute": sx = [0.05, -1.2]; sz = [0, 1.0]; el = [-0.1, -2.3]; hx = -0.05; break;
+      case "point": sx = [0.05, -1.55]; el = [-0.1, -0.1]; sz = [0, Math.sin(t * 0.5) * 0.3]; break;
+      case "wands": { const k = Math.sin(t * 2.4); sz = [-1.35 - k * 0.6, 1.35 + k * 0.6]; el = [-0.6 - k * 0.5, -0.6 - k * 0.5]; sx = [-0.2, -0.2]; break; }
+      case "wipe": tl = 0.12; sx = [-0.3, -1.45 + Math.sin(t * 4) * 0.3]; sz = [0, Math.cos(t * 4) * 0.35]; el = [-0.4, -0.5 + Math.sin(t * 4) * 0.2]; hx = -0.2; break;
+      case "fuel": tl = 0.08; sx = [-0.7, -0.85]; el = [-0.9, -0.5]; break;
+      case "panel": tl = 0.1; sx = [-0.7, -0.75]; el = [-1.0 + Math.sin(t * 9) * 0.05, -0.95 + Math.sin(t * 11 + 1) * 0.05]; hx = 0.25; break;
+      case "inspect": hx = -0.45 + Math.sin(t * 0.6) * 0.1; sx = [0.05, -2.2 + Math.sin(t * 0.8) * 0.2]; el = [-0.1, -0.2]; sz = [0, Math.sin(t * 0.5) * 0.3]; hyw = Math.sin(t * 0.5) * 0.3; break;
+      case "kneel": hy = 0.56; th = [-1.45, 0.15]; kn = [1.45, 1.75]; tl = 0.25; sx = [-0.4, -1.5 + Math.sin(t * 2.6) * 0.25]; el = [-0.6, -0.3 + Math.sin(t * 5) * 0.2]; hx = -0.3; break;
+      case "under": hy = 0.5; th = [-1.6, -1.6]; kn = [2.25, 2.25]; tl = 0.45; sx = [-1.2, -2.6 + Math.sin(t * 3) * 0.15]; el = [-0.5, -0.4]; hx = -0.7; break;
+      case "shovel": { const k = Math.sin(t * 2.2); tl = 0.35 + k * 0.2; th = [-0.5, 0.25]; kn = [0.7, 0.25]; hy = 0.85; sx = [-0.9 - k * 0.3, -0.7 - k * 0.3]; el = [-0.6, -0.4]; break; }
+      case "type": sx = [-0.55, -0.55]; el = [-1.25 + Math.sin(t * 12) * 0.06, -1.25 + Math.sin(t * 13 + 2) * 0.06]; hx = 0.1; break;
+    }
+    P.hips.position.y = hy; P.torso.rotation.x = tl; P.torso.rotation.y = ty; P.head.rotation.x = hx; P.head.rotation.y = hyw;
+    P.L[0].rotation.x = th[0]; P.Rl[0].rotation.x = th[1]; P.L[1].rotation.x = kn[0]; P.Rl[1].rotation.x = kn[1];
+    P.A[0].rotation.x = sx[0]; P.B[0].rotation.x = sx[1]; P.A[0].rotation.z = -0.08 + sz[0]; P.B[0].rotation.z = 0.08 + sz[1]; P.A[1].rotation.x = el[0]; P.B[1].rotation.x = el[1];
+  }
+  const POSE_PROP = { wands: "wands", fuel: "nozzle", wipe: "rag", inspect: "torch", carry: "box", panel: "tablet", kneel: "wrench", under: "torch", shovel: "shovel" };
+  let CREW = [], AVOID = null;
+  /** crew member that works through jobs: [{x, z, look:[x,z] | face, pose, dur:[a,b]}] walking between them */
+  function worker(o) {
+    const jobs = o.jobs, props = [...new Set(jobs.map((j) => POSE_PROP[j.pose]).filter(Boolean))]; if (o.carry) props.push("box");
+    const P = rig({ outfit: o.outfit, top: o.top, x: jobs[0].x, z: jobs[0].z, p: o.p, props, helmet: o.helmet });
+    let ji = 0, st = "work", tj = rr(jobs[0].dur[0], jobs[0].dur[1]) * rnd(), route = [], ph = rnd() * 10, react = 0, cur = null;
+    const sp = o.speed || rr(1.1, 1.5);
+    const faceTo = (dx, dz, dt, k) => { const want = Math.atan2(dx, dz); let dr = want - P.root.rotation.y; while (dr > PI) dr -= PI * 2; while (dr < -PI) dr += PI * 2; P.root.rotation.y += dr * Math.min(1, dt * (k || 5)); };
+    const setProp = (name) => { const want = POSE_PROP[name] || (st === "walk" && o.carry ? "box" : null); if (cur === want) return; for (const k in P.props) { const m = P.props[k]; if (m.parts) m.parts.forEach((pp) => (pp.visible = k === want)); else m.visible = k === want; } cur = want; };
+    for (const k in P.props) if (P.props[k].parts) P.props[k].parts.forEach((pp) => (pp.visible = false));
+    const start = (j) => { route = []; const a = P.root.position, A = AVOID;
+      if (A && Math.sign(a.x || 1) !== Math.sign(j.x || 1) && Math.abs(a.z) < A.z && Math.abs(j.z) < A.z) { const zz = (a.z + j.z < 0 ? -1 : 1) * A.z * 1.08; route.push([a.x, zz], [j.x, zz]); }
+      route.push([j.x, j.z]); st = "walk"; };
+    const me = { P, react: (s) => (react = s) };
+    anim((dt, t) => {
+      ph += dt; const j = jobs[ji];
+      if (react > 0) { react -= dt; setProp(null); faceTo(-P.root.position.x, -P.root.position.z, dt, 3); pose(P, react > 1.2 && o.salute ? "salute" : "look", ph, dt); return; }
+      if (st === "walk") {
+        const tg = route[0], dx = tg[0] - P.root.position.x, dz = tg[1] - P.root.position.z, d = Math.hypot(dx, dz);
+        if (d < 0.25) { route.shift(); if (!route.length) { st = "work"; tj = rr(j.dur[0], j.dur[1]); } return; }
+        faceTo(dx, dz, dt, 6); const m = Math.min(sp * dt, d), f = Math.max(0, Math.cos(Math.atan2(dx, dz) - P.root.rotation.y));
+        P.root.position.x += Math.sin(P.root.rotation.y) * m * f; P.root.position.z += Math.cos(P.root.rotation.y) * m * f;
+        setProp(o.carry ? "carry" : null); pose(P, o.carry ? "carry" : o.push ? "push" : "walk", ph * sp * 0.75, dt);
+      } else {
+        if (j.look) faceTo(j.look[0] - P.root.position.x, j.look[1] - P.root.position.z, dt, 4); else if (j.face != null) faceTo(Math.sin(j.face), Math.cos(j.face), dt, 4);
+        setProp(j.pose); pose(P, j.pose, ph + ji, dt); tj -= dt;
+        if (tj <= 0 && jobs.length > 1) { ji = (ji + 1 + (o.random ? (rnd() * (jobs.length - 1)) | 0 : 0)) % jobs.length; start(jobs[ji]); }
+      }
+    });
+    CREW.push(me); return me;
+  }
+  /** a crew working round the jet in the middle (S = half-size of the jet's box; nose toward -z) */
+  function jetCrew(S, outfit, n, o) {
+    o = o || {}; AVOID = { x: S * 0.3, z: S * 0.95 };
+    const J = (x, z, pose, a, b, look) => ({ x, z, pose, dur: [a, b], look: look || [0, z] });
+    const ox = o.fuelX != null ? o.fuelX : S * 1.05;
+    const roles = [
+      [J(ox * 0.6, S * 0.2, "fuel", 14, 24, [0, S * 0.2]), J(ox * 0.62, S * 0.55, "panel", 6, 10, [ox, S * 0.6])],
+      [J(S * 0.32, -S * 0.55, "kneel", 8, 14, [0, -S * 0.55]), J(-S * 0.3, -S * 0.5, "kneel", 8, 12, [0, -S * 0.5]), J(S * 0.2, -S * 0.95, "wipe", 8, 12, [0, -S * 0.8])],
+      [J(-S * 0.85, S * 0.15, "inspect", 7, 12, [-S * 0.6, S * 0.1]), J(-S * 0.25, S * 1.12, "inspect", 7, 11, [0, S * 0.85]), J(S * 0.85, S * 0.2, "inspect", 6, 10, [S * 0.6, S * 0.1])],
+      [J(0, -S * 1.75, "wands", 10, 18, [0, 0]), J(S * 0.45, -S * 1.75, "idle", 3, 5, [0, 0])],
+      [J(S * 1.15, S * 1.05, "talk", 6, 10, [S * 1.35, S * 0.85]), J(S * 1.0, -S * 0.15, "panel", 6, 9, [S * 1.3, -S * 0.2])],
+      [J(S * 1.35, S * 0.85, "talk", 6, 10, [S * 1.15, S * 1.05]), J(-S * 1.2, S * 0.9, "idle", 3, 6, [0, 0])],
+      [J(-S * 0.12, S * 0.3, "under", 9, 14, [0, S * 0.1]), J(-S * 0.7, -S * 0.2, "wipe", 7, 11, [-S * 0.5, -S * 0.2])],
+      [J(-S * 1.4, -S * 0.6, "idle", 2, 3, [0, 0]), J(S * 0.6, S * 0.55, "idle", 1, 2, [0, S * 0.4]), J(S * 1.4, -S * 0.9, "idle", 1, 2, [0, 0])],
+    ];
+    const N = Math.min(roles.length, LITE ? Math.min(n, 4) : n), out = [];
+    for (let i = 0; i < N; i++) out.push(worker({ outfit, jobs: roles[i], carry: i === 7, salute: i === 3 || i === 4, top: o.tops ? o.tops[i % o.tops.length] : undefined }));
+    // a fuel hose from the bowser to the jet's wing root
+    if (o.hose) { const [hx, hz] = o.hose; const c = new T.CatmullRomCurve3([V(hx, 0.9, hz), V((hx + ox * 0.6) / 2, 0.08, (hz + S * 0.2) / 2), V(ox * 0.6 + 0.3, 0.06, S * 0.25), V(ox * 0.6 - 0.1, 1.0, S * 0.2)]); mesh(new T.TubeGeometry(c, 30, 0.05, 6), sm(0x111111, { roughness: 0.7 }), 0, 0, 0); }
+    return out;
+  }
+  const V = (x, y, z) => new T.Vector3(x, y, z);
+  /** instanced copies of one mesh: list of [x, y, z, scale, ry, (sy)] */
+  function inst(geo, mat, list, shadow) {
+    const m = new T.InstancedMesh(geo, mat, list.length), o = new T.Object3D();
+    list.forEach((e, i) => { o.position.set(e[0], e[1], e[2]); o.rotation.set(0, e[4] || 0, 0); o.scale.set(e[3], e[5] || e[3], e[3]); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.castShadow = !!shadow && !LITE; m.receiveShadow = !!shadow; G.add(m); return m;
+  }
+  /** cheap pine/fir: two stacked cones + trunk, instanced */
+  function pines(list, col, snow) {
+    const cone = new T.ConeGeometry(1, 1, 7); cone.translate(0, 0.5, 0);
+    const c1 = cone.clone(); c1.scale(2.2, 3.2, 2.2); c1.translate(0, 1.2, 0); const c2 = cone.clone(); c2.scale(1.6, 2.6, 1.6); c2.translate(0, 3.0, 0); const c3 = cone.clone(); c3.scale(1.0, 2.0, 1.0); c3.translate(0, 4.6, 0);
+    const tr = new T.CylinderGeometry(0.18, 0.25, 1.4, 5); tr.translate(0, 0.7, 0);
+    inst(tr, sm(0x4a3626, { roughness: 1 }), list);
+    const fm = sm(col || 0x24452c, { roughness: 0.95, flatShading: true });
+    for (const g of [c1, c2, c3]) inst(g, fm, list);
+    if (snow) { const sc = c3.clone(); sc.scale(1.02, 0.5, 1.02); sc.translate(0, 3.0, 0); inst(sc, sm(0xf2f6fa, { roughness: 0.8, flatShading: true }), list); }
+  }
+  /** scatter positions in a ring sector (around the origin), avoiding |x|<keep.x && |z|<keep.z */
+  function scatter(n, r0, r1, a0, arc, f) { const out = []; for (let i = 0; i < n; i++) { const a = a0 + rnd() * arc, r = r0 + Math.sqrt(rnd()) * (r1 - r0); out.push(f ? f(Math.sin(a) * r, -Math.cos(a) * r) : [Math.sin(a) * r, 0, -Math.cos(a) * r, rr(0.7, 1.4), rnd() * 6]); } return out; }
+  /** faceted terrain ring: height grows outward, coloured by height (rock → snow) */
+  function terrain(r0, r1, a0, arc, hmax, o) {
+    o = o || {}; const nA = o.nA || (LITE ? 60 : 110), nR = o.nR || (LITE ? 10 : 18), pos = [], col = [], idx = [];
+    const ph = [rnd() * 9, rnd() * 9, rnd() * 9, rnd() * 9], c0 = new T.Color(o.low || 0x5a5248), c1 = new T.Color(o.mid || 0x6e665c), c2 = new T.Color(o.snow || 0xf4f7fb), tmp = new T.Color();
+    for (let i = 0; i <= nR; i++) for (let j = 0; j <= nA; j++) {
+      const u = i / nR, a = a0 + arc * (j / nA), r = r0 + (r1 - r0) * Math.pow(u, 1.15);
+      const n = 0.5 + 0.3 * Math.sin(a * 5 + ph[0]) * Math.sin(u * 3 + ph[1]) + 0.22 * Math.sin(a * 13 + ph[2] + u * 4) + 0.12 * Math.sin(a * 29 + ph[3] - u * 7) + 0.06 * (rnd() - 0.5);
+      const ramp = Math.pow(Math.min(1, u * 1.25), o.pow || 1.3), h = (o.base || 0) + hmax * ramp * Math.max(0.05, n) * (o.peaks ? 0.6 + 0.4 * Math.abs(Math.sin(a * 3.3 + ph[1])) : 1);
+      pos.push(Math.sin(a) * r, h, -Math.cos(a) * r);
+      const k = h / (hmax + 1e-6); tmp.copy(c0).lerp(c1, Math.min(1, k * 2)); if (k > (o.snowLine == null ? 0.55 : o.snowLine)) tmp.lerp(c2, Math.min(1, (k - (o.snowLine == null ? 0.55 : o.snowLine)) * 6));
+      if (o.sand) tmp.copy(c0).lerp(c1, 0.5 + 0.5 * Math.sin(a * 40 + u * 20) * 0.5 + k * 0.5);
+      col.push(tmp.r, tmp.g, tmp.b);
+      if (i < nR && j < nA) { const q = i * (nA + 1) + j; idx.push(q, q + nA + 1, q + 1, q + 1, q + nA + 1, q + nA + 2); }
+    }
+    const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new T.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    const m = new T.Mesh(geo, std(0xffffff, { vertexColors: true, flatShading: !o.smooth, roughness: 0.95, side: T.DoubleSide })); m.receiveShadow = true; G.add(m);
+    if (o.trees) { const L = [], sl = o.snowLine == null ? 0.55 : o.snowLine; for (let i = 0; i < o.trees * 3 && L.length < o.trees; i++) { const v = (rnd() * pos.length / 3) | 0, y = pos[v * 3 + 1], kk = (y - (o.base || 0)) / hmax; if (kk > 0.03 && kk < sl * 0.8) L.push([pos[v * 3] + rr(-3, 3), y - 0.6, pos[v * 3 + 2] + rr(-3, 3), rr(1.6, 3.6), rnd() * 6]); } if (L.length) pines(L, o.treeCol, o.treeSnow); }
+    return m;
+  }
+  /** lattice mast with a blinking red light on top */
+  function mast(x, z, h, p, y) {
+    const g = grp(x, y || 0, z, rnd(), p), m = sm(0xb8bcc2, { metalness: 0.7, roughness: 0.4 }), w = Math.max(0.6, h * 0.04);
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const c = cyl(0.06, 0.08, h, m, a * w, h / 2, b * w, g, 5); c.castShadow = false; }
+    for (let y2 = 2; y2 < h; y2 += 2.5) for (let k = 0; k < 4; k++) { const bb = box(w * 2, 0.05, 0.05, m, 0, y2, (k % 2 ? 1 : -1) * w, g, k > 1 ? PI / 2 : 0); bb.castShadow = false; if (k > 1) bb.position.set((k % 2 ? 1 : -1) * w, y2, 0); }
+    const lm = basic(0xff2a10); mesh(gG("redl", () => new T.SphereGeometry(0.25, 8, 6)), lm, 0, h + 0.3, 0, g, false);
+    const ph = rnd() * 3; anim((dt, t) => { lm.color.setHex((t + ph) % 1.6 < 0.25 ? 0xff2a10 : 0x2a0805); });
+    return g;
+  }
+  /** rotating radar: dish or a long bar array */
+  function radar(x, y, z, s, kind, p) {
+    const g = grp(x, y, z, 0, p), m = sm(0xe4e6e8, { roughness: 0.45, metalness: 0.3 });
+    cyl(0.4 * s, 0.6 * s, 1.6 * s, sm(0x6a7078, { metalness: 0.6 }), 0, 0.8 * s, 0, g, 10);
+    const head = grp(0, 1.7 * s, 0, rnd() * 6, g);
+    if (kind === "bar") { box(5 * s, 1.1 * s, 0.25 * s, m, 0, 0.6 * s, 0, head); box(5.2 * s, 0.1 * s, 0.6 * s, sm(0x8a8f96, { metalness: 0.6 }), 0, 0, 0, head); }
+    else { const d = mesh(gG("dish", () => new T.SphereGeometry(1, 18, 8, 0, PI * 2, 0, 0.75)), m, 0, 1.2 * s, 0, head); d.scale.set(2 * s, 2 * s, 0.8 * s); d.rotation.x = -PI / 2 - 0.3; cyl(0.05 * s, 0.05 * s, 1.8 * s, m, 0, 1.35 * s, 0.7 * s, head, 6).rotation.x = -0.9; }
+    const sp = rr(0.5, 0.9); anim((dt) => { head.rotation.y += dt * sp; });
+    return g;
+  }
+  /** a searchlight: lamp housing + additive beam sweeping back and forth */
+  function searchlight(x, y, z, col, yaw0, swing, pitch, len, p) {
+    const g = grp(x, y, z, 0, p); cyl(0.5, 0.6, 0.9, sm(0x2a2e34, { metalness: 0.6 }), 0, 0, 0, g, 10).rotation.x = PI / 2;
+    const b = beam(0, 0, 0, len || 160, 0.4, (len || 160) * 0.08, col || 0xdfe8ff, LITE ? 0.05 : 0.09, null, g);
+    const ph = rnd() * 6, d = new T.Vector3();
+    anim((dt, t) => { const a = yaw0 + Math.sin(t * 0.25 + ph) * (swing || 0.6), e = (pitch || 0.35) + Math.sin(t * 0.17 + ph) * 0.1; d.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); b.quaternion.setFromUnitVectors(UPV.clone().negate(), d); g.children[0].lookAt(g.position.clone().add(d)); });
+    return b;
+  }
+  /** helicopter on a slow orbit (cx, cy, cz, radius, speed rad/s) */
+  function heli(cx, cy, cz, rad, spd, col, p) {
+    const g = grp(cx, cy, cz, 0, p), m = sm(col || 0x4a5240, { roughness: 0.6, metalness: 0.2 }), dk = sm(0x1a1c1e);
+    const body = mesh(gG("hb", () => new T.SphereGeometry(1, 12, 8)), m, 0, 0, 0, g); body.scale.set(1.3, 1.3, 2.6);
+    box(0.3, 0.35, 6, m, 0, 0.35, 4.6, g); box(0.15, 1.6, 1.0, m, 0, 1.1, 7.4, g);
+    mesh(gG("hcan", () => new T.SphereGeometry(1, 10, 6, 0, PI * 2, 0, PI / 2)), sm(0x203040, { metalness: 0.8, roughness: 0.1 }), 0, 0.15, -1.6, g).scale.set(1.0, 0.9, 1.1);
+    for (const sx of [-1, 1]) box(0.1, 0.1, 3.6, dk, sx * 1.0, -1.5, 0, g);
+    const rot = grp(0, 1.5, 0, 0, g); box(11, 0.06, 0.35, dk, 0, 0, 0, rot); box(0.35, 0.06, 11, dk, 0, 0, 0, rot);
+    const tr = grp(0.2, 1.2, 7.4, 0, g); box(0.05, 2.2, 0.2, dk, 0, 0, 0, tr);
+    const lm = basic(0xff3010); mesh(gG("redl", () => new T.SphereGeometry(0.25, 8, 6)), lm, 0, -1.2, 0, g, false);
+    const ph = rnd() * 6;
+    anim((dt, t) => { const a = t * spd + ph; g.position.set(cx + Math.sin(a) * rad, cy + Math.sin(t * 0.3 + ph) * 4, cz - Math.cos(a) * rad); g.rotation.y = -a + (spd > 0 ? -PI / 2 : PI / 2); g.rotation.z = Math.sign(spd) * 0.15; rot.rotation.y += dt * 28; tr.rotation.x += dt * 40; lm.color.setHex(t % 1.2 < 0.15 ? 0xff3010 : 0x300805); });
+    return g;
+  }
+  /** small quad drone orbiting / bobbing */
+  function drone(cx, cy, cz, rad, spd, col, p) {
+    const g = grp(cx, cy, cz, 0, p), m = sm(0x2a2e36, { metalness: 0.6, roughness: 0.35 });
+    box(0.7, 0.18, 0.7, m, 0, 0, 0, g); const rs = [];
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { box(0.5, 0.05, 0.06, m, a * 0.35, 0.02, b * 0.35, g, PI / 4 * a * b); const r = cyl(0.28, 0.28, 0.02, sm(0x111111, { transparent: true, opacity: 0.5 }), a * 0.55, 0.1, b * 0.55, g, 12); rs.push(r); }
+    const lm = glow(col || 0x3cf0ff, 3); mesh(gG("dl", () => new T.SphereGeometry(0.08, 8, 6)), lm, 0, -0.1, 0.36, g, false);
+    const ph = rnd() * 6;
+    anim((dt, t) => { const a = t * spd + ph; g.position.set(cx + Math.sin(a) * rad, cy + Math.sin(t * 1.3 + ph) * 0.6, cz - Math.cos(a) * rad * 0.7); g.rotation.y = -a; g.rotation.z = 0.12; for (const r of rs) r.rotation.y += dt * 40; });
+    return g;
+  }
+  /** drive an object round a closed polyline [[x,z],...] at speed m/s */
+  function drive(obj, pts, speed, y) {
+    let i = 0, d = 0; const segs = pts.map((p, k) => { const q = pts[(k + 1) % pts.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]); });
+    anim((dt) => { d += speed * dt; while (d > segs[i]) { d -= segs[i]; i = (i + 1) % pts.length; } const p = pts[i], q = pts[(i + 1) % pts.length], k = d / segs[i];
+      obj.position.set(p[0] + (q[0] - p[0]) * k, y || 0, p[1] + (q[1] - p[1]) * k); const want = Math.atan2(q[0] - p[0], q[1] - p[1]) + PI; let dr = want - obj.rotation.y; while (dr > PI) dr -= PI * 2; while (dr < -PI) dr += PI * 2; obj.rotation.y += dr * Math.min(1, dt * 3); });
+  }
+  /** a windsock on a pole */
+  function windsock(x, z, p) {
+    const g = grp(x, 0, z, 0, p); cyl(0.08, 0.1, 7, sm(0xd8d8d8, { metalness: 0.6 }), 0, 3.5, 0, g, 6);
+    const c = cv(128, 32), gg = c.getContext("2d"); for (let i = 0; i < 5; i++) { gg.fillStyle = i % 2 ? "#f4f4f4" : "#ff5a12"; gg.fillRect(i * 25.6, 0, 25.6, 32); }
+    const geo = new T.CylinderGeometry(0.35, 0.18, 2.6, 12, 1, true); geo.rotateZ(PI / 2); geo.translate(1.3, 0, 0);
+    const s = mesh(geo, std(0xffffff, { map: tex(c), side: T.DoubleSide, roughness: 0.8 }), 0, 6.8, 0, g);
+    const ph = rnd() * 6; anim((dt, t) => { s.rotation.y = -0.6 + Math.sin(t * 0.5 + ph) * 0.25; s.rotation.z = -0.1 + Math.sin(t * 2.3 + ph) * 0.06; });
+  }
+  /** a lit window texture for buildings */
+  let winT = null;
+  function windowsC(lit) { const c = cv(128, 256), g = c.getContext("2d"); g.fillStyle = "#3a3f46"; g.fillRect(0, 0, 128, 256); for (let y = 8; y < 256; y += 24) for (let x = 6; x < 128; x += 20) { const on = rnd() < lit; g.fillStyle = on ? `rgba(255,${200 + rnd() * 40 | 0},140,${0.6 + rnd() * 0.4})` : "rgba(20,28,40,0.9)"; g.fillRect(x, y, 12, 14); } return c; }
+  function building(x, z, w, d, h, o) {
+    o = o || {}; if (!winT) winT = tex(windowsC(o.lit == null ? 0.35 : o.lit));
+    const t2 = winT.clone(); t2.needsUpdate = true; t2.repeat.set(Math.max(1, w / 6), Math.max(1, h / 12));
+    const g = grp(x, 0, z, o.ry || 0, o.p);
+    box(w, h, d, std(0xffffff, { color: o.col || 0x9a9ea4, map: t2, emissiveMap: t2, emissive: 0xffffff, emissiveIntensity: o.glow == null ? 0.35 : o.glow, roughness: 0.7 }), 0, h / 2, 0, g);
+    box(w * 1.02, 0.6, d * 1.02, sm(0x4a4e54), 0, h + 0.3, 0, g);
+    if (o.roof !== false) { box(w * 0.2, 1.4, d * 0.2, sm(0x8a8e94, { metalness: 0.5 }), w * 0.25, h + 1.2, 0, g); }
+    return g;
+  }
+  /** a control tower (cab with tinted glass, lit inside) */
+  function tower(x, z, h, p) {
+    const g = grp(x, 0, z, rnd() * 6, p), c = sm(0xb8b4ac, { roughness: 0.8 });
+    cyl(2.4, 3.0, h, c, 0, h / 2, 0, g, 12);
+    cyl(5.2, 4.2, 1.2, c, 0, h + 0.6, 0, g, 12);
+    cyl(5.0, 5.4, 3.6, std(0x5a8ab0, { metalness: 0.8, roughness: 0.08, emissive: 0x4a6a80, emissiveIntensity: 0.25, transparent: true, opacity: 0.85 }), 0, h + 3, 0, g, 12);
+    cyl(5.8, 5.8, 0.6, sm(0x6a6e74, { metalness: 0.6 }), 0, h + 5.1, 0, g, 12);
+    radar(0, h + 5.4, 0, 0.9, "dish", g); mast(2.5, 1.5, 6, g, h + 5.4);
+    return g;
+  }
+  /** catwalk between two points at height y: grated deck, railings, posts, hanger rods */
+  function catwalk(x0, z0, x1, z1, y, p, hang) {
+    const len = Math.hypot(x1 - x0, z1 - z0), g = grp((x0 + x1) / 2, y, (z0 + z1) / 2, Math.atan2(x1 - x0, z1 - z0), p), m = sm(0x5a6068, { metalness: 0.7, roughness: 0.45 }), rail = sm(0xe0b21c, { metalness: 0.4, roughness: 0.5 });
+    box(1.6, 0.08, len, m, 0, 0, 0, g); for (const sx of [-0.78, 0.78]) { box(0.05, 0.05, len, rail, sx, 1.05, 0, g); box(0.04, 0.04, len, rail, sx, 0.55, 0, g); }
+    const n = Math.max(2, Math.round(len / 3)); for (let i = 0; i <= n; i++) { const zz = -len / 2 + i * len / n; for (const sx of [-0.78, 0.78]) { const pp = box(0.05, 1.05, 0.05, rail, sx, 0.52, zz, g); pp.castShadow = false; } if (hang && i % 2 === 0) for (const sx of [-0.7, 0.7]) box(0.04, hang, 0.04, m, sx, hang / 2, zz, g).castShadow = false; }
+    return g;
+  }
+  /** an overhead travelling crane: rails along z at ±x, a bridge moving along them, trolley + hook */
+  function crane(xw, zl, y, p) {
+    const m = sm(0xe0b21c, { metalness: 0.5, roughness: 0.45 }), dk = sm(0x3a3e44, { metalness: 0.7 });
+    for (const sx of [-1, 1]) box(0.6, 0.8, zl * 2, dk, sx * xw, y, 0, p);
+    const br = grp(0, y + 0.8, 0, 0, p); box(xw * 2, 1.1, 1.0, m, 0, 0, -0.8, br); box(xw * 2, 1.1, 1.0, m, 0, 0, 0.8, br);
+    const tr = grp(0, -0.6, 0, 0, br); box(2.4, 0.9, 2.6, dk, 0, 0, 0, tr); const cable = cyl(0.04, 0.04, 1, dk, 0, 0, 0, tr, 5); const hook = box(0.6, 0.5, 0.3, m, 0, 0, 0, tr);
+    const ph = rnd() * 6;
+    anim((dt, t) => { br.position.z = Math.sin(t * 0.05 + ph) * zl * 0.7; tr.position.x = Math.sin(t * 0.08 + ph * 2) * xw * 0.6; const drop = 3 + Math.sin(t * 0.13 + ph) * 2; cable.scale.y = drop; cable.position.y = -0.45 - drop / 2; hook.position.y = -0.45 - drop; });
+    return br;
+  }
+  /** an animated wall screen (a scrolling chart) */
+  function screen(x, y, z, ry, w, h, kind, p) {
+    const t2 = tex(screenC(kind || 0)); const m = plane(w, h, basic(0xffffff, { map: t2, toneMapped: false }), x, y, z, p); m.rotation.y = ry || 0;
+    box(w + 0.2, h + 0.2, 0.12, sm(0x1a1c20, { metalness: 0.6 }), 0, 0, -0.08, m);
+    const sp = rr(0.03, 0.08); anim((dt) => { t2.offset.x += dt * sp; }); return m;
+  }
+  /** a glowing torus ring (holo) spinning */
+  function ring(x, y, z, r, col, op, tilt, spd, p) {
+    const m = mesh(new T.TorusGeometry(r, Math.max(0.03, r * 0.012), 6, 64), basic(col, { transparent: true, opacity: op || 0.6, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }), x, y, z, p, false);
+    m.rotation.x = PI / 2 + (tilt || 0); const s = spd || 0.3; anim((dt) => { m.rotation.z += dt * s; }); return m;
+  }
+  /** a burst of sparks at a point every few seconds (welding) */
+  function sparks(x, y, z, p) {
+    const n = LITE ? 20 : 50, pos = new Float32Array(n * 3), vel = new Float32Array(n * 3), life = new Float32Array(n);
+    const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(pos, 3));
+    const m = new T.Points(geo, new T.PointsMaterial({ size: 0.12, map: softTex["255,200,120"] || (softTex["255,200,120"] = tex(softC("255,200,120"))), transparent: true, blending: T.AdditiveBlending, depthWrite: false, color: 0xffc070 }));
+    m.position.set(x, y, z); m.frustumCulled = false; (p || G).add(m);
+    const lm = new T.PointLight(0x9ad0ff, 0, 18, 2); lm.position.set(x, y, z); (p || G).add(lm);
+    let on = 0, nextOn = rr(1, 4);
+    anim((dt, t) => { nextOn -= dt; if (nextOn < 0) { on = rr(0.6, 1.8); nextOn = rr(2, 6); } on -= dt; lm.intensity = on > 0 ? (Math.random() < 0.5 ? 3 : 1) : 0;
+      for (let i = 0; i < n; i++) { life[i] -= dt; if (life[i] <= 0) { if (on > 0) { life[i] = rr(0.3, 0.9); pos[i * 3] = pos[i * 3 + 1] = pos[i * 3 + 2] = 0; vel[i * 3] = rr(-3, 3); vel[i * 3 + 1] = rr(0, 4); vel[i * 3 + 2] = rr(-3, 3); } else { pos[i * 3 + 1] = -999; continue; } }
+        vel[i * 3 + 1] -= 9.8 * dt; pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt; }
+      geo.attributes.position.needsUpdate = true; });
+  }
+  /** fire truck */
+  function fireTruck(x, z, ry, p) {
+    const g = grp(x, 0, z, ry, p), r = sm(0xc8221a, { roughness: 0.4, metalness: 0.3 }), dk = sm(0x1a1a1a);
+    box(2.6, 2.2, 9, r, 0, 1.8, 0, g); box(2.5, 1.2, 2.4, sm(0x8fb0cc, { metalness: 0.9, roughness: 0.05 }), 0, 2.5, -3.6, g);
+    box(2.7, 0.3, 9.2, dk, 0, 0.75, 0, g); box(0.6, 0.6, 2, sm(0xd8d8d8, { metalness: 0.8 }), 0, 3.2, -1.6, g);
+    for (const sz of [-3.2, 0.8, 3.0]) { wheel(0.6, 0.5, -1.25, 0.6, sz, g); wheel(0.6, 0.5, 1.25, 0.6, sz, g); }
+    beacon(-0.8, 3.0, -4.2, g, 0xff2010); beacon(0.8, 3.0, -4.2, g, 0x2050ff);
+    box(2.62, 0.2, 9.02, sm(0xf2f2f2, { emissive: 0xffffff, emissiveIntensity: 0.2 }), 0, 1.4, 0, g);
+    return g;
+  }
+  /** mobile boarding stairs */
+  function stairs(x, z, ry, h, p) {
+    const g = grp(x, 0, z, ry, p), m = sm(0xe8e8e8, { metalness: 0.4, roughness: 0.4 }), dk = sm(0x3a3e44);
+    box(1.6, 0.4, 4.5, dk, 0, 0.5, 0.5, g); for (const sz of [-1.3, 2.2]) { wheel(0.3, 0.25, -0.75, 0.3, sz, g); wheel(0.3, 0.25, 0.75, 0.3, sz, g); }
+    const n = Math.round(h / 0.25); for (let i = 0; i < n; i++) box(1.1, 0.06, 0.32, m, 0, 0.8 + i * 0.25 * (h - 0.8) / h, 2.4 - i * 0.28, g);
+    box(1.3, 0.08, 1.2, m, 0, h, 2.4 - n * 0.28 - 0.4, g);
+    for (const sx of [-0.6, 0.6]) { const r = box(0.05, 0.05, n * 0.29, m, sx, h * 0.5 + 1.2, 2.4 - n * 0.14, g); r.rotation.x = Math.atan2(h - 0.8, n * 0.28); }
+    return g;
+  }
+  /** snowcat / tracked vehicle */
+  function snowcat(x, z, ry, p) {
+    const g = grp(x, 0, z, ry, p), m = sm(0xd8401a, { roughness: 0.5 }), dk = sm(0x1a1a1a, { roughness: 0.9 });
+    for (const sx of [-1.1, 1.1]) box(0.8, 0.9, 4.2, dk, sx, 0.45, 0, g);
+    box(2.2, 1.4, 3.4, m, 0, 1.5, 0.2, g); box(2.0, 0.8, 0.04, sm(0x8fb0cc, { metalness: 0.9, roughness: 0.05 }), 0, 1.8, -1.52, g);
+    box(2.8, 0.9, 0.3, sm(0xe0e0e0), 0, 0.6, -2.4, g); beacon(0, 2.4, 0.5, g);
+    box(0.4, 0.2, 0.04, glow(0xfff2c0, 1.5), -0.7, 1.2, -1.5, g); box(0.4, 0.2, 0.04, glow(0xfff2c0, 1.5), 0.7, 1.2, -1.5, g);
+    return g;
+  }
+  /** shelter / hangar building seen from outside (arched or box) */
+  function shed(x, z, w, d, h, ry, o) {
+    o = o || {}; const g = grp(x, 0, z, ry || 0, o.p), m = sm(o.col || 0x7d858c, { metalness: 0.4, roughness: 0.6 });
+    if (o.arch) { const v = mesh(new T.CylinderGeometry(w / 2, w / 2, d, 24, 1, false, -PI / 2, PI), m, 0, 0, 0, g); v.rotation.x = PI / 2; v.scale.set(1, h / (w / 2), 1); v.rotation.z = 0; v.rotation.set(PI / 2, 0, 0); v.scale.set(1, 1, h / (w / 2)); }
+    else box(w, h, d, m, 0, h / 2, 0, g);
+    const door = plane(w * 0.8, h * 0.75, basic(o.lit ? 0xffd8a0 : 0x1a1c20, { toneMapped: !o.lit }), 0, h * 0.37, -d / 2 - 0.05, g); door.rotation.y = PI;
+    if (o.lit) beam(0, h * 0.4, -d / 2 - 2, h * 0.9, w * 0.3, w * 0.45, 0xffd8a0, 0.05, V(0, -0.2, -1), g);
+    return g;
+  }
+  /** fuel tank farm: n vertical tanks */
+  function tanks(x, z, n, r, h, col) { for (let i = 0; i < n; i++) { const g = grp(x + (i % 3) * r * 2.6, 0, z + Math.floor(i / 3) * r * 2.6, 0); cyl(r, r, h, sm(col || 0xd8d4c8, { metalness: 0.4, roughness: 0.5 }), 0, h / 2, 0, g, 20); cyl(r * 1.02, r * 0.3, r * 0.4, sm(0xb8b4a8, { metalness: 0.4 }), 0, h + r * 0.2, 0, g, 20); for (let k = 1; k < 4; k++) mesh(new T.TorusGeometry(r * 1.01, 0.06, 4, 24), sm(0x8a8a86), 0, h * k / 4, 0, g).rotation.x = PI / 2; } }
+  /** runway with markings + edge lights, centred at x,z running along ry */
+  function runway(x, z, len, w, ry, o) {
+    o = o || {}; const g = grp(x, 0.03, z, ry || 0, o.p);
+    const c = cv(256, 2048), gg = c.getContext("2d"); gg.fillStyle = "#2c2e30"; gg.fillRect(0, 0, 256, 2048); mottle(gg, 256, 2048, 16, 0.2); speckle(gg, 256, 2048, 30);
+    gg.fillStyle = "#f2f2f2"; for (let y = 120; y < 1930; y += 60) gg.fillRect(124, y, 8, 32); for (const y of [20, 1990]) for (let x = 20; x < 236; x += 22) if (x < 110 || x > 140) gg.fillRect(x, y, 12, 40);
+    gg.fillRect(6, 0, 4, 2048); gg.fillRect(246, 0, 4, 2048); gg.fillStyle = "rgba(10,10,10,0.35)"; for (let i = 0; i < 40; i++) gg.fillRect(118 + rr(-12, 12), rr(80, 1960), rr(6, 14), rr(60, 200));
+    const rw = plane(w, len, std(0xffffff, { map: tex(c), roughness: 0.85 }), 0, 0, 0, g); rw.rotation.x = -PI / 2; rw.receiveShadow = true;
+    const n = LITE ? 30 : 70, pos = new Float32Array(n * 2 * 3); for (let i = 0; i < n; i++) for (const k of [0, 1]) { const q = (i * 2 + k) * 3; pos[q] = (k ? 1 : -1) * (w / 2 + 1); pos[q + 1] = 0.35; pos[q + 2] = -len / 2 + i * len / (n - 1); }
+    const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(pos, 3));
+    const pm = new T.Points(geo, new T.PointsMaterial({ size: o.lightSize || 1.6, color: o.lightCol || 0xfff0c8, map: softTex["255,255,255"] || (softTex["255,255,255"] = tex(softC("255,255,255"))), transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })); g.add(pm);
+    return g;
+  }
+  /** a waterfall (scrolling streak sheet) with spray at the base */
+  function waterfall(x, y, z, w, h, ry, p) {
+    const c = cv(128, 256), gg = c.getContext("2d"); gg.fillStyle = "rgba(220,235,240,0.55)"; gg.fillRect(0, 0, 128, 256); for (let i = 0; i < 140; i++) { gg.fillStyle = `rgba(255,255,255,${rr(0.15, 0.8)})`; gg.fillRect(rr(0, 128), rr(0, 256), rr(1, 4), rr(20, 90)); }
+    const t2 = tex(c, Math.max(1, w / 12), Math.max(1, h / 25)); const m = plane(w, h, new T.MeshBasicMaterial({ map: t2, transparent: true, opacity: 0.85, depthWrite: false, side: T.DoubleSide }), x, y + h / 2, z, p); m.rotation.y = ry || 0;
+    anim((dt) => { t2.offset.y += dt * 0.9; });
+    points(LITE ? 60 : 160, [x - w * 0.7, x + w * 0.7, y, y + h * 0.25, z - 6, z + 6], { v: [0, 2.5, 0], jit: 1.5, size: 2.2, rgb: "235,245,250", op: 0.35 });
+    return m;
+  }
+  /** a strip of flowing water (river) */
+  function river(x, z, w, len, ry) { const c = cv(128, 512), gg = c.getContext("2d"); gg.fillStyle = "#2a5a5c"; gg.fillRect(0, 0, 128, 512); for (let i = 0; i < 160; i++) { gg.fillStyle = `rgba(200,230,230,${rr(0.05, 0.3)})`; gg.fillRect(rr(0, 128), rr(0, 512), rr(2, 30), rr(2, 6)); }
+    const t2 = tex(c, w / 20, len / 40); const m = plane(w, len, std(0xffffff, { map: t2, roughness: 0.15, metalness: 0.3 }), x, 0.15, z); m.rotation.set(-PI / 2, 0, ry || 0); anim((dt) => { t2.offset.y -= dt * 0.25; }); return m; }
+  /** distant aircraft trail crossing the sky (a tiny jet + contrail) every so often */
+  function skyTraffic(y, dist, n) {
+    for (let i = 0; i < (n || 2); i++) { const g = grp(0, y + rr(-30, 60), 0, 0); const j = box(1.6, 0.4, 3.2, basic(0x30343a), 0, 0, 0, g); const trail = mesh(new T.CylinderGeometry(0.4, 1.4, 160, 8, 1, true), basic(0xffffff, { transparent: true, opacity: 0.35, depthWrite: false }), 0, 0, 82, g, false); trail.rotation.x = PI / 2;
+      const ph = rnd() * 100, sp = rr(0.012, 0.02), side = rnd() < 0.5 ? -1 : 1, dd = dist * rr(0.8, 1.2);
+      anim((dt, t) => { const u = ((t * sp + ph / 100) % 1) * 2 - 1; g.position.x = u * dist * 1.5 * side; g.position.z = -dd + u * dist * 0.4; g.rotation.y = side > 0 ? -PI / 2 - 0.25 : PI / 2 + 0.25; }); }
+  }
+  /** a distant ship silhouette */
+  function ship(x, z, len, ry, col, p) { const g = grp(x, 0, z, ry || 0, p), m = sm(col || 0x5a6068, { roughness: 0.7 });
+    const hull = box(len * 0.12, len * 0.06, len, m, 0, len * 0.02, 0, g); box(len * 0.08, len * 0.06, len * 0.22, m, 0, len * 0.08, len * 0.05, g); box(len * 0.05, len * 0.05, len * 0.08, m, 0, len * 0.13, len * 0.05, g); mast(0, len * 0.05, len * 0.1, g, len * 0.15); radar(0, len * 0.1, -len * 0.2, len * 0.012, "bar", g); return g; }
+  /** a glass observation room on the wall (lit, with silhouettes) */
+  function obsRoom(x, y, z, w, ry, col, p) {
+    const g = grp(x, y, z, ry || 0, p); box(w, 0.4, 4, sm(0x2a2e34, { metalness: 0.6 }), 0, 0, 1.5, g); box(w, 0.4, 4, sm(0x2a2e34, { metalness: 0.6 }), 0, 3.6, 1.5, g);
+    const gl = plane(w, 3.2, std(col || 0x9ad8ff, { side: T.DoubleSide, metalness: 0.9, roughness: 0.05, transparent: true, opacity: 0.35, emissive: col || 0x4a90c0, emissiveIntensity: 0.4 }), 0, 1.8, -0.4, g); gl.rotation.y = 0;
+    plane(w * 0.95, 3.2, basic(col ? new T.Color(col).multiplyScalar(0.3) : 0x203848), 0, 1.8, 2.8, g).rotation.y = PI;
+    for (let i = 0; i < Math.max(1, Math.round(w / 5)); i++) { const pp = rig({ outfit: "stealth", x: -w / 2 + 2 + i * 5 * rr(0.8, 1.1), z: 0.6, ry: PI, p: g }); pp.root.position.y = 0.2; const ph = rnd() * 9; anim((dt, t) => pose(pp, i % 2 ? "type" : "look", t + ph, dt)); }
+    return g;
+  }
+
+  /** the old one-line crew calls, now built on the jointed rig */
+  function person(o) {
+    o = o || {}; const pn = o.act === "signal" ? "wands" : o.act === "work" ? "panel" : o.act === "kneel" ? "kneel" : o.act === "look" ? "look" : "idle";
+    const props = pn === "wands" ? ["wands"] : pn === "panel" || o.clip ? ["tablet"] : pn === "kneel" ? ["wrench"] : [];
+    const P = rig({ outfit: "ground", top: o.vest || 0xd8ff2a, suit: o.suit, hat: o.hat || "none", helmet: o.helmet, x: o.x, z: o.z, ry: o.ry, p: o.p, props });
+    for (const k in P.props) { const m = P.props[k]; if (m.parts) m.parts.forEach((q) => (q.visible = true)); else m.visible = true; }
+    const ph = rnd() * 9;
+    if (o.path) {
+      const path = o.path, sp = o.speed || 1.25; let i = 0; P.root.position.set(path[0][0], 0, path[0][1]);
+      anim((dt, t) => { const tg = path[(i + 1) % path.length], dx = tg[0] - P.root.position.x, dz = tg[1] - P.root.position.z, d = Math.hypot(dx, dz);
+        if (d < 0.3) { i = (i + 1) % path.length; return; }
+        let dr = Math.atan2(dx, dz) - P.root.rotation.y; while (dr > PI) dr -= PI * 2; while (dr < -PI) dr += PI * 2; P.root.rotation.y += dr * Math.min(1, dt * 4);
+        const m = Math.min(sp * dt, d); P.root.position.x += Math.sin(P.root.rotation.y) * m; P.root.position.z += Math.cos(P.root.rotation.y) * m;
+        pose(P, o.clip ? "carry" : "walk", (t + ph) * sp * 0.75, dt); if (o.clip) { P.B[0].rotation.x = -0.9; P.B[1].rotation.x = -1.2; } });
+    } else anim((dt, t) => pose(P, pn, t + ph, dt));
+    CREW.push({ P, react: () => {} });
+    return P;
+  }
+
+  /* ======================= PER-HANGAR DETAIL PASSES ======================= */
+  const UP = {};
+  UP.airbase = (R, S) => {
+    const L = R * 1.2, Hc = Math.max(16, R * 0.62), oz = -L;
+    jetCrew(S, "ground", 7, { fuelX: -S * 1.05, hose: [-R * 0.62 + 1.4, -L * 0.45 + 3.8] });
+    crane(R * 0.62, L * 0.85, Hc * 0.66, G);
+    stairs(R * 0.72, L * 0.3, PI, 4.2); genset(S * 1.05, -S * 0.95, 0.4);
+    { const c = new T.CatmullRomCurve3([V(S * 1.05, 0.6, -S * 0.95), V(S * 0.7, 0.05, -S * 0.7), V(S * 0.25, 0.05, -S * 0.35), V(S * 0.12, 1.1, -S * 0.3)]); mesh(new T.TubeGeometry(c, 24, 0.04, 6), sm(0x111111), 0, 0, 0); }
+    for (let i = 0; i < 3; i++) obsRoom(-R * 0.5 + i * R * 0.5, Hc * 0.42, L - 4.2, R * 0.3, 0, 0xffd8a0);
+    // the airfield beyond the doors
+    runway(0, oz - R * 3.2, R * 18, 46, PI / 2);
+    for (let i = 0; i < 2; i++) { const tw = plane(R * 18, 22, std(0x34373a, { roughness: 0.9 }), 0, 0.02, oz - R * (1.2 + i * 0.9)); tw.rotation.x = -PI / 2; }
+    tower(-R * 0.85, oz - R * 2.3, 26);
+    shed(R * 0.85, oz - R * 1.5, 28, 34, 14, 0, { arch: true, lit: true }); shed(-R * 3.4, oz - R * 1.3, 30, 36, 15, 0.1, { arch: true }); shed(R * 3.6, oz - R * 1.5, 30, 36, 15, -0.1, { arch: true, lit: true });
+    building(-R * 2.6, oz - R * 4.6, 30, 14, 9, { lit: 0.5 }); building(R * 1.0, oz - R * 4.8, 40, 16, 7, { lit: 0.6 }); building(R * 3.4, oz - R * 4.4, 22, 14, 12);
+    radar(R * 0.15, 0, oz - R * 4.2, 2.2, "dish"); fireTruck(-R * 0.3, oz - R * 1.1, 0.5); radar(-R * 4.2, 0, oz - R * 3.9, 2, "bar"); mast(-R * 0.8, oz - R * 4.5, 32); mast(R * 4.5, oz - R * 2.4, 24);
+    windsock(R * 2.2, oz - R * 2.5); fireTruck(R * 0.7, oz - R * 1.7, -0.6);
+    { const ft = fuelTruck(0, 0, 0); drive(ft, [[-R * 2.6, oz - R * 0.8], [R * 2.8, oz - R * 0.8], [R * 2.8, oz - R * 2.1], [-R * 2.6, oz - R * 2.1]], 7); }
+    { const j = jeep(0, 0, 0); drive(j, [[R * 3, oz - R * 1.0], [-R * 3.2, oz - R * 1.0], [-R * 3.2, oz - R * 2.3], [R * 3, oz - R * 2.3]], 10); }
+    heli(-R * 2, R * 1.3, oz - R * 5, R * 2.5, 0.08, 0x3a4436);
+    if (!LITE) skyTraffic(R * 2.5, R * 10, 2);
+    const host = G; let tj = null; const rz = oz - R * 3.2;
+    evt("Runway takeoff", 26, 46, 13, (k) => {
+      if (!tj) tj = flyJet(host, ["f15ex", "f16", "f22"]);
+      if (k >= 1) { tj.visible = false; return; }
+      if (!tj.visible) { tj.visible = true; if (RJ.setGear) RJ.setGear(tj, 1); sfx(() => swell(260, 6, 0.22)); }
+      const u = k * k, lift = Math.max(0, (k - 0.6) / 0.4), gh = (tj.userData.dims && tj.userData.dims.gearH) || 2;
+      tj.position.set(R * 8 - u * R * 18, gh + lift * lift * R * 1.8, rz); aim(tj, PI / 2, lift * 0.3, 0);
+      if (lift > 0.3 && RJ.setGear) RJ.setGear(tj, 0);
+    }, 5);
+  };
+  UP.carrier = (R, S) => {
+    const W = Math.max(42, R * 1.1), Ld = Math.max(160, R * 4);
+    jetCrew(S, "deck", 8, { tops: [0x7a3cc8, 0x2e9a3a, 0x2e9a3a, 0xf2d21c, 0xf0f0f0, 0x7a5030, 0x2e9a3a, 0x2a5ad8], fuelX: S * 1.05, hose: [S * 2.3, S * 1.6] });
+    // aviation fuel station (purple) + hose reel
+    { const g = grp(S * 2.4, 0, S * 1.6, -0.3); box(1.4, 1.2, 1.0, sm(0x7a3cc8, { roughness: 0.5 }), 0, 0.6, 0, g); mesh(new T.TorusGeometry(0.4, 0.12, 8, 16), sm(0x111111), 0, 0.8, 0.55, g); sign(["JP-5"], 0.8, 0.4, 0, 1.0, 0.51, 0, { bg: "#7a3cc8", fg: "#fff", fs: 120 }, g); }
+    // tie-down points across the deck
+    { const L = []; for (let x = -W * 0.9; x < W * 0.9; x += 4.5) for (let z = -Ld * 0.72; z < Ld * 0.22; z += 4.5) if (Math.abs(x) > S * 0.9 || Math.abs(z) > S * 1.2) L.push([x + ((z / 4.5) % 2) * 2.25, 0.02, z, 1]);
+      inst(new T.CylinderGeometry(0.18, 0.2, 0.04, 8), sm(0x8a8f96, { metalness: 0.8, roughness: 0.4 }), L); }
+    // arresting wires on the angled deck (aft), with sheave supports
+    for (let i = 0; i < 4; i++) { const z = Ld * 0.06 + i * 9, g = grp(-W * 0.15, 0, z, -0.16); const c = cyl(0.05, 0.05, W * 1.2, sm(0x2a2a2a, { metalness: 0.6 }), 0, 0.12, 0, g, 6); c.rotation.z = PI / 2; for (const sx of [-1, 1]) box(0.6, 0.3, 0.8, sm(0xd8d8d8), sx * W * 0.6, 0.15, 0, g); }
+    // parking numbers & foul lines
+    for (let i = 0; i < 6; i++) decal(signC([String(100 + i * 3)], { bg: "rgba(0,0,0,0)", fg: "#f2c230", fs: 150, w: 256, h: 128 }), 3.2, 1.6, W * 0.8, -Ld * 0.62 + i * 14, -PI / 2);
+    for (let z = -Ld * 0.7; z < Ld * 0.2; z += 3) box(0.25, 0.02, 1.4, sm(0xf2c230, { polygonOffset: true, polygonOffsetFactor: -2 }), -W * 0.55, 0.02, z);
+    // deck-edge elevator: hazard border + hydraulic rams below the lip
+    { const ex = W * 0.92, ez = -Ld * 0.28; const hz = std(0xffffff, { map: tex(stripesC(), 8, 1), roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
+      for (const [w, d, x, z] of [[18, 0.6, 0, -9], [18, 0.6, 0, 9], [0.6, 18, -9, 0]]) { const p = plane(w, d, hz, ex + x, 0.03, ez + z); p.rotation.x = -PI / 2; }
+      for (const zz of [-6, 6]) { cyl(0.5, 0.5, 10, sm(0xb8bcc2, { metalness: 0.9, roughness: 0.2 }), ex + 9.5, -6, ez + zz, null, 12); cyl(0.8, 0.8, 4, sm(0x4a4e54, { metalness: 0.7 }), ex + 9.5, -13, ez + zz, null, 12); } }
+    // parked jets with wings folded, chocks and chains
+    const host = G;
+    for (const [x, z, ry] of [[-W * 0.68, -Ld * 0.42, 0.7], [-W * 0.6, -Ld * 0.55, 0.7], [W * 0.62, -Ld * 0.5, -0.7]].slice(0, LITE ? 1 : 3)) {
+      const j = flyJet(host, ["fa18e", "fa18f", "f35c", "f14"]); j.visible = true; if (RJ.setGear) RJ.setGear(j, 1);
+      (j.userData.flames || []).forEach((f) => { f.flame.visible = false; f.glow.material.opacity = 0.15; if (f.halo) f.halo.visible = false; });
+      j.position.set(x, (j.userData.dims && j.userData.dims.gearH) || 2, z); j.rotation.set(0, ry, 0);
+      for (const s of [-1, 1]) box(0.25, 0.2, 0.5, sm(0xf2c230), x + s * 1.5, 0.1, z + 1);
+    }
+    // more support kit on deck
+    fireTruck(W * 0.55, Ld * 0.12, -0.4); { const t = tug(0, 0, 0, 0xd8d8d0); drive(t, [[W * 0.4, Ld * 0.15], [W * 0.4, -Ld * 0.6], [W * 0.15, -Ld * 0.6], [W * 0.15, Ld * 0.15]], 3.5); }
+    genset(-S * 1.4, -S * 0.9, 0.3, 0xd8d8d0); toolCart(S * 1.6, -S * 1.2, -0.5); stairs(-S * 1.25, S * 0.2, PI / 2, 3.4);
+    for (let i = 0; i < (LITE ? 0 : 4); i++) worker({ outfit: "deck", top: [0xc8281e, 0x2e9a3a, 0xf0f0f0, 0x2a5ad8][i], jobs: [{ x: -W * 0.6 + i * 3, z: -Ld * 0.45 + i * 5, pose: ["kneel", "inspect", "talk", "idle"][i], dur: [6, 10], look: [-W * 0.65, -Ld * 0.47] }, { x: -W * 0.5 + i * 2, z: -Ld * 0.3, pose: "idle", dur: [3, 5], look: [0, 0] }], carry: i === 3 });
+    // deck edge lights, more escorts, a helicopter on plane guard, traffic overhead
+    { const n = LITE ? 30 : 80, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = (i % 2 ? 1 : -1) * W * 0.99; pos[i * 3 + 1] = 0.3; pos[i * 3 + 2] = -Ld * 0.74 + (i >> 1) * (Ld * 0.98 / (n / 2)); }
+      const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(pos, 3)); const pm = new T.Points(geo, new T.PointsMaterial({ size: 1.1, color: 0xffe0a0, map: softTex["255,255,255"] || (softTex["255,255,255"] = tex(softC("255,255,255"))), transparent: true, blending: T.AdditiveBlending, depthWrite: false })); G.add(pm); }
+    for (const [x, z, l, ry] of [[-2600, -1500, 160, 0.3], [2100, -5200, 140, -0.2], [-4200, -6200, 190, 0.5]]) ship(x, z, l, ry, 0x4e5660);
+    heli(W * 4, 55, -Ld * 0.2, 260, 0.1, 0x6a7078);
+    searchlight(-W * 0.78 + 0.8, 30, -Ld * 0.16, 0xfff0d0, -0.4, 0.5, -0.25, 260);
+    if (!LITE) skyTraffic(420, 2400, 3);
+    // wake + foam along the hull
+    if (!LITE) points(240, [-W * 1.2, W * 1.2, -17.8, -17.4, Ld * 0.25, Ld * 1.6], { v: [0, 0, 6], jit: 1.5, jy: 0, size: 2.2, rgb: "255,255,255", op: 0.45 });
+  };
+  UP.scifi = (R, S) => {
+    const L = R * 1.15, Hc = Math.max(16, R * 0.55);
+    // holographic ring stack round the platform, spinning both ways
+    for (let i = 0; i < 4; i++) ring(0, 0.3 + i * Hc * 0.13, 0, S * (1.25 + i * 0.08), i % 2 ? 0xff3ce0 : 0x3cf0ff, 0.35 - i * 0.05, (i - 1.5) * 0.04, (i % 2 ? -1 : 1) * (0.2 + i * 0.1));
+    // elevated walkways round the hall + glass observation decks
+    const cw = Hc * 0.52, rx = R * 0.86, rz = L * 0.86;
+    catwalk(-rx, -rz, rx, -rz, cw, G); catwalk(-rx, -rz, -rx, rz, cw, G); catwalk(rx, -rz, rx, rz * 0.4, cw, G);
+    obsRoom(-R * 0.45, cw + 0.2, -L + 4.2, R * 0.5, PI, 0x3cf0ff); obsRoom(-R + 4.2, cw + 0.2, -L * 0.2, L * 0.6, -PI / 2, 0xff3ce0);
+    // floating screens with live charts
+    for (let i = 0; i < 5; i++) { const a = -PI * 0.75 + i * 0.33; screen(Math.sin(a) * S * 1.9, S * 0.55 + (i % 2) * 1.6, -Math.cos(a) * S * 1.9, a + PI, 3.2, 2, i % 2); }
+    // repair station: robot arms + welding sparks behind the tail, inspection drones round the jet
+    robotArm(-S * 0.8, S * 1.15, PI * 0.8, 0xdfe6ee); robotArm(S * 0.8, S * 1.15, -PI * 0.8, 0xdfe6ee); sparks(-S * 0.3, 2.2, S * 1.05);
+    for (let i = 0; i < (LITE ? 2 : 4); i++) drone(0, S * 0.4 + i * 1.2, 0, S * (0.9 + i * 0.15), (i % 2 ? -1 : 1) * 0.35, i % 2 ? 0xff3ce0 : 0x3cf0ff);
+    // light columns at the corners, a mechanical ring in the ceiling
+    for (const [x, z] of [[-rx, -rz], [rx, -rz], [-rx, rz], [rx, rz]]) { cyl(0.6, 0.6, Hc, sm(0x1a2030, { metalness: 0.9, roughness: 0.25 }), x, Hc / 2, z, null, 12); box(0.12, Hc * 0.9, 0.12, glow(0x3cf0ff, 2.5), x + 0.55, Hc / 2, z); }
+    { const cr = grp(0, Hc - 1.2, 0, 0); const r1 = mesh(new T.TorusGeometry(S * 1.1, 0.35, 8, 48), sm(0x2a3042, { metalness: 0.9, roughness: 0.25 }), 0, 0, 0, cr); r1.rotation.x = PI / 2; for (let i = 0; i < 8; i++) { const a = i * PI / 4; box(0.6, 1.4, 0.6, glow(i % 2 ? 0xff3ce0 : 0x3cf0ff, 1.5), Math.sin(a) * S * 1.1, -0.8, Math.cos(a) * S * 1.1, cr); } anim((dt) => { cr.rotation.y += dt * 0.1; }); }
+    jetCrew(S, "scifi", 5);
+  };
+  UP.stealth = (R, S) => {
+    const L = R * 1.2, Hc = Math.max(18, R * 0.55);
+    catwalk(-R * 0.8, -L * 0.5, R * 0.8, -L * 0.5, Hc * 0.62, G, Hc * 0.38); catwalk(-R * 0.8, L * 0.45, R * 0.8, L * 0.45, Hc * 0.62, G, Hc * 0.38);
+    catwalk(-R * 0.88, -L * 0.85, -R * 0.88, L * 0.85, Hc * 0.62, G);
+    obsRoom(R * 0.2, Hc * 0.6, -L + 4.2, R * 0.8, PI, 0x6ab8ff); obsRoom(-R + 4.2, Hc * 0.3, -L * 0.3, L * 0.5, -PI / 2, 0xff4030);
+    // signature: a scanning gantry that sweeps the jet, red laser sheet + diagnostic holograms
+    const gy = grp(0, 0, -S * 1.4, 0), gm = sm(0x181b20, { metalness: 0.85, roughness: 0.3 }), gw = S * 1.15;
+    for (const sx of [-1, 1]) { box(0.7, Hc * 0.55, 0.9, gm, sx * gw, Hc * 0.275, 0, gy); box(0.08, Hc * 0.5, 0.08, glow(0x3cf0ff, 2), sx * (gw - 0.4), Hc * 0.27, 0.46, gy); }
+    box(gw * 2 + 0.7, 0.9, 1.2, gm, 0, Hc * 0.55, 0, gy); box(gw * 2, 0.1, 0.1, glow(0xff2a20, 3), 0, Hc * 0.55 - 0.5, 0.2, gy);
+    const sheet = plane(gw * 2, Hc * 0.53, basic(0xff3020, { transparent: true, opacity: 0.12, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false }), 0, Hc * 0.27, 0.1, gy);
+    const lz = grp(0, Hc * 0.55 - 0.6, 0, 0, gy); for (let i = 0; i < 5; i++) beam((i - 2) * gw * 0.4, 0, 0, Hc * 0.55, 0.05, 0.6, 0x3cf0ff, 0.08, null, lz);
+    let gt = 0; anim((dt) => { gt += dt; const c = gt % 18, u = c < 12 ? c / 12 : 1 - (c - 12) / 6; gy.position.z = -S * 1.4 + S * 2.8 * (u * u * (3 - 2 * u)); sheet.material.opacity = c < 12 ? 0.12 + Math.sin(gt * 9) * 0.03 : 0.04; });
+    holo(["SCAN  73%", "RCS  -42 dBsm", "COATING  OK", "IR SIG  LOW"], 4.5, 2.6, -S * 1.35, S * 0.7, S * 0.3, PI / 2 - 0.3, 0x3cf0ff);
+    robotArm(-S * 1.0, -S * 0.3, PI / 2, 0x1d2228); robotArm(S * 1.0, S * 0.5, -PI / 2, 0x1d2228);
+    for (let i = 0; i < (LITE ? 1 : 3); i++) drone(0, Hc * 0.35 + i * 1.5, 0, S * (1.2 + i * 0.3), (i % 2 ? -1 : 1) * 0.25, 0xff3020);
+    // security: cameras + a blast door that opens now and then
+    for (const [x, z, ry] of [[-R + 0.4, -L + 0.4, 0.8], [R - 0.4, -L + 0.4, -0.8], [R - 0.4, L - 0.4, -2.4]]) { const c = grp(x, Hc * 0.8, z, ry); box(0.4, 0.35, 0.8, sm(0xd8d8d8), 0, 0, 0.3, c); mesh(gG("redl", () => new T.SphereGeometry(0.25, 8, 6)), glow(0xff2010, 4), 0, 0, 0.72, c, false).scale.setScalar(0.25); const ph = rnd() * 6; anim((dt, t) => { c.rotation.y = ry + Math.sin(t * 0.3 + ph) * 0.5; }); }
+    { const dg = grp(R - 0.3, 0, L * 0.2, -PI / 2), dm = sm(0x22262c, { metalness: 0.8, roughness: 0.4 }); plane(10, 9, basic(0x6ab8ff, { toneMapped: false }), 0, 4.5, -0.6, dg).rotation.y = PI; const d1 = box(5, 9, 0.5, dm, -2.5, 4.5, 0, dg), d2 = box(5, 9, 0.5, dm, 2.5, 4.5, 0, dg); box(10.4, 0.3, 0.6, glow(0xff2010, 3), 0, 9.2, 0, dg);
+      let dt0 = 0; anim((dt) => { dt0 += dt; const c = dt0 % 24, o = c < 2 ? c / 2 : c < 8 ? 1 : c < 10 ? 1 - (c - 8) / 2 : 0; d1.position.x = -2.5 - o * 4.8; d2.position.x = 2.5 + o * 4.8; }); }
+    jetCrew(S, "stealth", 5);
+  };
+  UP.bunker = (R, S, cfg) => {
+    const L = R * 1.25, Hc = Math.max(12, R * 0.5), cz = -L - R * 2.3, CR = R * 2.4, CH = R * 1.5;
+    cfg.fog = [0x1a120c, R * 1.2, R * 9];
+    for (const [x, z, c] of [[0, cz - CR * 0.3, 0xffc080], [-CR * 0.5, cz, 0x80c8ff], [CR * 0.5, cz + CR * 0.2, 0xffb060]]) { const l = new T.PointLight(c, 3, CR * 1.6, 1.3); l.position.set(x, CH * 0.6, z); G.add(l); }
+    // the cavern beyond the (now open) blast doors: a huge rock dome
+    { const geo = new T.SphereGeometry(1, LITE ? 32 : 56, LITE ? 16 : 28, 0, PI * 2, 0, PI / 2), pa = geo.attributes.position;
+      for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), n = 1 + 0.1 * Math.sin(x * 7 + z * 4) + 0.07 * Math.sin(y * 11 + x * 5) + 0.05 * Math.sin(z * 17 - y * 9); pa.setXYZ(i, x * n, y * n, z * n); }
+      geo.computeVertexNormals(); const rt = tex(rockC("#4a4440"), 6, 3); const dome = mesh(geo, std(0xffffff, { map: rt, bumpMap: rt, bumpScale: 0.8, roughness: 0.95, side: T.BackSide }), 0, -2, cz, null, false); dome.scale.set(CR, CH, CR * 1.1); }
+    { const f = plane(CR * 2.2, CR * 2.3, std(0xffffff, { map: tex(concrete({ base: "#4e4c48", joints: 6, stains: 20 }), 12, 12), roughness: 0.6 }), 0, -0.02, cz); f.rotation.x = -PI / 2; f.receiveShadow = true; }
+    // tunnel between the vault and the cavern: floor strip lights
+    for (let i = 0; i < 16; i++) box(0.5, 0.05, 1.8, glow(i % 2 ? 0x3cc8ff : 0xffb040, 2.5), (i % 2 ? 1 : -1) * R * 0.35, 0.03, -L - 2 - i * R * 0.25);
+    // multi-level city along the cavern walls: stacked blocks with lit windows, bridges between them
+    for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) { const z = cz - CR * 0.55 + k * CR * 0.42, x = sx * CR * (0.62 - (k % 2) * 0.06); for (let lv = 0; lv < 3; lv++) building(x, z, 22, 18, 10, { lit: 0.55, glow: 0.5, roof: false, col: 0x5a5e64, ry: sx < 0 ? PI / 2 : -PI / 2 }).position.y = lv * 11.5; }
+    for (let lv = 1; lv < 3; lv++) for (let k = 0; k < 3; k++) catwalk(-CR * 0.62, cz - CR * 0.35 + k * CR * 0.42, CR * 0.62, cz - CR * 0.35 + k * CR * 0.42, lv * 11.5, G);
+    // giant steel supports
+    for (const [x, z] of [[-CR * 0.4, cz - CR * 0.5], [CR * 0.4, cz - CR * 0.5], [-CR * 0.4, cz + CR * 0.2], [CR * 0.4, cz + CR * 0.2]]) { const h = CH * 0.95; box(2.4, h, 2.4, sm(0x3a3e44, { metalness: 0.7, roughness: 0.5 }), x, h / 2, z); box(2.6, 1.2, 2.6, sm(0xe0b21c), x, 1.2, z); }
+    // signature: a multi-level aircraft elevator carrying a jet between the cavern floor and the upper hangar deck
+    const ex = 0, ez = cz - CR * 0.25, upY = CH * 0.42, pw = 30;
+    box(pw + 14, 1.6, pw * 0.7, sm(0x4a4e54, { metalness: 0.5 }), ex, upY - 0.8, ez - pw * 0.85); // upper deck
+    { const tm = plane(pw, upY * 0.55, basic(0xffd8a0, { toneMapped: false }), ex, upY + upY * 0.27, ez - pw * 1.15); }
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { box(1.4, upY + 4, 1.4, sm(0x2e3238, { metalness: 0.8 }), ex + sx * (pw / 2 + 1.2), (upY + 4) / 2, ez + sz * (pw * 0.35 + 1)); beacon(ex + sx * (pw / 2 + 1.2), upY + 4.4, ez + sz * (pw * 0.35 + 1), null, 0xffa020); }
+    const plat = grp(ex, 0, ez, 0); box(pw, 1.0, pw * 0.7, std(0xffffff, { map: tex(panels({ base: "#5a5e62", px: 4, py: 3 }), 2, 2), metalness: 0.5, roughness: 0.5 }), 0, 0.5, 0, plat);
+    box(pw, 0.12, 0.5, std(0xffffff, { map: tex(stripesC(), 8, 1) }), 0, 1.06, pw * 0.35, plat); box(pw, 0.12, 0.5, std(0xffffff, { map: tex(stripesC(), 8, 1) }), 0, 1.06, -pw * 0.35, plat);
+    const rams = []; for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const r = cyl(0.6, 0.6, 1, sm(0xc8ccd2, { metalness: 0.95, roughness: 0.15 }), ex + sx * pw * 0.3, 0, ez + sz * pw * 0.2, null, 12); rams.push(r); }
+    const host = G; let lj = null;
+    anim((dt, t) => { const c = (t + 4) % 36, u = c < 6 ? 0 : c < 14 ? (c - 6) / 8 : c < 22 ? 1 : c < 30 ? 1 - (c - 22) / 8 : 0, e = u * u * (3 - 2 * u); plat.position.y = e * upY; for (const r of rams) { r.scale.y = Math.max(0.1, e * upY); r.position.y = r.scale.y / 2; }
+      if (!lj) { lj = flyJet(host, ["f35a", "f15ex", "f16"]); lj.visible = true; if (RJ.setGear) RJ.setGear(lj, 1); (lj.userData.flames || []).forEach((f) => { f.flame.visible = false; f.glow.material.opacity = 0.12; if (f.halo) f.halo.visible = false; }); lj.rotation.y = PI * 0.15; }
+      lj.position.set(ex, plat.position.y + 1 + ((lj.userData.dims && lj.userData.dims.gearH) || 2), ez); });
+    crane(CR * 0.5, CR * 0.6, CH * 0.62, grp(0, 0, cz, 0));
+    sparks(-CR * 0.55, 11.5 + 1, cz - CR * 0.2); sparks(CR * 0.5, 2, cz + CR * 0.3); sparks(-CR * 0.3, 1.5, cz - CR * 0.6);
+    if (!LITE) { points(60, [-CR * 0.7, CR * 0.7, 0, 6, cz - CR * 0.7, cz + CR * 0.5], { v: [0, 0.8, 0], jit: 0.3, size: 5, rgb: "200,200,200", op: 0.08 }); points(200, [-CR * 0.8, CR * 0.8, 1, CH * 0.8, cz - CR, cz + CR * 0.5], { v: [0.05, 0.02, 0], jit: 0.05, size: 0.15, rgb: "255,220,170", op: 0.4, add: true }); }
+    for (let i = 0; i < 6; i++) highBay((i % 3 - 1) * CR * 0.45, CH * 0.75, cz - CR * 0.5 + (i >> 1) * CR * 0.5, 0xffc080, CH * 0.75, 0.035);
+    { const v = tug(0, 0, 0, 0xe0b21c); drive(v, [[-CR * 0.4, cz + CR * 0.4], [CR * 0.4, cz + CR * 0.4], [CR * 0.4, cz - CR * 0.6], [-CR * 0.4, cz - CR * 0.6]], 4); }
+    { const v = jeep(0, 0, 0, 0x30343a); drive(v, [[CR * 0.3, cz], [-CR * 0.5, cz], [-CR * 0.5, cz + CR * 0.5], [CR * 0.3, cz + CR * 0.5]], 6); }
+    for (let i = 0; i < (LITE ? 3 : 6); i++) worker({ outfit: "under", jobs: [{ x: rr(-CR * 0.5, CR * 0.5), z: cz + rr(-CR * 0.6, CR * 0.4), pose: pick(["panel", "inspect", "talk", "kneel"]), dur: [5, 9] }, { x: rr(-CR * 0.5, CR * 0.5), z: cz + rr(-CR * 0.6, CR * 0.4), pose: "idle", dur: [2, 4] }] });
+    jetCrew(S, "under", 6);
+  };
+  UP.desert = (R, S, cfg) => {
+    const oz = -R * 1.2; cfg.grade = Object.assign({}, cfg.grade, { exposure: ((cfg.grade || {}).exposure || 1.05) * 0.82 });
+    jetCrew(S, "desert", 6, { hose: [S * 2.0, S * 0.4] }); fuelTruck(S * 2.6, S * 0.6, PI * 0.5);
+    terrain(R * 7, R * 14, -PI * 0.7, PI * 1.4, R * 1.6, { low: 0xb8865a, mid: 0xc89464, snow: 0xc89464, snowLine: 9, peaks: true, pow: 2.4 });
+    runway(0, oz - R * 3.4, R * 20, 46, PI / 2, { lightCol: 0xffe8c0 });
+    tower(-R * 0.7, oz - R * 1.7, 24);
+    for (let i = 0; i < 4; i++) shed(-R * 3.6 + i * R * 2.2, oz - R * 5.2, 26, 30, 11, 0, { arch: true, col: 0xb8a888, lit: i % 2 === 0 });
+    tanks(R * 0.9, oz - R * 1.5, 6, 5, 9); building(-R * 0.4, oz - R * 1.5, 26, 12, 6, { col: 0xc8b898, lit: 0.2 }); building(R * 4, oz - R * 3.6, 18, 14, 9, { col: 0xc8b898 });
+    radar(-R * 3.4, 0, oz - R * 2.8, 2.4, "dish"); radar(R * 1.2, 0, oz - R * 6, 2, "bar"); mast(-R * 2.6, oz - R * 1.4, 30);
+    { const t = fuelTruck(0, 0, 0, 0xc8b898); drive(t, [[R * 3, oz - R * 0.9], [-R * 3, oz - R * 0.9], [-R * 3, oz - R * 2.4], [R * 3, oz - R * 2.4]], 8); }
+    { const j = jeep(0, 0, 0, 0xb8a070); drive(j, [[-R * 4, oz - R * 4.2], [R * 4, oz - R * 4.2]], 12); }
+    heli(R * 2, R * 1.1, oz - R * 4, R * 3, -0.07, 0xa89a72); if (!LITE) skyTraffic(R * 3, R * 11, 2);
+    // dust blowing across the flight line + heat shimmer glints low over the sand
+    if (!LITE) { points(160, [-R * 4, R * 4, 0.2, 2.5, oz - R * 4, R], { v: [3.5, 0.1, 0], jit: 0.8, size: 3.5, rgb: "214,186,140", op: 0.09 }); points(90, [-R * 5, R * 5, 0.5, 1.5, oz - R * 6, oz - R * 0.5], { v: [0.2, 0, 0], jit: 0.2, size: 6, rgb: "255,240,220", op: 0.05, add: true }); }
+    const host = G; let tj = null; const rz = oz - R * 3.4;
+    evt("Runway takeoff", 24, 42, 13, (k) => { if (!tj) tj = flyJet(host, ["f15ex", "f16", "a10"]); if (k >= 1) { tj.visible = false; return; }
+      if (!tj.visible) { tj.visible = true; if (RJ.setGear) RJ.setGear(tj, 1); sfx(() => swell(260, 6, 0.2)); }
+      const u = k * k, lift = Math.max(0, (k - 0.6) / 0.4), gh = (tj.userData.dims && tj.userData.dims.gearH) || 2; tj.position.set(-R * 9 + u * R * 20, gh + lift * lift * R * 1.8, rz); aim(tj, -PI / 2, lift * 0.3, 0); if (lift > 0.3 && RJ.setGear) RJ.setGear(tj, 0); }, 8);
+  };
+  UP.arctic = (R, S, cfg) => { cfg.grade = Object.assign({}, cfg.grade, { exposure: ((cfg.grade || {}).exposure || 1.05) * 0.85 });
+    const L = R * 1.15, Hc = Math.max(15, R * 0.5), oz = -L;
+    jetCrew(S, "arctic", 6, { hose: [-S * 1.7, -S * 0.5], fuelX: -S * 1.05 });
+    worker({ outfit: "arctic", jobs: [{ x: -R * 0.4, z: oz + 3, pose: "shovel", dur: [8, 14], face: PI }, { x: R * 0.35, z: oz + 4, pose: "shovel", dur: [8, 12], face: PI }] });
+    catwalk(-R * 0.9, -L * 0.8, -R * 0.9, L * 0.8, Hc * 0.58, G); obsRoom(R * 0.3, Hc * 0.55, L - 4.2, R * 0.6, 0, 0xffd8a0);
+    // outside: snowfield, frozen lake, glacier mountains, snow-laden pines, radar domes, a lit base
+    { const sf = plane(R * 40, R * 30, std(0xeef3f8, { roughness: 0.75 }), 0, -0.06, oz - R * 15); sf.rotation.x = -PI / 2; }
+    { const lk = plane(R * 4, R * 2.4, std(0x9ab4c8, { roughness: 0.05, metalness: 0.6 }), R * 2.6, 0.02, oz - R * 3.4); lk.rotation.x = -PI / 2; }
+    terrain(R * 5.5, R * 12, -PI * 0.65, PI * 1.3, R * 2.4, { low: 0x8a96a2, mid: 0x6a7480, snow: 0xf4f8fc, snowLine: 0.25, peaks: true });
+    pines(scatter(LITE ? 60 : 180, R * 2.5, R * 5.5, -PI * 0.6, PI * 1.2, (x, z) => [x, 0, z + oz, rr(1.2, 2.6), rnd() * 6]), 0x2a4636, true);
+    for (const [x, z, r] of [[-R * 2.2, oz - R * 2.6, 9], [-R * 3.2, oz - R * 1.8, 7]]) { mesh(new T.SphereGeometry(r, 24, 12, 0, PI * 2, 0, PI / 2), sm(0xf4f6f8, { roughness: 0.5 }), x, 2.5, z); cyl(r, r, 2.5, sm(0xb8bcc2), x, 1.25, z, null, 24); }
+    for (let i = 0; i < 4; i++) building(-R * 1.2 + i * R * 0.9, oz - R * 1.6 - (i % 2) * R * 0.5, 16, 12, 7 + (i % 2) * 4, { col: 0x8a96a4, lit: 0.6, glow: 0.7 });
+    shed(R * 1.2, oz - R * 1.5, 30, 30, 14, -0.2, { col: 0xb8c4d0, lit: true });
+    mast(-R * 0.5, oz - R * 2.6, 34); radar(R * 0.2, 0, oz - R * 2.9, 2, "bar");
+    for (const [x, a] of [[-R * 1.6, 0.4], [R * 0.6, -0.3]]) searchlight(x, 6, oz - R * 1.2, 0xe8f4ff, a, 0.7, 0.45, R * 4);
+    { const sc = snowcat(0, 0, 0); drive(sc, [[R * 2.5, oz - R * 0.9], [-R * 2.5, oz - R * 0.9], [-R * 2.5, oz - R * 2.2], [R * 2.5, oz - R * 2.2]], 4); }
+    { const t = fuelTruck(-S * 2.3, -S * 0.6, 0.2, 0x8a2a1a); }
+    heli(-R * 1.5, R * 1.0, oz - R * 5, R * 2.2, 0.09, 0xd8401a); if (!LITE) skyTraffic(R * 2.8, R * 9, 1);
+    if (!LITE) points(900, [-R * 5, R * 5, 0, R * 1.5, oz - R * 6, oz + 2], { v: [3, -2.2, 1], jit: 1.2, size: 0.35, rgb: "255,255,255", op: 0.7 });
+  };
+  UP.jungle = (R, S, cfg) => { cfg.grade = Object.assign({}, cfg.grade, { exposure: ((cfg.grade || {}).exposure || 1.05) * 0.85 });
+    const L = R * 1.1, oz = -L;
+    jetCrew(S, "jungle", 6);
+    // a cliff with a big waterfall feeding a river that runs out to the sea, with spray
+    terrain(R * 3.2, R * 7, -PI * 0.55, PI * 0.5, R * 1.7, { low: 0x3a4a30, mid: 0x4a5a3a, snow: 0x2e5a2a, snowLine: 0.55, peaks: true });
+    waterfall(-R * 3.4, 0, oz - R * 1.6, R * 0.9, R * 1.6, 0.6);
+    river(-R * 2.4, oz - R * 1.0, R * 0.5, R * 3, 1.1);
+    // three layers of vegetation: understorey, mid palms (builder), giant canopy trees
+    { const tr = new T.CylinderGeometry(0.6, 1.0, 1, 6); tr.translate(0, 0.5, 0); const cr = new T.IcosahedronGeometry(1, 1);
+      const list = scatter(LITE ? 30 : 90, R * 1.6, R * 6, -PI * 0.95, PI * 1.9, (x, z) => [x, 0, z, rr(0.8, 1.4), rnd() * 6]).filter((e) => Math.abs(e[0]) > R * 1.3 || e[2] < -L * 1.3);
+      inst(tr, sm(0x4a3a2a, { roughness: 1 }), list.map((e) => [e[0], 0, e[2], e[3] * 1.2, 0, e[3] * 22]));
+      inst(cr, sm(0x2a5a26, { roughness: 0.9, flatShading: true }), list.map((e) => [e[0], e[3] * 22, e[2], e[3] * 8, e[4], e[3] * 4.5]));
+      inst(cr, sm(0x3a6e2c, { roughness: 0.9, flatShading: true }), list.map((e) => [e[0] + 3, e[3] * 19, e[2] - 2, e[3] * 6, e[4], e[3] * 3.5]));
+      const fern = new T.ConeGeometry(1, 1, 5); fern.translate(0, 0.5, 0);
+      inst(fern, sm(0x2e6a2a, { roughness: 0.9, flatShading: true }), scatter(LITE ? 60 : 240, R * 1.25, R * 4.5, -PI, PI * 2, (x, z) => [x, 0, z, rr(0.8, 1.8), rnd() * 6, rr(0.6, 1.4)]).filter((e) => Math.abs(e[0]) > R * 1.15 || e[2] < -L * 1.15)); }
+    // the installation: radar on stilts, observation platform, fuel tanks, comms
+    { const p = grp(R * 2.0, 0, oz - R * 1.2, 0); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) cyl(0.3, 0.4, 14, sm(0x5a5248), a * 3, 7, b * 3, p, 6); box(8, 0.5, 8, sm(0x6a5a40), 0, 14, 0, p); box(7, 3, 7, sm(0x5d6a3c), 0, 15.8, 0, p); radar(0, 17.4, 0, 1.4, "dish", p); }
+    tanks(-R * 1.8, L * 0.2, 3, 3.5, 6, 0x5d6a3c); mast(R * 2.6, oz - R * 2.4, 30); building(R * 1.4, L * 0.9, 18, 10, 6, { col: 0x6a7448, lit: 0.4 });
+    searchlight(R * 1.6, 10, oz - R * 0.6, 0xdfe8ff, -0.6, 0.8, 0.3, R * 3);
+    for (let i = 0; i < (LITE ? 1 : 3); i++) drone(rr(-R, R), R * 0.9 + i * 6, oz - R * rr(1, 2.5), R * rr(0.8, 1.6), (i % 2 ? -1 : 1) * 0.15, 0x7fff8a);
+    heli(R * 3, R * 1.0, oz - R * 3, R * 2.8, -0.08, 0x4e5a34);
+    { const j = jeep(0, 0, 0); drive(j, [[R * 1.3, L * 0.8], [R * 1.3, -L * 0.9], [-R * 1.3, -L * 0.9], [-R * 1.3, L * 0.8]], 6); }
+    if (!LITE) { points(120, [-R * 3, R * 3, 2, R * 0.8, oz - R * 3, L], { v: [0.1, 0.05, 0], jit: 0.08, size: 0.12, rgb: "255,250,200", op: 0.6, add: true }); points(40, [-R * 5, R * 5, 2, 14, oz - R * 5, oz - R], { v: [0.4, 0, 0], jit: 0.1, size: 40, rgb: "230,240,235", op: 0.05 }); }
+  };
+  UP.cave = (R, S, cfg) => { cfg.grade = Object.assign({}, cfg.grade, { exposure: ((cfg.grade || {}).exposure || 1.05) * 0.85 });
+    const L = R * 1.3, Hc = Math.max(14, R * 0.55), mz = -L * 0.75;
+    jetCrew(S, "alpine", 6);
+    // signature: two colossal blast doors folded back either side of the mouth, with lit control windows in the rock
+    for (const sx of [-1, 1]) { const d = grp(sx * R * 0.95, 0, mz - 1, sx * 0.35), dm = std(0xffffff, { map: tex(panels({ base: "#6a6e6a", px: 3, py: 5, streakRgb: "60,40,20" }), 1, 2), metalness: 0.7, roughness: 0.5 });
+      box(4, Hc * 1.25, R * 0.9, dm, 0, Hc * 0.62, -R * 0.45, d); for (let i = 0; i < 6; i++) box(4.6, 0.6, R * 0.9, sm(0x4a4e4a, { metalness: 0.7 }), 0, 1.5 + i * Hc * 0.2, -R * 0.45, d);
+      box(4.2, Hc * 1.25, 0.6, std(0xffffff, { map: tex(stripesC(), 1, 10) }), 0, Hc * 0.62, 0.05, d); }
+    for (let i = 0; i < 5; i++) plane(3.5, 1.6, basic(0xffd8a0, { toneMapped: false }), -R * 0.7 + i * R * 0.35, Hc * 0.82, mz + 0.6).rotation.y = 0;
+    // valley: snowy peaks, pine forest, a winding road with a fuel truck, radar on the ridge
+    terrain(R * 3.2, R * 16, -PI * 0.55, PI * 1.1, R * 3.6, { low: 0x4a5a40, mid: 0x6a6e70, snow: 0xf4f7fb, snowLine: 0.42, peaks: true, base: -R * 1.4, trees: LITE ? 120 : 420, treeCol: 0x24402c, treeSnow: true });
+    { const pts = []; for (let i = 0; i <= 40; i++) { const u = i / 40; pts.push(V(Math.sin(u * 9) * R * 1.4, -R * 0.05 - u * R * 0.8, mz - R * 0.8 - u * R * 5)); } const c = new T.CatmullRomCurve3(pts); const road = mesh(new T.TubeGeometry(c, 120, 4, 3, false), sm(0x3a3a3c, { roughness: 0.9 }), 0, 0, 0, null, false); road.scale.y = 0.15;
+      const ft = fuelTruck(0, 0, 0, 0x6a2a1a); let u = 0; anim((dt) => { u = (u + dt * 0.012) % 1; const p = c.getPointAt(u), q = c.getPointAt(Math.min(1, u + 0.01)); ft.position.set(p.x, p.y * 0.15 + 0.6, p.z); ft.rotation.y = Math.atan2(q.x - p.x, q.z - p.z) + PI; }); }
+    { const rp = grp(-R * 1.9, R * 0.35, mz - R * 1.2, 0); box(10, 2, 10, sm(0x6a6e70), 0, 1, 0, rp); radar(0, 2, 0, 2, "dish", rp); mast(4, 3, 22, rp, 2); }
+    for (const [x, a] of [[-R * 0.6, -0.3], [R * 0.6, 0.3]]) searchlight(x, Hc * 0.9, mz, 0xe8f0ff, a, 0.5, 0.15, R * 5);
+    heli(R * 1.5, R * 0.6, mz - R * 4, R * 2.4, 0.07, 0x3a4436); if (!LITE) skyTraffic(R * 1.8, R * 8, 2);
+    // snow falling outside, valley fog banks
+    if (!LITE) { points(700, [-R * 4, R * 4, -R, R * 1.4, mz - R * 6, mz], { v: [0.8, -2.5, 0.4], jit: 0.6, size: 0.3, rgb: "255,255,255", op: 0.7 }); points(30, [-R * 6, R * 6, -R * 0.6, 0, mz - R * 9, mz - R * 2], { v: [1.2, 0, 0], jit: 0.2, size: 90, rgb: "220,228,236", op: 0.06 }); }
+    // warm light spilling out of the mountain
+    beam(0, Hc * 0.6, mz + 2, R * 2.4, R * 0.4, R * 0.9, 0xffd8a0, 0.03, V(0, -0.15, -1));
+  };
+  /* the in-flight showcase: aircraft-appropriate manoeuvres, a camera director, changing scenery under the clouds */
+  UP.flying = (R, S, cfg) => {
+    if (LITE) return;
+    const T0 = { z: 0 };
+    // ---- biome tiles that stream past below the cloud deck ----
+    const TILE = 7000, GY = -1500, tiles = [], kinds = ["ocean", "coast", "mountains", "forest", "desert", "city"]; let ki = (rnd() * kinds.length) | 0;
+    const seaC = cv(512), sg = seaC.getContext("2d"); sg.fillStyle = "#18405a"; sg.fillRect(0, 0, 512, 512); mottle(sg, 512, 512, 24, 0.35); for (let i = 0; i < 260; i++) { sg.fillStyle = `rgba(255,255,255,${rr(0.04, 0.2)})`; sg.fillRect(rr(0, 512), rr(0, 512), rr(2, 10), 1); }
+    const seaT = tex(seaC, 14, 14), seaM = std(0xffffff, { map: seaT, roughness: 0.25, metalness: 0.2 });
+    const winC2 = windowsC(0.3), cityT = tex(winC2, 1, 3);
+    const hf = (kind, g) => { const n = 72, geo = new T.PlaneGeometry(TILE, TILE, n, n); geo.rotateX(-PI / 2); const pa = geo.attributes.position, col = [], c = new T.Color(), ph = [rnd() * 9, rnd() * 9, rnd() * 9];
+      for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), z = pa.getZ(i), e = Math.cos(z / TILE * PI); let h = 0, k = 0;
+        if (kind === "mountains") { h = Math.max(0, Math.abs(Math.sin(x * 0.0011 + ph[0]) * Math.sin(z * 0.0013 + ph[1])) * 1100 + Math.sin(x * 0.004 + z * 0.003) * 160 - 120) * (0.6 + 0.4 * e); k = h / 1100; c.setHex(0x55604c).lerp(new T.Color(0x7a7870), Math.min(1, k * 2)); if (k > 0.5) c.lerp(new T.Color(0xf4f7fb), Math.min(1, (k - 0.5) * 4)); }
+        else if (kind === "desert") { h = (Math.sin(x * 0.006 + Math.sin(z * 0.002) * 2 + ph[0]) * 0.5 + 0.5) * 90 + Math.sin(z * 0.0015 + ph[1]) * 60; c.setHex(0xc8945a).lerp(new T.Color(0xe0b070), (Math.sin(x * 0.006 + ph[0]) + 1) / 2); }
+        else if (kind === "forest") { h = Math.sin(x * 0.0018 + ph[0]) * Math.sin(z * 0.0016 + ph[1]) * 220 + 120; c.setHex(0x2a4a26).lerp(new T.Color(0x3e6a30), (Math.sin(x * 0.01 + z * 0.012) + 1) / 2); }
+        else if (kind === "coast") { const sh = x + Math.sin(z * 0.002 + ph[0]) * 900; h = sh < 0 ? Math.min(260, -sh * 0.12) + Math.sin(x * 0.01 + z * 0.008) * 20 : -30; c.setHex(sh < 0 && sh > -300 ? 0xd8c8a0 : 0x4a6a36); }
+        else if (kind === "city") { h = 0; c.setHex(0x6a6e72).lerp(new T.Color(0x4e5a40), (Math.sin(x * 0.003 + ph[0]) * Math.sin(z * 0.003) > 0.6) ? 1 : 0); }
+        pa.setY(i, h); col.push(c.r, c.g, c.b); }
+      geo.setAttribute("color", new T.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+      const m = new T.Mesh(geo, std(0xffffff, { vertexColors: true, flatShading: kind === "mountains", roughness: 0.95 })); g.add(m); };
+    const makeTile = (kind) => { const g = new T.Group(); g.userData.kind = kind;
+      if (kind !== "ocean") hf(kind, g);
+      if (kind === "ocean" || kind === "coast") { const s = new T.Mesh(new T.PlaneGeometry(TILE, TILE), seaM); s.rotation.x = -PI / 2; s.position.y = kind === "coast" ? 0 : 0; g.add(s); }
+      if (kind === "forest") { const cone = new T.ConeGeometry(1, 1, 6); cone.translate(0, 0.5, 0); const L2 = []; for (let i = 0; i < 900; i++) { const x = rr(-TILE / 2, TILE / 2), z = rr(-TILE / 2, TILE / 2); L2.push([x, Math.sin(x * 0.0018) * 0 + 120, z, rr(14, 26), 0, rr(30, 50)]); } const im = new T.InstancedMesh(cone, sm(0x1e3a1c, { flatShading: true }), L2.length), o = new T.Object3D(); L2.forEach((e, i) => { o.position.set(e[0], 0, e[2]); o.scale.set(e[3], e[5], e[3]); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.userData.hf = true; g.add(im); }
+      if (kind === "city") { const bx = new T.BoxGeometry(1, 1, 1); bx.translate(0, 0.5, 0); const n = 700, im = new T.InstancedMesh(bx, std(0xffffff, { map: cityT, emissiveMap: cityT, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.6, color: 0xb8bcc4 }), n), o = new T.Object3D();
+        for (let i = 0; i < n; i++) { const x = rr(-TILE * 0.35, TILE * 0.35), z = rr(-TILE / 2, TILE / 2), core = Math.exp(-(x * x) / (TILE * TILE * 0.02)), h = rr(20, 60) + core * rr(40, 380) * (rnd() < 0.4 ? 1 : 0.3); o.position.set(Math.round(x / 60) * 60, 0, Math.round(z / 60) * 60); o.scale.set(rr(25, 50), h, rr(25, 50)); o.updateMatrix(); im.setMatrixAt(i, o.matrix); } g.add(im); }
+      g.position.y = GY; G.add(g); return g; };
+    for (let i = 0; i < 3; i++) { const t = makeTile(kinds[ki]); t.position.z = -i * TILE + TILE * 0.3; tiles.push(t); if (i < 2 && rnd() < 0.6) ki = (ki + 1) % kinds.length; }
+    const SPD = 260;
+    anim((dt) => { seaT.offset.y -= dt * 0.002; for (const t of tiles) t.position.z += dt * SPD;
+      const last = tiles[0]; if (last.position.z > TILE * 1.3) { tiles.shift(); G.remove(last); last.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); ki = (ki + 1) % kinds.length; const nt = makeTile(kinds[ki]); nt.position.z = tiles[tiles.length - 1].position.z - TILE; tiles.push(nt); } });
+    // thin the cloud deck so the land shows through, and push it down
+    G.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.parameters && o.geometry.parameters.width === 12000) { o.position.y = o.position.y < -200 ? -700 : -420; o.material.opacity *= 0.55; } if (o.isMesh && o.geometry && o.geometry.parameters && o.geometry.parameters.width === 14000) o.visible = false; });
+    cfg.fog = [0xa8c4e4, 3000, 16000];
+    // ---- wingtip vortex trails ----
+    const NT = 160, tpos = new Float32Array(NT * 2 * 3).fill(-9999), tgeo = new T.BufferGeometry(); tgeo.setAttribute("position", new T.BufferAttribute(tpos, 3));
+    const tr = new T.Points(tgeo, new T.PointsMaterial({ size: 0.9, map: softTex["255,255,255"] || (softTex["255,255,255"] = tex(softC("255,255,255"))), transparent: true, opacity: 0.55, depthWrite: false })); tr.frustumCulled = false; G.add(tr); let th = 0;
+    // ---- manoeuvre library: each returns {x,y,z,p,yw,r} for u in 0..1 and must start and end level ----
+    const bell = (u) => Math.sin(u * PI), sm3 = (u) => u * u * (3 - 2 * u);
+    const MAN = {
+      cruise: { d: 6, f: (u, t) => ({ x: 0, y: Math.sin(t * 0.6) * 0.6, z: 0, p: 0, yw: 0, r: Math.sin(t * 0.4) * 0.06 }) },
+      bank: { d: 7, f: (u) => ({ x: -S * 2.5 * bell(u), y: 0, z: 0, p: 0.05 * bell(u), yw: 0.35 * Math.sin(u * PI * 2) * 0.5, r: 1.0 * bell(u) }) },
+      bankR: { d: 7, f: (u) => ({ x: S * 2.5 * bell(u), y: 0, z: 0, p: 0.05 * bell(u), yw: -0.35 * Math.sin(u * PI * 2) * 0.5, r: -1.0 * bell(u) }) },
+      aileron: { d: 3.6, f: (u) => ({ x: 0, y: S * 0.15 * bell(u), z: 0, p: 0, yw: 0, r: PI * 2 * sm3(u) }) },
+      barrel: { d: 6, f: (u) => { const a = PI * 2 * sm3(u); return { x: -Math.sin(a) * S * 1.4, y: (1 - Math.cos(a)) * S * 1.0, z: 0, p: 0.12 * bell(u), yw: 0, r: a }; } },
+      loop: { d: 9, f: (u) => { const a = PI * 2 * sm3(u), rr2 = S * 5; return { x: 0, y: (1 - Math.cos(a)) * rr2, z: -Math.sin(a) * rr2 * 0.6, p: a, yw: 0, r: 0 }; } },
+      climbRoll: { d: 9, f: (u) => { const up = sm3(Math.min(1, u * 3)) * (1 - sm3(Math.max(0, (u - 0.66) * 3))); return { x: 0, y: S * 6 * bell(u), z: 0, p: 1.25 * up, yw: 0, r: PI * 2 * sm3(Math.min(1, Math.max(0, (u - 0.25) * 2.4))) }; } },
+      highG: { d: 6, f: (u) => ({ x: -S * 2.8 * bell(u), y: S * 0.8 * bell(u), z: 0, p: 0.18 * bell(u), yw: 0.15 * bell(u), r: 1.35 * bell(u), g: bell(u) }) },
+      splitS: { d: 8, f: (u) => { const r1 = sm3(Math.min(1, u * 4)), a = PI * 2 * sm3(Math.max(0, (u - 0.2) / 0.8)); return { x: 0, y: -(1 - Math.cos(a)) * S * 4, z: Math.sin(a) * S * 2.4, p: -a, yw: 0, r: PI * r1 * (1 - sm3(Math.max(0, (u - 0.8) * 5))) }; } },
+      knife: { d: 6, f: (u) => ({ x: 0, y: 0, z: 0, p: 0.04 * bell(u), yw: -0.05 * bell(u), r: (PI / 2) * sm3(Math.min(1, u * 4)) * (1 - sm3(Math.max(0, (u - 0.75) * 4))) }) },
+      dive: { d: 7, f: (u) => ({ x: 0, y: -S * 4 * bell(u), z: 0, p: -0.45 * Math.sin(u * PI * 2) * 0.6, yw: 0, r: 0 }) },
+    };
+    const AGILE = ["aileron", "barrel", "loop", "climbRoll", "highG", "splitS", "knife", "bank", "bankR", "dive", "cruise"], HEAVY = ["cruise", "bank", "bankR", "dive", "cruise"];
+    let man = "cruise", mt = 0, prev = null;
+    // ---- camera director ----
+    const SHOTS = ["chase", "side", "front", "rear", "wide", "close", "under"]; let shot = "chase", st = 0, sDur = 7, camP = null, camL = null;
+    const shotPos = (k, m, q, s) => { const o = new T.Vector3();
+      switch (k) { case "chase": o.set(s * 0.25, s * 0.35, s * 1.25); break; case "side": o.set(s * 1.5, s * 0.08, -s * 0.1); break; case "front": o.set(-s * 0.45, s * 0.12, -s * 1.6); break;
+        case "rear": o.set(-s * 0.6, -s * 0.05, s * 1.1); break; case "wide": o.set(s * 3.2, s * 1.4, s * 2.6); break; case "close": o.set(s * 0.42, s * 0.18, -s * 0.28); break; case "under": o.set(s * 0.6, -s * 0.55, s * 0.7); break; }
+      if (k === "chase" || k === "close") o.applyQuaternion(q); return o.add(m.position); };
+    const qT = new T.Quaternion(), eu = new T.Euler(0, 0, 0, "YXZ"), look = new T.Vector3(), tmp = new T.Vector3();
+    cfg.drive = (dt, m, user) => {
+      if (!m) return null; const s = HV_SIZE(m);
+      const heavy = s > 34; mt += dt; const M = MAN[man];
+      if (mt >= M.d) { mt = 0; prev = man; const L2 = heavy ? HEAVY : AGILE; do { man = L2[(Math.random() * L2.length) | 0]; } while (man === prev && L2.length > 1); }
+      const st2 = MAN[man].f(Math.min(1, mt / MAN[man].d), mt);
+      m.position.set(st2.x, st2.y, st2.z); eu.set(st2.p, st2.yw, st2.r, "YXZ"); m.quaternion.setFromEuler(eu);
+      // trails from the wingtips in hard pulls / rolls
+      const d = m.userData.dims || { span: s * 0.6 }, g = (st2.g || 0) + Math.min(1, Math.abs(st2.p) * 0.8) * 0.6;
+      th = (th + 1) % NT; for (const sx of [0, 1]) { const i = (sx * NT + th) * 3; if (g > 0.35) { tmp.set((sx ? 1 : -1) * d.span * 0.48, 0, d.len * 0.05).applyQuaternion(m.quaternion).add(m.position); tpos[i] = tmp.x; tpos[i + 1] = tmp.y; tpos[i + 2] = tmp.z; } else { tpos[i + 1] = -9999; } }
+      for (let i = 0; i < NT * 2; i++) tpos[i * 3 + 2] += dt * 120; tgeo.attributes.position.needsUpdate = true;
+      for (const f of m.userData.flames || []) { f.flame.scale.setScalar(1 + (st2.g || 0) * 0.4 + Math.abs(Math.sin(mt * 30)) * 0.05); }
+      if (user) { camP = null; return null; }
+      st += dt; if (st > sDur) { st = 0; sDur = rr(6, 9); let n; do { n = SHOTS[(Math.random() * SHOTS.length) | 0]; } while (n === shot); shot = n; }
+      const want = shotPos(shot, m, m.quaternion, s); look.copy(m.position);
+      if (!camP) { camP = want.clone(); camL = look.clone(); }
+      const k = 1 - Math.exp(-dt * (shot === "front" ? 1.2 : 2.2)); camP.lerp(want, k); camL.lerp(look, 1 - Math.exp(-dt * 6));
+      return { pos: camP, look: camL };
+    };
+    cfg.maxR = 600;
+  };
+  const HV_SIZE = (m) => { const d = m.userData.dims; return d ? Math.max(d.len, d.span) : 20; };
+
   H.build = function (id, size) {
     LITE = H.lite(); TS = LITE ? 512 : 1024; EVTS = []; FLY = []; LFX = { k: 1, flash: 0, flashCol: 0xffffff, fog: 1 }; seed = 7 + H.LIST.findIndex((h) => h.id === id) * 101; ANIM = []; beamTex = null; for (const k in softTex) delete softTex[k];
     const S = Math.max(9, size * 0.62);                                // half-size of the jet's parking box
     const R = H.roomR(size); H._holoJet = null;
     G = new T.Group(); G.name = "hangarSet";
-    const usePhoto = H.photoOn() && PH[id];
-    const fn = (usePhoto && PB[id]) || B[id] || B.airbase; LASTSKY = null;
+    const fn = B[id] || B.airbase; LASTSKY = null; GC = {}; MCc = {}; CREW = []; AVOID = null; winT = null;
     let cfg;
-    try { cfg = fn(R, S);
-      if (usePhoto && PH[id].sky) { if (LASTSKY) LASTSKY.visible = false; cfg.photo = photoDome(id, (cfg.fog && cfg.fog[2]) ? Math.min(9000, Math.max(3000, cfg.fog[2] * 0.6)) : 4000, 0); }
-      if (usePhoto && PH[id].env) { const ph = { id, env: true, envGain: id === "flying" ? 0.5 : 0.7, onReady: [] }; H.photoTex(id, (t) => { ph.tex = t; for (const f of ph.onReady) f(t); ph.onReady = []; }); cfg.photo = ph; }
-    } catch (e) { console.warn("hangar build", id, e); cfg = { bg: 0x10151c, fog: [0x10151c, 60, 300], hemi: [0xffffff, 0x222222, 0.6], key: [0xffffff, 1.5, [30, 60, 20]], rim: [0x88aaff, 0.6, [-40, 20, -40]], grade: {}, maxR: 80, ceil: 60, amb: "hangar" }; }
+    try { cfg = fn(R, S); if (UP[id]) { try { UP[id](R, S, cfg); } catch (e) { console.warn("hangar detail", id, e); } } }catch (e) { console.warn("hangar build", id, e); cfg = { bg: 0x10151c, fog: [0x10151c, 60, 300], hemi: [0xffffff, 0x222222, 0.6], key: [0xffffff, 1.5, [30, 60, 20]], rim: [0x88aaff, 0.6, [-40, 20, -40]], grade: {}, maxR: 80, ceil: 60, amb: "hangar" }; }
     const anims = ANIM, evts = EVTS, lfx = LFX; let t = 0;
     // big glossy floors catch a pin-point light highlight that bloom turns into a white blob: cap their gloss
     G.traverse((o) => { const m = o.material, gp = o.geometry && o.geometry.parameters;
       if (m && m.roughness != null && gp && gp.width && gp.height && gp.width * gp.height > 300 && m.roughness < 0.7) m.roughness = 0.7; });
-    cfg.g = G; cfg.id = id; cfg.R = R; cfg.S = S;
+    cfg.g = G; cfg.id = id; cfg.R = R; cfg.S = S; const crew = CREW;
+    cfg.onJet = () => { for (const c of crew) c.react(rr(1.6, 3.2)); };
     cfg.lfx = lfx; cfg.fly = FLY;
     cfg.update = (dt) => {
       t += dt; for (const f of anims) f(dt, t);
