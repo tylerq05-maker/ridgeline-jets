@@ -30,9 +30,7 @@ CC-BY license and a reachable download was found for the F-22, F-35, F-16, F/A-1
 - X-15 — "North American X-15 Plane" by cmoreau — https://sketchfab.com/3d-models/north-american-x-15-plane-bf491206ba844282949734b48b938c53 — CC BY 4.0
 - F-16C — "F16-C Falcon" by Carlos.Maciel — https://sketchfab.com/3d-models/f16-c-falcon-4bc2ff75dc584af2afd0aa6bd8b79015 — CC BY 4.0
 - A-10 — "A10 Thunderbolt II" by blarg — https://sketchfab.com/3d-models/a10-thunderbolt-ii-77f1687fbdf3413aad9557233bb23ade — CC BY 4.0
-- F/A-18E/F (Super Hornet) — "Boeing F/A-18F Super Hornet - Free" by bohmerang — https://sketchfab.com/3d-models/boeing-fa-18f-super-hornet-free-447caa975f534554a83f70f0877b73fb — CC BY-NC-SA 4.0 (assets/aircraft/fa18f.glb, used unmodified; replaces the earlier F/A-18E by johnnokomis)
 - F-14 — "F-14 TOMCAT" by Ryan.Qin — https://sketchfab.com/3d-models/f-14-tomcat-082e08 — CC BY 4.0
-- F-15C — "F 15C Desert" by Uxman — https://sketchfab.com/3d-models/f-15c-desert-1b801c — CC BY 4.0
 - A380 — "Airbus A380 - 841 Lufthansa 100th Year" by Nobilis 2 — https://sketchfab.com/nobilishornet2 — CC BY 4.0
 
 ## Weapon models (CC BY-NC-SA 4.0 — non-commercial; adaptations under the same licence)
@@ -55,3 +53,32 @@ CC-BY license and a reachable download was found for the F-22, F-35, F-16, F/A-1
 - Mirrorwing: "Animated Dragon Three Motion Loops" by LasquetiSpice — https://sketchfab.com/3d-models/animated-dragon-three-motion-loops-eca98cf6cd084c1596cecf716e110c29
 - Hivecrown: "Mantis" by Seyquil (Leyde) — https://sketchfab.com/3d-models/mantis-dd631c02928540f49bab339c6adbd4ff
 - Aurelion: "phoenix bird" by NORBERTO-3D — https://sketchfab.com/3d-models/phoenix-bird-844ba0cf144a413ea92c779f18912042
+
+## Aircraft models added in the roster expansion (all CC BY 4.0, Sketchfab)
+Textures downscaled to <= 2048 px (1024 px for the B-1B, J-10S and F-104), PNG textures without alpha re-encoded as JPEG,
+and spec-gloss materials converted to metal-rough so they render on three.js r150+. Geometry is unmodified; landing gear
+baked into the files is hidden at runtime and control surfaces are cut out of the mesh at runtime (js/models.js).
+- F-15C (assets/aircraft/f15c.glb) — "F-15 Eagle No Textures" by RaduCarstean — https://sketchfab.com/3d-models/f-15-eagle-no-textures-2ccc179201f844fb97ebeefd15183b64
+- F-15EX (f15ex.glb) — "McDonnell Douglas F-15E Strike Eagle" by Spark_Customs — https://sketchfab.com/3d-models/mcdonnell-douglas-f-15e-strike-eagle-4b8a5abf87a34373af4b0c8adaf18b11
+- F/A-18E (fa18e.glb; replaces the CC BY-NC-SA file) — "Boeing F/A-18E/F Super Hornet" by andertan — https://sketchfab.com/3d-models/boeing-fa-18ef-super-hornet-f71e9fea01e24fea9b1b380161d21d38
+- EA-18G (ea18g.glb) — "McDonnell Douglas F/A-18E+Boeing EA-18G Growler" by Rhine_Lab_Muelsyse — https://sketchfab.com/3d-models/d69153c8e91744cab2bad239a2cb5d98
+- F-4 (f4.glb) — "McDonnell Douglas F-4 Phantom II" by andertan — https://sketchfab.com/3d-models/1ea38a66a59048529d27b24a570c5e07
+- P-51 (p51.glb) — "P-51 (Low Ploy)" by Din-Gabisi — https://sketchfab.com/3d-models/fb4c5b00a7de40a2a8222ec3d049f0e8
+- B-1B (b1b.glb) — "Rockwell B-1B Lancer" by MirzaArrafiERV_45 — https://sketchfab.com/3d-models/d32a5cbbd16f4521bdd37e8b4b1c79bc
+- Su-27 (su27.glb) — "Sukhoi Su-27 Flanker" by andertan — https://sketchfab.com/3d-models/2541c1dbc6c1499cb7b38b5bf1314750
+- MiG-29 (mig29.glb) — "MiG-29 Fulcrum Fighter Jet" by Carlos.Maciel — https://sketchfab.com/3d-models/ec6c1fcfe35f4cc8a638bd85463a34f2
+- MiG-21 (mig21.glb) — "Croatian MiG-21bis" by 42manako — https://sketchfab.com/3d-models/d7f418f8941a4b368aaab5cfd5e351ab
+- MiG-31 (mig31.glb) — "Mig31" by manilov.ap — https://sketchfab.com/3d-models/61911bc14a1445359e2f1847717b4bb6
+- Tu-160 (tu160.glb) — "Tupolev TU-160" by ioai25312 — https://sketchfab.com/3d-models/d3af9e67f8024dcc9b23a3e91d492e40
+- J-20 (j20.glb) — "J-20 Mighty Dragon china" by Chenzoss — https://sketchfab.com/3d-models/ca31a24bd7b543c888c203babb3a53e8
+- J-10S (j10.glb) — "Chengdu J-10S" by MirzaArrafiERV_45 — https://sketchfab.com/3d-models/aa7c517fbded47439a526cafb78b4618
+- Eurofighter Typhoon (typhoon.glb) — "Eurofighter Typhoon EF-2000" by andertan — https://sketchfab.com/3d-models/84c33660f1824d14babc9267967af865
+- Rafale (rafale.glb) — "Dassault Rafale" by andertan — https://sketchfab.com/3d-models/fabb8472bc2e413282c80406b13ff1a7
+- Gripen (gripen.glb) — "Saab Jas 39 Gripen" by urgo — https://sketchfab.com/3d-models/3c90b2acdf204599b45bf91a09740be9
+- Mirage 2000 (m2000.glb) — "Ukrainian Mirage 2000-5F" by 42manako — https://sketchfab.com/3d-models/808fc97e2cc640ea90b8401348e82c5e
+- F-104 (f104.glb) — "F-104 Starfighter" by Mikhail_Zelenov — https://sketchfab.com/3d-models/96e60f2f463b4b1c8822079f1b2e21eb
+- Lightning (lightning.glb) — "Lightning" by manilov.ap — https://sketchfab.com/3d-models/554c430e2df94023923b1aa12e0a912a
+- Vulcan (vulcan.glb) — "Avro698" by manilov.ap — https://sketchfab.com/3d-models/5259b4b3852a4cb4ad4b1745913ed039
+- Su-47 (su47.glb) — "Sukhoi SU-47" by Rhine_Lab_Muelsyse — https://sketchfab.com/3d-models/a2fb10b3692649d396f7b2c84452d296
+- YF-12 reuses the SR-71 file above.
+The sixth-generation interpretations and Jet City originals (js/future-jets.js) are generated in code; no third-party models.

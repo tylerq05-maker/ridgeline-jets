@@ -1088,11 +1088,13 @@
       U.rudders.push({ grp: rud, s: Math.sign(F.o.x || 0) });
     }
     delete U._plates; delete U._fins;
+    // surfaces a builder made itself (js/future-jets.js elevons) join the lists after the generic ones
+    if (U._surf) { for (const k in U._surf) U[k] = (U[k] || []).concat(U._surf[k]); delete U._surf; }
   }
   /** A pilot in the front seat: helmet with a dark visor, shoulders and the ejection-seat headrest. */
   const PILOT_SKIP = { airliner: 1, bomber: 1, car: 1, heli: 1, cargo: 1 };
   function addPilot(g, a) {
-    if (PILOT_SKIP[a.cat] || ["c17", "g650", "falcon", "bwing"].includes(a.id)) return;
+    if (PILOT_SKIP[a.cat] || a.noPilot || ["c17", "g650", "falcon", "bwing"].includes(a.id)) return;
     const E = g.userData.cockpit; if (!E) return;
     const hist = a.cat === "historic";
     const suit = new THREE.MeshStandardMaterial({ color: hist ? 0x5b4a33 : 0x4f5a3a, roughness: 0.9, metalness: 0 });

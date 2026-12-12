@@ -208,8 +208,410 @@
     // the glTF surfaces replace the (now hidden) procedural ones of the same kind
     let n = 0;
     for (const k in rigged) if (rigged[k].length) { U[k] = rigged[k]; n += rigged[k].length; }
-    U.gltfSurfaces = n;
+    U.gltfSurfaces = n; U.gltfKinds = Object.keys(rigged).filter((k) => rigged[k].length);
     return n;
+  }
+
+  /* ---------- control surfaces cut out of single-piece meshes ----------
+   * Most downloaded airframes have their rudders, ailerons and tails baked into one mesh. The airframe is measured
+   * from its own triangles (in the jet's frame: nose -Z, up +Y): the outboard wing's trailing edge, the fin(s) above
+   * the rear fuselage and the horizontal tail. Each surface is then cut out along its hinge line (triangles are
+   * clipped by the hinge plane, so low-poly wings split cleanly too) and moved into a pivot group whose axes follow
+   * the hinge, in the form the flight code already drives: ailerons/flaps turn about local X, all-moving tails about
+   * local X at ~35 % chord, rudders about local Y. The cut is computed once per model and shared by every copy.
+   * Per-model tweaks: register(..., { surf: { ail: false, flap: false, rud: false, stab: false, elev: true,
+   * canard: true, ailIn: 0.64, ailOut: 0.93, ailChord: 0.24, rudChord: 0.3 } }). RJ.debugSurf tints the parts. */
+  const autoCache = new Map();
+  function triSoup(g, meshes) {
+    const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), M = new THREE.Matrix4();
+    let n = 0; for (const m of meshes) { const G = m.geometry; n += (G.index ? G.index.count : G.attributes.position.count) / 3; }
+    const P = new Float32Array(n * 9), C = new Float32Array(n * 3), N = new Float32Array(n * 3), A = new Float32Array(n);
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+    let t = 0;
+    for (const m of meshes) {
+      M.multiplyMatrices(inv, m.matrixWorld);
+      const G = m.geometry, I = G.index, Pa = G.attributes.position, cnt = (I ? I.count : Pa.count) / 3;
+      for (let k = 0; k < cnt; k++, t++) {
+        const i0 = I ? I.getX(k * 3) : k * 3, i1 = I ? I.getX(k * 3 + 1) : k * 3 + 1, i2 = I ? I.getX(k * 3 + 2) : k * 3 + 2;
+        a.fromBufferAttribute(Pa, i0).applyMatrix4(M); b.fromBufferAttribute(Pa, i1).applyMatrix4(M); c.fromBufferAttribute(Pa, i2).applyMatrix4(M);
+        a.toArray(P, t * 9); b.toArray(P, t * 9 + 3); c.toArray(P, t * 9 + 6);
+        C[t * 3] = (a.x + b.x + c.x) / 3; C[t * 3 + 1] = (a.y + b.y + c.y) / 3; C[t * 3 + 2] = (a.z + b.z + c.z) / 3;
+        e1.subVectors(b, a); e2.subVectors(c, a); e1.cross(e2); const ar = e1.length();
+        A[t] = ar / 2; if (ar > 0) e1.divideScalar(ar); N[t * 3] = e1.x; N[t * 3 + 1] = e1.y; N[t * 3 + 2] = e1.z;
+      }
+    }
+    return { n, P, C, N, A };
+  }
+  function lineFit(xs, ys, ws) { // weighted least squares y = a + b x
+    let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (let i = 0; i < xs.length; i++) { const w = ws ? ws[i] : 1; sw += w; sx += w * xs[i]; sy += w * ys[i]; sxx += w * xs[i] * xs[i]; sxy += w * xs[i] * ys[i]; }
+    const den = sw * sxx - sx * sx, b = Math.abs(den) < 1e-9 ? 0 : (sw * sxy - sx * sy) / den;
+    return { a: (sy - b * sx) / sw, b };
+  }
+  const pct = (arr, p) => { if (!arr.length) return 0; const s = Float32Array.from(arr).sort(); return s[Math.min(s.length - 1, Math.max(0, Math.floor(p * (s.length - 1))))]; };
+  /** pivot frame: X along `h` (or Y along `h` for rudders), Z as close to aft (+Z) as allows */
+  function frame(origin, h, yAxis) {
+    const ax = h.clone().normalize(), aft = new THREE.Vector3(0, 0, 1), up = new THREE.Vector3(0, 1, 0);
+    const m = new THREE.Matrix4();
+    if (yAxis) { // rudder: Y = hinge (up), Z = aft, X = Y × Z
+      if (ax.y < 0) ax.negate();
+      const Z = aft.clone().addScaledVector(ax, -aft.dot(ax)).normalize(), X = new THREE.Vector3().crossVectors(ax, Z);
+      m.makeBasis(X, ax, Z);
+    } else { // aileron / flap / tail: X = hinge (outboard +x), Y = up, Z = X × Y (aft)
+      if (ax.x < 0) ax.negate();
+      const Y = up.clone().addScaledVector(ax, -up.dot(ax)).normalize(), Z = new THREE.Vector3().crossVectors(ax, Y);
+      m.makeBasis(ax, Y, Z);
+    }
+    m.setPosition(origin);
+    return m;
+  }
+  const plane = (n, p) => ({ n: n.clone().normalize(), d: -n.clone().normalize().dot(p) }); // keep n·x + d >= 0
+  /** Measures the airframe and returns the moving regions: { list, s, piv (Matrix4 in g), planes, box, kind } */
+  function planSurfaces(T, cfg, cat) {
+    const { n, C, N, A, P } = T, regs = [];
+    if (n < 40) return regs;
+    const BB = new Float32Array(n * 6), vx = [], vy = [], vz = [], cy = [];
+    for (let i = 0; i < n; i++) {
+      for (let a = 0; a < 3; a++) { const p = P[i * 9 + a], q = P[i * 9 + 3 + a], r = P[i * 9 + 6 + a]; BB[i * 6 + a] = Math.min(p, q, r); BB[i * 6 + 3 + a] = Math.max(p, q, r); }
+      if (A[i] > 0) { cy.push(C[i * 3 + 1]); for (let k = 0; k < 3; k++) { vx.push(Math.abs(P[i * 9 + k * 3])); vy.push(P[i * 9 + k * 3 + 1]); vz.push(P[i * 9 + k * 3 + 2]); } }
+    }
+    const W = pct(vx, 0.9995), Zmin = pct(vz, 0.0005), Zmax = pct(vz, 0.9995), Ymin = pct(vy, 0.0005), Ymax = pct(vy, 0.9999), L = Zmax - Zmin, yC = pct(cy, 0.5);
+    if (W <= 0 || L <= 0) return regs;
+    const dbg = RJ.debugSurf ? (...a) => console.log("surf", ...a.map((v) => (typeof v === "number" ? +v.toFixed(2) : JSON.stringify(v, (k, x) => (typeof x === "number" ? +x.toFixed(2) : x))))) : () => {};
+    dbg("W", W, "L", L, "Y", Ymin, yC, Ymax, "Z", Zmin, Zmax);
+    const up = new THREE.Vector3(0, 1, 0), lin = (f, x) => f.a + f.b * x, nx = (i) => Math.abs(N[i * 3]), ny = (i) => Math.abs(N[i * 3 + 1]), cz = (i) => C[i * 3 + 2];
+    /** cross-section of the triangles passing `pred` with the plane coordinate[a] = c: segments {i, p, q, m (mid), len} */
+    function slice(a, c, pred) {
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        if (BB[i * 6 + a] > c || BB[i * 6 + 3 + a] < c || !pred(i)) continue;
+        const o = i * 9, pts = [];
+        for (let k = 0; k < 3 && pts.length < 2; k++) {
+          const j = (k + 1) % 3, da = P[o + k * 3 + a] - c, db = P[o + j * 3 + a] - c;
+          if ((da <= 0) === (db <= 0)) continue;
+          const t = da / (da - db); pts.push([0, 1, 2].map((e) => P[o + k * 3 + e] + (P[o + j * 3 + e] - P[o + k * 3 + e]) * t));
+        }
+        if (pts.length < 2) continue;
+        const [p, q] = pts, len = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+        if (len > 0) out.push({ i, p, q, m: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], len });
+      }
+      return out;
+    }
+    function mode(segs, e, lo, hi, bins) {
+      if (!segs.length) return null;
+      const H = new Float64Array(bins);
+      for (const s of segs) { const v = s.m[e]; if (v >= lo && v < hi) H[Math.floor((v - lo) / (hi - lo) * bins)] += s.len; }
+      let bi = -1, bv = 0; for (let k = 0; k < bins; k++) { const s = H[k] + 0.6 * ((H[k - 1] || 0) + (H[k + 1] || 0)); if (s > bv) { bv = s; bi = k; } }
+      return bi < 0 ? null : lo + (bi + 0.5) * (hi - lo) / bins;
+    }
+    function clusterZ(segs, gap) {
+      const iv = segs.map((s) => ({ z0: Math.min(s.p[2], s.q[2]), z1: Math.max(s.p[2], s.q[2]), s })).sort((a, b) => a.z0 - b.z0), cl = [];
+      for (const v of iv) { const c = cl[cl.length - 1]; if (c && v.z0 <= c.z1 + gap) { c.z1 = Math.max(c.z1, v.z1); c.len += v.s.len; c.segs.push(v.s); } else cl.push({ z0: v.z0, z1: v.z1, len: v.s.len, segs: [v.s] }); }
+      return cl;
+    }
+    const both = (a, c, pred) => slice(a, c, pred).concat(slice(a, -c, pred).map((s) => ({ i: s.i, p: [-s.p[0], s.p[1], s.p[2]], q: [-s.q[0], s.q[1], s.q[2]], m: [-s.m[0], s.m[1], s.m[2]], len: s.len })));
+    /** the flat lifting surface crossing the plane x = xc: { y, zl, zt } (pick chooses among clusters along z) */
+    function chordAt(xc, zlo, zhi, pick, gap) {
+      const segs = both(0, xc, (i) => ny(i) > 0.45 && BB[i * 6 + 5] > zlo && BB[i * 6 + 2] < zhi).filter((s) => s.m[2] > zlo && s.m[2] < zhi);
+      const y = mode(segs, 1, Ymin, Ymax, 200); if (y == null) return null;
+      const tol = Math.max(0.012 * L, 0.03 * W);
+      const cl = clusterZ(segs.filter((s) => Math.abs(s.m[1] - y) < tol), (gap || 0.03) * L).filter((c) => c.z1 - c.z0 > 0.025 * L);
+      if (!cl.length) return null;
+      const c = pick ? pick(cl) : cl.reduce((a, b) => (b.len > a.len ? b : a));
+      if (!c) return null;
+      let ys = 0, ws = 0; for (const s of c.segs) { ys += s.m[1] * s.len; ws += s.len; }
+      return { x: xc, y: ys / ws, zl: c.z0, zt: c.z1 };
+    }
+    /** share of the cross-section near (y, z0..z1) at x = xc that faces up or down: ~1 on a clean wing, low at a fuselage or nacelle */
+    function flatShare(xc, y, z0, z1, tw) {
+      let tot = 0, flat = 0;
+      for (const s of both(0, xc, () => true)) { if (Math.abs(s.m[1] - y) > tw || s.m[2] < z0 || s.m[2] > z1) continue; tot += s.len; if (ny(s.i) > 0.7) flat += s.len; }
+      return tot ? flat / tot : 0;
+    }
+    const fitOf = (pts, key, by = "x") => lineFit(pts.map((p) => p[by]), pts.map((p) => p[key]));
+    /** a moving strip of a lifting surface from x0 to x1 behind (or around) a hinge at fraction k of the chord */
+    function strip(S, x0, x1, k, list, kind, o = {}) {
+      const ch = (x) => lin(S.ft, x) - lin(S.fl, x);
+      for (const s of [1, -1]) {
+        const hp = (x, kk) => new THREE.Vector3(s * x, lin(S.fy, x), lin(S.fl, x) + kk * ch(x));
+        const p0 = hp(x0, k), p1 = hp(x1, k), h = p1.clone().sub(p0).normalize();
+        const nH = new THREE.Vector3().crossVectors(h, up).normalize(); if (nH.z < 0) nH.negate();
+        const nU = new THREE.Vector3().crossVectors(nH, h).normalize(); if (nU.y < 0) nU.negate();
+        const cm = (ch(x0) + ch(x1)) / 2, tw = RJ.clamp(0.08 * cm, 0.005 * L, 0.016 * L), ex = new THREE.Vector3(s, 0, 0);
+        const planes = [plane(ex, new THREE.Vector3(s * x0, 0, 0)), plane(nU, p0.clone().addScaledVector(nU, -tw)), plane(nU.clone().negate(), p0.clone().addScaledVector(nU, tw))];
+        if (o.allMoving) planes.push(plane(nH, hp(x0, 0).addScaledVector(nH, -0.03 * cm)));
+        else planes.push(plane(nH, p0), plane(nH.clone().negate(), hp(x0, 1).addScaledVector(nH, 0.06 * cm)));
+        if (!o.toTip) planes.push(plane(ex.clone().negate(), new THREE.Vector3(s * x1, 0, 0)));
+        const box = new THREE.Box3().setFromPoints([hp(x0, -0.2), hp(x1, -0.2), hp(x0, 1.3), hp(x1, 1.3), hp(o.toTip ? x1 + 0.2 * W : x1, 1.3)]); box.expandByScalar(tw * 2);
+        regs.push({ list, kind, s, canard: !!o.canard, piv: frame(p0.clone().lerp(p1, 0.5), h, false), planes, box });
+      }
+    }
+    /* ---- main wing: chord lines measured on outboard sections ---- */
+    const kIn = cfg.ailIn != null ? cfg.ailIn : 0.62, kOut = cfg.ailOut != null ? cfg.ailOut : 0.94;
+    const wp = [];
+    for (let b = 0; b <= 7; b++) { const c = chordAt(W * (kIn + (kOut - kIn) * b / 7), -Infinity, Infinity); if (c) wp.push(c); }
+    dbg("wing", wp);
+    let wing = null;
+    if (wp.length >= 4) {
+      // drop sections that disagree with the rest (a missile or tank picked up instead of the wing)
+      let fit = { fy: fitOf(wp, "y"), ft: fitOf(wp, "zt"), fl: fitOf(wp, "zl") };
+      const good = wp.filter((p) => Math.abs(p.zt - lin(fit.ft, p.x)) < 0.04 * L && Math.abs(p.zl - lin(fit.fl, p.x)) < 0.06 * L);
+      if (good.length >= 3) wing = { fy: fitOf(good, "y"), ft: fitOf(good, "zt"), fl: fitOf(good, "zl"), x0: good[0].x, x1: good[good.length - 1].x };
+    }
+    if (wing && cfg.ail !== false) strip(wing, wing.x0, Math.min(W * 0.985, wing.x1 + W * 0.04), cfg.ailChord ? 1 - cfg.ailChord : 0.76, "ailerons", "aileron");
+    if (wing && cfg.flap !== false) {
+      // walk inboard while the trailing edge stays a clean, thin wing
+      const fp = [], step = W * 0.04, kf = cfg.flapChord ? 1 - cfg.flapChord : 0.74;
+      for (let x = wing.x0 - step * 0.6; x > W * 0.1; x -= step) {
+        const pz = lin(wing.ft, x), ch0 = pz - lin(wing.fl, x);
+        const c = chordAt(x, -Infinity, Infinity, (cl) => cl.filter((q) => q.z1 > pz - 0.25 * ch0 && q.z1 < pz + 0.3 * ch0 + 0.02 * L).sort((a, b) => b.len - a.len)[0]);
+        if (!c || Math.abs(c.y - lin(wing.fy, x)) > 0.03 * L) break;
+        const ch = c.zt - c.zl, tw = RJ.clamp(0.08 * ch, 0.005 * L, 0.016 * L);
+        if (flatShare(x, c.y, c.zl + kf * ch, c.zt, tw) < 0.8) break;
+        fp.push(c);
+      }
+      dbg("flaps", fp);
+      if (fp.length >= 2) {
+        const F = { fy: fitOf(fp, "y"), ft: fitOf(fp, "zt"), fl: fitOf(fp, "zl") }, xa = fp[fp.length - 1].x, xb = Math.min(fp[0].x + step * 0.3, wing.x0 - W * 0.015);
+        if (xb - xa > W * 0.08) strip(F, xa, xb, kf, "flaps", "flap");
+      }
+    }
+    /* ---- fins: side-facing sections above the rear fuselage ---- */
+    const fins = [], rear = Zmin + 0.45 * L;
+    if (cfg.rud !== false) {
+      const yHi = Ymax - 0.2 * (Ymax - yC);
+      const top = slice(1, yHi, (i) => nx(i) > 0.35 && cz(i) > rear);
+      const cls = [];
+      for (const s of top.sort((a, b) => a.m[0] - b.m[0])) { const c = cls[cls.length - 1]; if (c && s.m[0] - c.x1 < 0.04 * W) { c.x1 = s.m[0]; c.len += s.len; c.sx += s.m[0] * s.len; } else cls.push({ x0: s.m[0], x1: s.m[0], len: s.len, sx: s.m[0] * s.len }); }
+      // a fin's section is thin; engine nacelles and a canopy are wide
+      const fc = cls.filter((c) => c.len > 0.04 * L && c.x1 - c.x0 < Math.max(0.05 * W, 0.02 * L)).map((c) => c.sx / c.len);
+      dbg("fin centres", fc);
+      for (const x0 of fc.length > 2 ? [] : fc) {
+        const lv = []; let xf = x0, prevCh = 0;
+        const dy = (Ymax - yC) / 18;
+        for (let y = Ymax - dy * 0.5; y > yC - dy * 2; y -= dy) {
+          const segs = slice(1, y, (i) => cz(i) > rear).filter((s) => Math.abs(s.m[0] - xf) < 0.05 * W + 0.01 * L);
+          if (!segs.length) { if (!lv.length) continue; break; }
+          let tot = 0, side = 0; for (const s of segs) { tot += s.len; if (nx(s.i) > 0.5) side += s.len; }
+          const cl = clusterZ(segs.filter((s) => nx(s.i) > 0.35), 0.03 * L).filter((c) => c.z1 - c.z0 > 0.02 * L).sort((a, b) => b.len - a.len)[0];
+          if (!cl && !lv.length) continue; // fin tip cap or antenna above the fin proper
+          if (!cl || side / tot < 0.6) dbg("fin stop", y, side / tot, !!cl, segs.length);
+          if (!cl || side / tot < 0.6 || (lv.length >= 3 && cl.z1 - cl.z0 > prevCh * 1.8)) break;
+          let sx = 0, sw = 0; for (const s of cl.segs) { sx += s.m[0] * s.len; sw += s.len; }
+          xf = sx / sw; prevCh = cl.z1 - cl.z0;
+          lv.push({ y, x: xf, zl: cl.z0, zt: cl.z1 });
+        }
+        dbg("fin", x0, lv);
+        if (lv.length < 3 || lv[0].y - lv[lv.length - 1].y < 0.05 * L) continue;
+        fins.push({ xc: x0, cant: fitOf(lv, "x", "y"), ft: fitOf(lv, "zt", "y"), fl: fitOf(lv, "zl", "y"), yb: lv[lv.length - 1].y, yt: lv[0].y + dy * 0.5 });
+      }
+      const rc = cfg.rudChord || 0.3;
+      for (const F of fins) {
+        const ch = (y) => lin(F.ft, y) - lin(F.fl, y), hgt = F.yt - F.yb;
+        const hp = (y) => new THREE.Vector3(lin(F.cant, y), y, lin(F.ft, y) - rc * ch(y));
+        const ya = F.yb + hgt * (cfg.rudLo != null ? cfg.rudLo : 0.06), yz = F.yb + hgt * (cfg.rudHi != null ? cfg.rudHi : 0.86);
+        const p0 = hp(ya), p1 = hp(yz), h = p1.clone().sub(p0).normalize();
+        const nF = new THREE.Vector3(1, -F.cant.b, 0).normalize();
+        const nH = new THREE.Vector3().crossVectors(h, nF).normalize(); if (nH.z < 0) nH.negate();
+        const cm = (ch(ya) + ch(yz)) / 2, tw = RJ.clamp(0.1 * cm, 0.005 * L, 0.014 * L);
+        const planes = [plane(h, p0), plane(h.clone().negate(), p1), plane(nH, p0), plane(nF, p0.clone().addScaledVector(nF, -tw)), plane(nF.clone().negate(), p0.clone().addScaledVector(nF, tw))];
+        const box = new THREE.Box3().setFromPoints([p0, p1]); box.expandByScalar(tw * 2); box.max.z += cm * (rc + 0.15);
+        regs.push({ list: "rudders", kind: "rudder", s: fins.length > 1 ? Math.sign(F.xc) : 0, piv: frame(p0.clone().lerp(p1, 0.5), h, true), planes, box });
+      }
+    }
+    /* ---- horizontal tail (behind the wing) and canards (ahead of it) ---- */
+    const allMoving = cfg.elev ? false : !/^(bomber|airliner|civil)$/.test(cat || "");
+    function tailplane(front) {
+      const pts = [], step = W * 0.05;
+      const zlo = front ? Zmin + 0.04 * L : Zmin + 0.55 * L, zhi = front ? Zmin + 0.5 * L : Infinity;
+      for (let x = W * 0.08; x < W * 0.9; x += step) {
+        const wz = wing ? (front ? lin(wing.fl, x) : lin(wing.ft, x)) : null;
+        const c = chordAt(x, wz == null || front ? zlo : Math.max(zlo, wz + 0.004 * L), wz == null || !front ? zhi : Math.min(zhi, wz - 0.004 * L), (cl) => {
+          if (RJ.debugSurf > 1) dbg("tailx", x, wz, cl.map((q) => [q.z0, q.z1, q.len]));
+          const ok = cl.filter((q) => (wz == null || (front ? q.z1 < wz - 0.01 * L : q.z0 > wz + 0.005 * L)) && q.len > 0.03 * L);
+          return front ? ok[0] : ok[ok.length - 1];
+        }, 0.008);
+        if (c) pts.push(c);
+      }
+      // keep the longest run of neighbouring sections that line up
+      let best = [], cur = [];
+      for (const p of pts) { const q = cur[cur.length - 1]; if (q && (p.x - q.x > step * 1.6 || Math.abs(p.y - q.y) > 0.04 * L || p.zl > q.zt || p.zt < q.zl)) cur = []; cur.push(p); if (cur.length > best.length) best = cur.slice(); }
+      dbg(front ? "canard" : "tail", best);
+      if (best.length < 2) return null;
+      // root: drop inboard sections that are not a clean flat surface (fuselage, booms, nacelles)
+      while (best.length > 2) { const p = best[0], ch = p.zt - p.zl; if (flatShare(p.x, p.y, p.zl, p.zt, RJ.clamp(0.08 * ch, 0.005 * L, 0.014 * L)) >= 0.78) break; best.shift(); }
+      const S = { fy: fitOf(best, "y"), ft: fitOf(best, "zt"), fl: fitOf(best, "zl") };
+      return { S, xr: best[0].x - step * 0.3, xt: best[best.length - 1].x };
+    }
+    if (cfg.stab !== false) { const t = tailplane(false); if (t) strip(t.S, t.xr, t.xt, allMoving ? 0.38 : 0.7, "stabs", "stab", { allMoving, toTip: true }); }
+    if (cfg.canard) { const t = tailplane(true); if (t) strip(t.S, t.xr, t.xt, 0.4, "stabs", "canard", { allMoving: true, toTip: true, canard: true }); }
+    return regs;
+  }
+  /** Clips every triangle against the regions: inside parts go to the region, the rest stays. Works on
+   * non-indexed copies of the attributes, interpolating every attribute of the cut edges. */
+  function cutMesh(m, g, regs) {
+    const G = m.geometry, I = G.index, names = Object.keys(G.attributes).filter((k) => !/^skin/.test(k));
+    const Mg = new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(g.matrixWorld).invert(), m.matrixWorld);
+    const Pa = G.attributes.position, cnt = (I ? I.count : Pa.count) / 3;
+    const groups = G.groups && G.groups.length ? G.groups : [{ start: 0, count: I ? I.count : Pa.count, materialIndex: 0 }];
+    const out = [{ tris: [] }].concat(regs.map(() => ({ tris: [] }))); // each tri: [w(3x3 barycentric), idx(3), mat]
+    const wp = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], tb = new THREE.Box3();
+    const r128 = !(THREE.REVISION_NUM >= 150), NMAX = (a) => a instanceof Uint8Array ? 255 : a instanceof Uint16Array ? 65535 : a instanceof Int8Array ? 127 : a instanceof Int16Array ? 32767 : 1;
+    let touched = false;
+    const matOf = (k) => { for (const gr of groups) if (k * 3 >= gr.start && k * 3 < gr.start + gr.count) return gr.materialIndex || 0; return -1; };
+    for (let k = 0; k < cnt; k++) {
+      const mi = matOf(k); if (mi < 0) continue;
+      const ids = [0, 1, 2].map((j) => (I ? I.getX(k * 3 + j) : k * 3 + j));
+      for (let j = 0; j < 3; j++) wp[j].fromBufferAttribute(Pa, ids[j]).applyMatrix4(Mg);
+      tb.setFromPoints(wp);
+      if (!regs.some((r) => r.box.intersectsBox(tb))) { out[0].tris.push({ w: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], ids, m: mi }); continue; }
+      let pend = [[{ p: wp[0].clone(), w: [1, 0, 0] }, { p: wp[1].clone(), w: [0, 1, 0] }, { p: wp[2].clone(), w: [0, 0, 1] }]];
+      for (let r = 0; r < regs.length && pend.length; r++) {
+        const next = [];
+        for (const poly of pend) {
+          tb.makeEmpty(); for (const v of poly) tb.expandByPoint(v.p);
+          if (!regs[r].box.intersectsBox(tb)) { next.push(poly); continue; }
+          let inside = poly;
+          for (const pl of regs[r].planes) {
+            const [ins, outs] = clipPoly(inside, pl);
+            if (outs.length >= 3) next.push(outs);
+            inside = ins; if (inside.length < 3) break;
+          }
+          if (inside.length >= 3) { out[r + 1].tris.push(...fan(inside, ids, mi)); touched = true; }
+        }
+        pend = next;
+      }
+      for (const poly of pend) out[0].tris.push(...fan(poly, ids, mi));
+    }
+    if (!touched) return null;
+    const build = (tris, xf) => {
+      tris.sort((a, b) => a.m - b.m);
+      const geo = new THREE.BufferGeometry(), nv = tris.length * 3, flip = xf && xf.determinant() < 0;
+      for (const nm of names) {
+        const src = G.attributes[nm], isz = src.itemSize, arr = new Float32Array(nv * isz);
+        const sc = src.normalized && r128 ? 1 / NMAX(src.isInterleavedBufferAttribute ? src.data.array : src.array) : 1;
+        let o = 0;
+        for (const t of tris) for (let vv = 0; vv < 3; vv++) {
+          const v = flip && vv ? 3 - vv : vv, w = t.w[v];
+          for (let c = 0; c < isz; c++) arr[o++] = sc * (w[0] * comp(src, t.ids[0], c) + w[1] * comp(src, t.ids[1], c) + w[2] * comp(src, t.ids[2], c));
+        }
+        const at = new THREE.BufferAttribute(arr, isz, false);
+        geo.setAttribute(nm, at);
+      }
+      if (xf) { geo.applyMatrix4(xf); }
+      if (geo.attributes.normal) geo.attributes.normal.needsUpdate = true;
+      let st = 0;
+      for (let i = 0; i < tris.length;) { let j = i; while (j < tris.length && tris[j].m === tris[i].m) j++; geo.addGroup(st, (j - i) * 3, tris[i].m); st += (j - i) * 3; i = j; }
+      geo.computeBoundingSphere(); geo.computeBoundingBox();
+      return geo;
+    };
+    const res = { base: build(out[0].tris, null), parts: [] };
+    for (let r = 0; r < regs.length; r++) if (out[r + 1].tris.length) res.parts.push({ r, geo: build(out[r + 1].tris, new THREE.Matrix4().copy(regs[r].piv).invert().multiply(Mg)) });
+    return res;
+  }
+  function clipPoly(poly, pl) {
+    const ins = [], outs = [], d = poly.map((v) => pl.n.dot(v.p) + pl.d);
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length], da = d[i], db = d[(i + 1) % poly.length];
+      if (da >= 0) ins.push(a); else outs.push(a);
+      if ((da >= 0) !== (db >= 0)) {
+        const t = da / (da - db), v = { p: a.p.clone().lerp(b.p, t), w: [a.w[0] + (b.w[0] - a.w[0]) * t, a.w[1] + (b.w[1] - a.w[1]) * t, a.w[2] + (b.w[2] - a.w[2]) * t] };
+        ins.push(v); outs.push(v);
+      }
+    }
+    return [ins, outs];
+  }
+  function fan(poly, ids, m) { const r = []; for (let i = 1; i < poly.length - 1; i++) r.push({ w: [poly[0].w, poly[i].w, poly[i + 1].w], ids, m }); return r; }
+  function autoSurfaces(g, skin, o, id) {
+    if (RJ.noRig || o.surf === false) return;
+    const U = g.userData, have = new Set(U.gltfKinds || []);
+    const meshes = [];
+    skin.traverse((m) => {
+      if (!m.isMesh || m.isSkinnedMesh || !m.visible || m.morphTargetInfluences) return;
+      let p = m; while (p && p !== skin) { if (!p.visible) return; p = p.parent; }
+      const ms = Array.isArray(m.material) ? m.material : [m.material];
+      if (ms.every((mt) => mt && mt.userData.rjGlass)) return;
+      meshes.push(m);
+    });
+    if (!meshes.length) return;
+    g.updateMatrixWorld(true);
+    const key = o.url + "|" + id;
+    let plan = autoCache.get(key);
+    if (!plan) {
+      const t0 = performance.now();
+      const cat = RJ.AIRCRAFT && RJ.AIRCRAFT[id] ? RJ.AIRCRAFT[id].cat : "";
+      const regs = planSurfaces(triSoup(g, meshes), o.surf || {}, cat).filter((r) => !have.has(r.list));
+      const cuts = meshes.map((m) => (regs.length ? cutMesh(m, g, regs) : null));
+      plan = { regs, cuts };
+      autoCache.set(key, plan);
+      if (RJ.debugSurf || RJ.logSurf) console.log("autoSurfaces", id, regs.map((r) => r.kind + (r.s > 0 ? "R" : r.s < 0 ? "L" : "C")).join(" "), (performance.now() - t0).toFixed(0) + " ms");
+    }
+    if (!plan.regs.length) return;
+    const lists = {}, pivs = plan.regs.map((r) => {
+      // the flight code sets rotation.x / .y on the hinged group: nest it so its rest frame is the hinge frame
+      const hinge = new THREE.Group(), scl = new THREE.Vector3(); r.piv.decompose(hinge.position, hinge.quaternion, scl);
+      const mov = new THREE.Group(); hinge.add(mov); g.add(hinge);
+      (lists[r.list] = lists[r.list] || []).push(r.list === "stabs" ? { grp: mov, s: r.s || 1, canard: !!r.canard } : { grp: mov, s: r.list === "rudders" ? r.s : r.s || 1, kind: r.kind });
+      return mov;
+    });
+    const dbgCol = { aileron: 0xff2a2a, flap: 0xffc000, rudder: 0x2a7bff, stab: 0x22dd44, canard: 0xff40ff };
+    meshes.forEach((m, i) => {
+      const c = plan.cuts[i]; if (!c) return;
+      m.geometry = c.base;
+      for (const p of c.parts) {
+        let mat = m.material;
+        if (RJ.debugSurf) mat = new THREE.MeshStandardMaterial({ color: dbgCol[plan.regs[p.r].kind], roughness: 0.6 });
+        const pm = new THREE.Mesh(p.geo, mat); pm.castShadow = true; pm.receiveShadow = true;
+        pivs[p.r].add(pm);
+      }
+    });
+    let nn = 0;
+    for (const k in lists) { U[k] = lists[k]; nn += lists[k].length; }
+    U.autoSurfaces = nn;
+  }
+
+  /* ---------- baked-in landing gear ----------
+   * Many files are posed with the gear down in one welded mesh, which would show under the jet in flight while the
+   * game's own animated gear is up. With `dropGear` registered, pieces that hang below the belly and are about as
+   * tall as they are long (wheels, legs, doors) are removed; stores (long in z) and ventral fins (short) stay. */
+  const gearCache = new Map();
+  function dropGear(skin, url, o) {
+    let plan = gearCache.get(url);
+    const meshes = []; skin.traverse((m) => { if (m.isMesh && !m.isSkinnedMesh && m.geometry && m.geometry.attributes.position) meshes.push(m); });
+    skin.updateMatrixWorld(true);
+    if (!plan) {
+      // airframe reference levels from every vertex (in the oriented skin frame)
+      const ys = [], v = new THREE.Vector3();
+      let zMin = Infinity, zMax = -Infinity;
+      for (const m of meshes) { const P = m.geometry.attributes.position, st = Math.max(1, Math.floor(P.count / 2000)); for (let i = 0; i < P.count; i += st) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); ys.push(v.y); zMin = Math.min(zMin, v.z); zMax = Math.max(zMax, v.z); } }
+      const L = zMax - zMin, yMid = pct(ys, 0.5), yHi = pct(ys, 0.995), cut = yMid - (o.gearDepth || 0.03) * L - 0.12 * (yHi - yMid);
+      plan = meshes.map((m) => {
+        const G = m.geometry, P = G.attributes.position, I = G.index, nt = (I ? I.count : P.count) / 3;
+        // components by welded position
+        const q = L / 4000, key = new Map(), par = new Int32Array(P.count).map((_, i) => i);
+        const find = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+        const uni = (a, b) => { a = find(a); b = find(b); if (a !== b) par[a] = b; };
+        const W = [];
+        for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); W.push(v.clone()); const k = Math.round(v.x / q) + "," + Math.round(v.y / q) + "," + Math.round(v.z / q); const j = key.get(k); if (j != null) uni(i, j); else key.set(k, i); }
+        const idx = (t, k) => (I ? I.getX(t * 3 + k) : t * 3 + k);
+        for (let t = 0; t < nt; t++) { uni(idx(t, 0), idx(t, 1)); uni(idx(t, 0), idx(t, 2)); }
+        const box = new Map();
+        for (let i = 0; i < P.count; i++) { const r = find(i); let b = box.get(r); if (!b) box.set(r, (b = new THREE.Box3())); b.expandByPoint(W[i]); }
+        const drop = new Set();
+        for (const [r, b] of box) { const s = b.getSize(v); if (b.max.y < yMid && b.min.y < cut && s.y > 0.55 * s.z && s.z < 0.3 * L && s.x < 0.25 * L) drop.add(r); }
+        if (!drop.size) return null;
+        const keep = []; const groups = G.groups && G.groups.length ? G.groups : [{ start: 0, count: nt * 3, materialIndex: 0 }], ng = [];
+        for (const gr of groups) { const st = keep.length; for (let t = gr.start / 3; t < (gr.start + gr.count) / 3; t++) if (!drop.has(find(idx(t, 0)))) keep.push(idx(t, 0), idx(t, 1), idx(t, 2)); ng.push({ start: st, count: keep.length - st, materialIndex: gr.materialIndex || 0 }); }
+        if (keep.length === nt * 3) return null;
+        const geo = new THREE.BufferGeometry();
+        for (const k in G.attributes) geo.setAttribute(k, G.attributes[k]);
+        geo.setIndex(keep); if (G.groups && G.groups.length) for (const gr of ng) geo.addGroup(gr.start, gr.count, gr.materialIndex);
+        geo.computeBoundingBox(); geo.computeBoundingSphere();
+        return geo;
+      });
+      gearCache.set(url, plan);
+    }
+    meshes.forEach((m, i) => { if (plan[i]) m.geometry = plan[i]; });
   }
 
   /* Some files' "paint" is unusable: the F-22's skin texture is a photo of a jet against the sky, which samples as
@@ -315,6 +717,7 @@
       if (o.hideMat) { const drop = []; skin.traverse((q) => { if (q.isMesh) { const ms = Array.isArray(q.material) ? q.material : [q.material]; if (ms.some((mt) => o.hideMat.test(mt.name || ""))) drop.push(q); } }); for (const q of drop) q.parent.remove(q); } // removed, so they don't stretch the fitted length
       if (o.quat) skin.quaternion.fromArray(o.quat); else skin.rotation.y = o.auto ? autoYaw(points(skin)) : o.rotY || 0; // quat: files posed off-axis
       skin.updateMatrixWorld(true);
+      if (o.dropGear) try { dropGear(skin, o.url, o); } catch (e) { console.warn("gear of " + id + " left in place", e && e.message); }
       // fit to the procedural airframe: same length, centred on its bounding box
       const bb = isRigged(skin) ? new THREE.Box3().setFromPoints(points(skin)) : new THREE.Box3().setFromObject(skin), sz = bb.getSize(new THREE.Vector3());
       const s = d.len / Math.max(1e-3, sz.z);
@@ -336,7 +739,7 @@
         if (RJ.lighting && RJ.lighting.track) RJ.lighting.track(mats);
       });
       // hide the procedural skin, keeping gear, flames, nozzles, lights, pilot and anything animated
-      const skinMats = new Set([M.body, M.trim, M.facet, M.glass, M.accent].filter(Boolean));
+      const skinMats = new Set([M.body, M.trim, M.facet, M.glass, M.accent, M.white, M.dark].filter(Boolean)); // white/dark: the stand-in's stores and intakes
       const keep = new Set();
       g.traverse((q) => { if (q.userData && q.userData.rjGear) q.traverse((r) => keep.add(r)); });
       g.traverse((m) => { if (m.isMesh && skinMats.has(m.material) && !keep.has(m)) m.visible = false; });
@@ -350,6 +753,7 @@
       });
       try { seatEngines(g, holder, o.engineSearch); } catch (e) { console.warn("engine exhausts of " + id + " left in place", e && e.message); }
       try { rigSurfaces(g, skin); } catch (e) { console.warn("control surfaces of " + id + " left static", e && e.message); }
+      try { autoSurfaces(g, skin, o, id + (REG[id + ":" + livery] ? ":" + livery : "")); } catch (e) { console.warn("auto control surfaces of " + id + " skipped", e && e.message); }
       if (RJ.acLights) RJ.acLights.refit(g, ac, holder); // lamps onto the real model's wingtips, spine and tail
     }).catch((e) => console.warn("Aircraft model " + id + " unavailable; using the procedural airframe", e && e.message ? e.message : e));
   };
@@ -363,19 +767,15 @@
   Mo.register("b2", { url: SF + "b2s.glb", rotY: Math.PI, credit: "B2 Spirit by dannzjs (CC BY 4.0)" });
   Mo.register("f117", { url: SF + "f117.glb", rotY: Math.PI, credit: "F-117 Nighthawk with GBU-12 by Jeyhun1985 (CC BY 4.0)" });
   Mo.register("fa18e:blueangels", { url: SF + "fa18e_ba.glb", rotY: -Math.PI / 2, credit: "Blue Angels FA/18 by Aidan McTaggart (CC BY 4.0)" });
-  Mo.register("yf23", { url: SF + "yf23.glb", quat: [-0.4967, 0.1579, -0.0924, 0.8484], credit: "YF-23 Black Jet Fighter by Mymeria (CC BY 4.0)" });
+  Mo.register("yf23", { url: SF + "yf23.glb", surf: { stab: false }, quat: [-0.4967, 0.1579, -0.0924, 0.8484], credit: "YF-23 Black Jet Fighter by Mymeria (CC BY 4.0)" });
   Mo.register("xb70", { url: SF + "xb70.glb", rotY: 0, credit: "North American XB-70 Valkyrie by Muhamad Mirza Arrafi (CC BY 4.0)" });
   Mo.register("b52", { url: SF + "b52.glb", rotY: Math.PI, credit: "Boeing B-52 Stratofortress by hruschak30 (CC BY 4.0)" });
   Mo.register("x15", { url: SF + "x15.glb", rotY: -Math.PI / 2, credit: "North American X-15 Plane by cmoreau (CC BY 4.0)" });
   // the intro opens on the Blue Angels: start fetching their model with the page, not when the jets are built
   setTimeout(() => fetchModel(REG["fa18e:blueangels"].url).catch(() => {}), 0);
-  Mo.register("f16", { url: SF + "f16.glb", rotY: 0, credit: "F16-C Falcon by Carlos.Maciel (CC BY 4.0)" });
-  Mo.register("a10", { url: SF + "a10.glb", rotY: Math.PI, credit: "A10 Thunderbolt II by blarg (CC BY 4.0)" });
-  Mo.register("fa18e", { url: SF + "fa18f.glb", rotY: Math.PI / 2, hide: /landingOn/i, credit: "Boeing F/A-18F Super Hornet by bohmerang (CC BY-NC-SA 4.0)" });
+  Mo.register("f16", { url: SF + "f16.glb", rotY: 0, surf: { flap: false }, credit: "F16-C Falcon by Carlos.Maciel (CC BY 4.0)" });
+  Mo.register("a10", { url: SF + "a10.glb", rotY: Math.PI, surf: { elev: true }, credit: "A10 Thunderbolt II by blarg (CC BY 4.0)" });
   Mo.register("f14", { url: SF + "f14.glb", rotY: Math.PI, engineSearch: 1.7, credit: "F-14 TOMCAT by Ryan.Qin (CC BY 4.0)" });
-  // F-15C file disabled: its rig is posed inconsistently (tails, intakes and canopy float off the airframe and the
-  // tails hang below it in flight), so the built-in F-15 is used until a cleaner model is downloaded
-  // Mo.register("f15c", { url: SF + "f15c.glb", auto: true, credit: "F 15C Desert by Uxman (CC BY 4.0)" });
   Mo.register("a380", { url: SF + "a380.glb", rotY: Math.PI, credit: "Airbus A380 - 841 Lufthansa 100th Year by Nobilis 2 (CC BY 4.0)" });
   Mo.register("f35a", { url: SF + "f35a.glb", rotY: Math.PI / 2, hide: /landingOn|spw\d|refuel/i, credit: "F-35 Lightning II by CloudHub (CC BY 4.0)" });
 })(window.RJ);

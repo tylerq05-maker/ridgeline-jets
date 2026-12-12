@@ -455,7 +455,8 @@
     $("hg-cat").textContent = (RJ.CATEGORIES.find((c) => c[0] === a.cat) || [0, ""])[1];
     $("hg-name").textContent = a.name;
     $("hg-role").textContent = `${a.role} · ${a.status}`;
-    $("hg-desc").textContent = a.desc;
+    const mr = RJ.models && (RJ.models.REG[h.sel + ":" + (RJ.settings.livery || "")] || RJ.models.REG[h.sel]);
+    $("hg-desc").textContent = a.desc + (mr && mr.credit ? " · 3D model: " + mr.credit : "");
     const bar = (lb, v, txt) => `<div class="stat"><span class="lb">${lb}</span><span class="meter"><i style="width:${Math.round(v * 100)}%"></i></span><span class="vl">${txt}</span></div>`;
     $("hg-stats").innerHTML =
       bar("Top speed", st.speed, `M${st.mach.toFixed(2)}`) +
