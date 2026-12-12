@@ -29,7 +29,7 @@
   const MAX = 6;
   SQ.MAX = MAX;
   // Slots are [right, up, back] in "units" (about one wingspan plus a gap). Each formation lists six slots in fill
-  // order, so 1–6 wingmen always make a tidy shape; nobody sits ahead of you, so the chase view keeps them in frame.
+  // order, so 1–6 wingmen always make a tidy shape. Only the Lead formation puts jets ahead of you.
   const alt = (n, f) => Array.from({ length: n }, (_, i) => f(Math.floor(i / 2) + 1, i % 2 ? 1 : -1, i));
   const FORMS = {
     vee: { name: "V formation", short: "V", gen: () => alt(6, (j, sd) => [sd * 1.35 * j, -0.05 * j, 0.8 * j]) },
@@ -40,6 +40,9 @@
     wing: { name: "Wing (finger-four)", short: "FINGER-FOUR", gen: () => [[-1.35, -0.1, 0.55], [1.5, -0.1, 0.7], [2.9, -0.2, 1.4], [-2.7, -0.2, 1.2], [4.3, -0.3, 2.1], [-4.05, -0.3, 1.9]] },
     echelon: { name: "Echelon", short: "ECHELON", gen: () => Array.from({ length: 6 }, (_, i) => [1.3 * (i + 1), -0.1 * (i + 1), 0.6 * (i + 1)]) },
     trail: { name: "Trail", short: "TRAIL", gen: () => Array.from({ length: 6 }, (_, i) => [0, -0.3 * (i + 1), 1.8 * (i + 1)]) },
+    // Lead: the flight goes out in front, spread wide and stepped up or down, so from the chase camera every jet stays
+    // in view while the gunsight and the view straight ahead stay clear (nearest pair ~5 units ahead, ~20° off the nose)
+    lead: { name: "Lead (in front of you)", short: "LEAD", ahead: true, gen: () => [[-1.9, 0.7, -5], [1.9, 0.7, -5], [-3.6, -0.6, -7], [3.6, -0.6, -7], [-2.2, -1.4, -9.5], [2.2, 1.6, -9.5]] },
     custom: { name: "Custom", short: "CUSTOM", gen: () => (SQ.cfg().custom || FORMS.vee.gen()).map((o) => [o[0], -0.05 * Math.abs(o[2] != null ? o[2] : o[1]), o[2] != null ? o[2] : o[1]]) }
   };
   /** The first n slots of a formation. */
@@ -136,6 +139,7 @@
     const ac = new RJ.Aircraft(id, { team: pl.team, livery: "wingman", callsign: `${callsign} (${RJ.AIRCRAFT[id].short})`, assist: true });
     const spec = RJ.AIRCRAFT[id].flight;
     ac.place(p, yaw, Math.min(spec.vmax * 0.82, Math.max(pl.speed + 120, spec.vmax * 0.6)));
+    ac.speed = Math.min(ac.speed, topSpeed(ac) * 0.97); // never spawned faster than it can fly here
     ac.neutral = false;
     const pi = new RJ.combat.Pilot(ac, skill, { role: "wingman", leader: pl, order: SQ.order === "form" ? "form" : SQ.order });
     // formation pilots follow you down low: a lower terrain floor than a free-roaming AI (they still pull up for ridges)
@@ -221,6 +225,30 @@
     if (SQ.race) endRace(true);
     RJ.ui.flash(rtb ? "SQUADRON RTB" : "SQUADRON DISMISSED", null, 1.4);
   };
+
+  /* ---------------- real performance ----------------
+   * A wingman or racer is never pushed past what its own jet can do. topSpeed is the level-flight speed where full
+   * power (afterburner if it has one) equals drag at this altitude, from the same thrust and drag model flight.js
+   * flies (RJ.thrustFactor, RJ.waveK, flight.k); mass cancels out of that balance. Cached per jet and 250 m band. */
+  const topCache = new Map();
+  function topSpeed(ac) {
+    const F = ac.spec.flight, alt = Math.max(0, ac.pos.y), band = Math.round(alt / 250), key = ac.id + ":" + band;
+    let v = topCache.get(key);
+    if (v != null) return v;
+    const h = band * 250, rho = RJ.rho(h), a = RJ.soundSpeed(h);
+    if (F.x99 || F.model || !F.k) v = F.vmax; // own propulsion model (X-99) or not a jet: its own limits apply
+    else {
+      const net = (u) => {
+        const M = u / a, dry = F.mil * RJ.thrustFactor(F.eng, rho, u, F, false, M), wet = F.ab > 0 ? (F.ab - F.mil) * RJ.thrustFactor(F.eng, rho, u, F, true, M) : 0;
+        return dry + wet - F.k * rho * u * u * (1 + RJ.waveK(F, M));
+      };
+      let lo = 20, hi = F.vmax * 2.5;
+      if (net(hi) > 0) v = hi; else { for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (net(m) > 0) lo = m; else hi = m; } v = lo; }
+    }
+    topCache.set(key, v);
+    return v;
+  }
+  SQ.topSpeed = topSpeed;
 
   /* ---------------- formation geometry ---------------- */
   const _f = V3(), _r = V3(), _u = V3(), _o = V3();
@@ -335,9 +363,16 @@
     p.ab = (dv > 14 && p.thr > 0.96) || (L.abLevel > 0.3 && dv > -6) || d > 2500;
     p.sqBrake = dv < -28;
     p.mode = d > 1600 ? "join" : "form";
-    // joining from miles out: a little extra push (beyond what the engines alone give at this altitude) so the
-    // flight arrives in seconds rather than minutes; it fades out before the jets are close enough to see clearly
-    if (d > 900 && ac.state === "flying" && ac.speed < s.slotVel.length() + 190) ac.speed += RJ.clamp((d - 900) / 1500, 0, 1) * 30 * dt * Math.max(0, ac.fwd.dot(p.desired)); // (flight.js rebuilds vel from speed each step)
+    // no catch-up push: the jet closes on its slot only as fast as its own engines allow. When the leader is faster
+    // than this jet can fly, it falls behind, says so once, and rejoins when the leader slows down.
+    const top = topSpeed(ac), lspd = L.speed || L.vel.length();
+    if (!s.lagging && lspd > top * 1.01 && d > 400 && _err.dot(s.slotVel) > 0) {
+      s.lagging = true;
+      say(cs(p), pick([`${cs(p)}, I can't keep up, lead. ${RJ.AIRCRAFT[ac.id].short} is maxed out.`, `Lead, ${cs(p)}, you're too fast for me. Falling behind.`, `${cs(p)}, full power and still losing you. I'll rejoin when you slow down.`]), { pri: 2, voice: true });
+    } else if (s.lagging && lspd < top * 0.95) {
+      s.lagging = false; s.joined = false;
+      say(cs(p), pick([`${cs(p)}, closing now. Rejoining.`, "Thanks for slowing down, lead. Coming back in.", `${cs(p)}, catching up.`]), { pri: 1, voice: true });
+    }
     // radio: in position
     if (!s.joined && d < 140) {
       s.joined = true;
@@ -345,7 +380,7 @@
       say(cs(p), pick([`${numWord(s.n)}'s in.`, `${cs(p)}, in position.`, `${cs(p)}, on your wing.`, "In position, lead."]), { pri: 1, voice: true });
       if (all.length > 1 && all.every((q) => q.sq.joined) && ready("formed", 30)) later(1.4, () => say(all[0].sq.call, `${lead()}, ${SQ.cfg().call} flight is formed up. ${FORMS[SQ.cfg().form].name}. Your lead.`, { pri: 1 }));
     }
-    if (s.joined && d > 2500 && ready("lag-" + s.n, 25)) say(cs(p), pick(["Lost you for a second, lead. Rejoining.", `${cs(p)}, dropped back, coming up on burner.`, "Catching up, lead."]), { pri: 1, voice: false });
+    if (s.joined && !s.lagging && d > 2500 && ready("lag-" + s.n, 25)) say(cs(p), pick(["Lost you for a second, lead. Rejoining.", `${cs(p)}, dropped back, coming up on burner.`, "Catching up, lead."]), { pri: 1, voice: false });
   };
   /** Station keeping inside ~100 m of the slot: a soft blend of position, speed and attitude toward the slot,
    * so a close formation holds steady through turns (the jet is still flown by the AI; this only removes wobble). */
@@ -359,13 +394,17 @@
     const d = _err.length();
     const w = RJ.clamp(1 - (d - 25) / 90, 0, 1) * RJ.clamp((now() - p.sq.born - 4) / 3, 0, 1);
     if (w <= 0) return;
+    if (p.sq.slotVel.length() > topSpeed(ac)) { p.sq.assistOff = true; return; } // can't keep this pace: no pull
     ac.pos.addScaledVector(_err, w * (1 - Math.exp(-dt * 2.4)));
     // attitude: bank and pitch with the leader (his roll, your heading toward the slot)
     _q.copy(L.q);
     ac.q.slerp(_q, w * (1 - Math.exp(-dt * 1.4)));
     ac.updateBasis();
-    const ts = p.sq.slotVel.length(), ns = ac.speed + (ts - ac.speed) * w * (1 - Math.exp(-dt * 2));
-    ac.speed = ns; // airspeed only (vel also carries the wind, and flight.js rebuilds it from speed next step)
+    const ts = p.sq.slotVel.length(), top = topSpeed(ac);
+    if (ts > top) { p.sq.assistOff = true; return; } // the slot is moving faster than this jet can fly: no help
+    p.sq.assistOff = false;
+    const ns = ac.speed + (Math.min(ts, top) - ac.speed) * w * (1 - Math.exp(-dt * 2));
+    ac.speed = Math.max(Math.min(ns, top), Math.min(ac.speed, ns)); // airspeed only (vel also carries the wind, and flight.js rebuilds it from speed next step)
   }
 
   /* ---------------- orders ---------------- */
@@ -687,13 +726,8 @@
         else { const vic = w.find((p) => p.ac === order[pi + 1]); if (vic && ready("passed-" + vic.sq.n, 10)) say(cs(vic), pick(["Nice move, lead.", "Hey! Where did you come from?", "Okay, okay, I see you."]), { pri: 1, voice: Math.random() < 0.6 }); }
       }
       r.lastPi = pi;
-      // AI pace: skill sets how hard each one is pushed; a small catch-up boost keeps it a race
-      const pp = progress(r, pl);
-      for (const p of w) {
-        const st = r.r.get(p.ac); if (!st || st.fin) continue;
-        const gap = pp - progress(r, p.ac), boost = { rookie: 1.2, veteran: 3.2, ace: 5.0 }[p.sq.skill] || 3;
-        if (gap > 0.5 && p.ac.state === "flying") p.ac.speed += boost * RJ.clamp(gap - 0.5, 0, 1) * dt;
-      }
+      // AI pace: no catch-up boost. Each racer flies on its own jet's thrust and drag; skill only sets how cleanly
+      // it flies the course (racing lines, throttle, reaction time)
       // player waypoint to the next gate
       const st = r.r.get(pl);
       if (RJ.nav && st && !st.fin && r.gates[st.next]) RJ.nav.wp = { x: r.gates[st.next].p.x, z: r.gates[st.next].p.z };
@@ -758,13 +792,7 @@
     }
     r.lastPi = pi;
     if (pi > 0) { const lead = order[0], lp = w.find((p) => p.ac === lead); if (lp && pl.pos.distanceTo(lead.pos) < 450 && ready("closing", 25)) say(cs(lp), pick(["You're closing in, lead.", "I see you back there.", "Not today, lead!"]), { pri: 1 }); }
-    // AI pace: a light skill-based push when they're well behind you; the jet's own speed does the rest
-    const pp = progress(r, pl);
-    for (const p of w) {
-      const st = r.r.get(p.ac); if (!st || st.fin || p.ac.state !== "flying") continue;
-      const gap = (pp - progress(r, p.ac)) * (r.total / r.cps.length), boost = { rookie: 0.6, veteran: 1.5, ace: 2.5 }[p.sq.skill] || 1.5;
-      if (gap > 1500 && p.ac.speed < p.ac.spec.flight.vmax * 1.02) p.ac.speed += boost * RJ.clamp((gap - 1500) / 4000, 0, 1) * dt;
-    }
+    // AI pace: no catch-up boost; each racer is limited to its own jet's real thrust and drag
     const you = r.r.get(pl);
     if (RJ.nav && you && !you.fin && r.cps[you.next]) RJ.nav.wp = { x: r.cps[you.next].p.x, z: r.cps[you.next].p.z };
     r.cps.forEach((c, i) => { if (c.mesh) { const on = you && i === you.next; c.mesh.userData.ring.material.opacity = on ? 0.9 : i < (you ? you.next : 0) ? 0.1 : 0.4; } });
@@ -1073,7 +1101,8 @@
     if (/\b(defend me|protect me|protect my|cover me|cover my (six|back|tail)|watch my (six|back|tail)|escort me|guard me|keep them off)\b/.test(t)) { SQ.setOrder("cover"); return true; }
     if (/\b(engage|weapons free|go get (them|'em)|take (them|him|em) (out|down)|attack (the )?(hostile|bandit|enem)|kill (them|the bandits)|cleared hot)\b/.test(t)) { SQ.setOrder("engage"); return true; }
     if (/\b(status|sitrep|report in|check in|report)\b/.test(t) && (squadWord || /\b(report status|status report|sitrep)\b/.test(t))) { if (who) { const k = SQ.list; SQ.list = [who]; SQ.report(); SQ.list = k; } else SQ.report(); return true; }
-    // formation shapes
+    // formation shapes ("lead" first: "take the lead" must not fall through to "form on me")
+    if (/\b(lead formation|leading formation|fly in front of me|in front of me|ahead of me|take the lead|you lead|lead the way|go out front|get out front|out in front)\b/.test(t)) { SQ.setFormation("lead"); return true; }
     const shape = /\b(arrowhead|arrow head|arrow)\b/.test(t) ? "arrow" : /\bdiamond\b/.test(t) ? "diamond" : /\b(two lines|two line|2 lines|double line|two columns)\b/.test(t) ? "twoline" : /\bcustom (formation|shape)\b/.test(t) ? "custom"
       : /\b(v formation|v-formation|vee|vic|v shape)\b/.test(t) ? "vee" : /\b(trail|line astern|single file|in a line behind)\b/.test(t) ? "trail" : /\bechelon\b/.test(t) ? "echelon"
       : /\b(finger ?four|fingertip|wing formation|standard formation|military formation|tactical formation)\b/.test(t) ? "wing" : /\b(side by side|line abreast|alongside|beside me|next to me|abreast)\b/.test(t) ? "side" : null;
@@ -1300,15 +1329,17 @@
   function diagram() {
     const c = SQ.cfg(), F = FORMS[c.form], svg = document.getElementById("sq-dia"); if (!svg) return;
     const sl = slotsOf(c.form, c.count), sp = c.spacing;
-    let ex = 1.2, ez = 1;
-    sl.forEach((o) => { ex = Math.max(ex, Math.abs(o[0]) * sp + 0.6); ez = Math.max(ez, o[2] * sp + 0.6); });
+    let ex = 1.2, ez = 1, zmin = 0;
+    sl.forEach((o) => { ex = Math.max(ex, Math.abs(o[0]) * sp + 0.6); ez = Math.max(ez, o[2] * sp + 0.6); zmin = Math.min(zmin, o[2] * sp - 0.6); });
+    ez -= zmin; // slots ahead of you (Lead): fit the whole shape, with you near the bottom
     if (c.form === "custom") { ex = Math.max(ex, 5 * sp); ez = Math.max(ez, 5 * sp); }
     const k = Math.min(16 * sp, 92 / ex, 140 / ez) / sp;
     SQ._diaK = k;
     const jet = (x, y, lab, me, i) => `<g transform="translate(${x},${y})"${i != null && c.form === "custom" ? ` data-i="${i}" style="cursor:grab"` : ""}><circle r="13" fill="transparent"/><path d="M0,-9 L3,0 L10,5 L3,4 L2,9 L-2,9 L-3,4 L-10,5 L-3,0 Z" fill="${me ? "#ffd27a" : "#8fd0ff"}"/><text y="22" text-anchor="middle" font-size="7.5" fill="#cfe3f5" font-family="system-ui">${esc(lab)}</text></g>`;
     let s2 = `<text x="0" y="-16" text-anchor="middle" font-size="9" fill="#7dffb0" font-family="system-ui" letter-spacing="2">${esc(F.short)} · ${c.count} WINGM${c.count === 1 ? "AN" : "EN"} · ×${(+sp).toFixed(1)}</text>`;
-    s2 += jet(0, 8, "YOU", true);
-    sl.forEach((o, i) => { const id = c.slots[i]; s2 += jet(o[0] * k * sp, 8 + o[2] * k * sp, `${c.call} ${i + 1} · ${id ? RJ.AIRCRAFT[id].short : ""}`, false, i); });
+    const y0 = 8 - zmin * k * sp;
+    s2 += jet(0, y0, "YOU", true);
+    sl.forEach((o, i) => { const id = c.slots[i]; s2 += jet(o[0] * k * sp, y0 + o[2] * k * sp, `${c.call} ${i + 1} · ${id ? RJ.AIRCRAFT[id].short : ""}`, false, i); });
     svg.innerHTML = s2;
     const hint = document.getElementById("sq-diahint");
     if (hint) hint.textContent = c.form === "custom" ? "Drag your wingmen to place them. They always stay behind your wingline and never overlap." : "";
