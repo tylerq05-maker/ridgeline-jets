@@ -196,6 +196,12 @@
     for (let i = 0; i < n; i++) { a[i * 3] = _c.r; a[i * 3 + 1] = _c.g; a[i * 3 + 2] = _c.b; }
     geo.setAttribute("color", new THREE.BufferAttribute(a, 3)); return geo;
   }
+  /* downloaded models over the code-built landmarks (js/landmark-models.js; credits in assets/CREDITS-A.md) */
+  const MODELS = { goldengate: "Golden Gate Bridge by juang3d", transamerica: "Transamerica Pyramid by AlexBurstein" };
+  function model(key, parent, pos, rotY, fit, hide, at, extra) {
+    if (!RJ.lmodels) return;
+    RJ.lmodels.add(Object.assign({ key, url: "assets/landmarks/" + key + ".glb", credit: MODELS[key], parent, pos, rotY, fit, hide: hide.filter(Boolean), at, near: 9000 }, extra || {}));
+  }
   function mesh(grp, list, mat, cast = true) {
     if (!list.length) return null;
     const m = new THREE.Mesh(U().merge(list), mat); m.castShadow = cast; m.receiveShadow = true; grp.add(m); return m;
@@ -577,13 +583,14 @@
     const WH = [], GL = [], RD = [], DKG = [], GLD = [], LIT = [], CROWN = [], EC = [], DGRN = [];
     const excl = [];
     const site = (lat, lon, r) => { const [x, z] = geo(lat, lon); excl.push([x, z, r]); return [x, z, G(x, z)]; };
+    const TA = { wh: [], lit: [], dk: [] };   // kept apart so the downloaded pyramid can replace it
     // Transamerica Pyramid (260 m): a slender four-sided spire with its two "wings" and the lit crown
     { const [x, z, g] = site(37.7952, -122.4028, 45);
-      at(WH, new THREE.CylinderGeometry(0.5, 37, 212, 4, 1), x, g + 106, z, Math.PI / 4);
-      for (const s of [-1, 1]) at(WH, new THREE.CylinderGeometry(0.4, 9, 150, 4), x + s * 22, g + 120, z, Math.PI / 4);
-      at(LIT, new THREE.CylinderGeometry(0.2, 4.2, 52, 4), x, g + 236, z, Math.PI / 4);
-      at(DKG, box(44, 10, 44), x, g + 5, z, Math.PI / 4);                                       // the dark base arcade
-      L3.red.push(V3(x, g + 262, z)); colGrid.put(x, z, 54, 54, g + 260); }
+      at(TA.wh, new THREE.CylinderGeometry(0.5, 37, 212, 4, 1), x, g + 106, z, Math.PI / 4);
+      for (const s of [-1, 1]) at(TA.wh, new THREE.CylinderGeometry(0.4, 9, 150, 4), x + s * 22, g + 120, z, Math.PI / 4);
+      at(TA.lit, new THREE.CylinderGeometry(0.2, 4.2, 52, 4), x, g + 236, z, Math.PI / 4);
+      at(TA.dk, box(44, 10, 44), x, g + 5, z, Math.PI / 4);                                       // the dark base arcade
+      L3.red.push(V3(x, g + 262, z)); colGrid.put(x, z, 54, 54, g + 260); TA.at = [x, g, z]; }
     // Salesforce Tower (326 m): a rounded, gently tapering obelisk with white piers, and the lit lattice crown
     { const [x, z, g] = site(37.7897, -122.3972, 60);
       at(GL, new THREE.CylinderGeometry(26, 28.4, 300, 32, 1), x, g + 150, z);
@@ -661,12 +668,17 @@
       // Alamo Square's trees
       const [ax, az] = geo(37.7764, -122.4346);
       for (let k = 0; k < 30; k++) { const a = k * 2.39996, rr = 25 + (k % 7) * 15, tx = ax + Math.cos(a) * rr, tz = az + Math.sin(a) * rr * 0.8, s = 3.5 + (k % 3) * 1.4; at(DGRN, tint(new THREE.IcosahedronGeometry(s, 0), k % 3 ? 0x3d5a2e : 0x55703a), tx, G(tx, tz) + s, tz); } }
-    mesh(grp, WH, facade({ color: 0xece8de, rough: 0.6, wx: 2.6, wy: 3.6, ww: 0.55, wh: 0.5, streak: 0.05 }));
+    const whM = facade({ color: 0xece8de, rough: 0.6, wx: 2.6, wy: 3.6, ww: 0.55, wh: 0.5, streak: 0.05 });
+    mesh(grp, WH, whM);
     mesh(grp, GL, facade({ color: 0xb8c3c8, rough: 0.25, metal: 0.5, wx: 2, wy: 4, ww: 0.85, wh: 0.75, glass: "0.16, 0.2, 0.23", lit: 0.4 }));
-    mesh(grp, DKG, facade({ color: 0x4e3e3a, rough: 0.4, metal: 0.25, wx: 1.6, wy: 3.8, ww: 0.6, wh: 0.8, glass: "0.06, 0.07, 0.08", lit: 0.5 }));
+    const dkM = facade({ color: 0x4e3e3a, rough: 0.4, metal: 0.25, wx: 1.6, wy: 3.8, ww: 0.6, wh: 0.8, glass: "0.06, 0.07, 0.08", lit: 0.5 });
+    mesh(grp, DKG, dkM);
     mesh(grp, EC, facade({ color: 0xe4e0d4, rough: 0.7, wx: 1.8, wy: 3.6, ww: 0.55, wh: 0.7, streak: 0.04, lit: 0.45 }));
     mesh(grp, RD, std(0xb33a2a, 0.6)); mesh(grp, GLD, std(0xc9a24a, 0.4, 0.8));
-    mesh(grp, LIT, flood(0xf0eadb, 0xffd9a0, 0.55, 0.7));
+    const litM = flood(0xf0eadb, 0xffd9a0, 0.55, 0.7);
+    mesh(grp, LIT, litM);
+    { const ta = [mesh(grp, TA.wh, whM), mesh(grp, TA.dk, dkM), mesh(grp, TA.lit, litM)], [x, g, z] = TA.at;
+      model("transamerica", grp, [x, g - 0.5, z], 0, { h: 260.5, long: "x" }, ta, [x, z]); }
     mesh(grp, CROWN, flood(0x8a9399, 0xdfe8ff, 1.3, 0.3, 0.3), false);
     if (DGRN.length) { const gm = std(0xffffff, 0.95); gm.vertexColors = true; gm.flatShading = true; mesh(grp, DGRN, gm, false); }
     return excl;
@@ -775,7 +787,11 @@
       const alc = alcatraz(grp, L3, solids);
       // Golden Gate: International Orange; the towers are floodlit at night
       const ggMat = flood(0xc0362c, 0xff7a3c, 0.12, 0.55, 0.25), ggTower = flood(0xc0362c, 0xff8a4a, 0.4, 0.55, 0.25);
+      const n0 = grp.children.length;
       const gg = suspension(grp, { A: geo(37.8105, -122.4769), T1: geo(37.8158, -122.4779), T2: geo(37.8273, -122.4793), B: geo(37.8326, -122.4800), width: 27.4, deck: 67, towerH: 227, cable: 1.1, struts: [0.5, 0.66, 0.82, 0.97], mat: ggMat, towerMat: ggTower, dark: 0x5a221b }, L3);
+      { // the downloaded bridge (its towers are drawn taller than the real proportions, so height and length are fitted separately)
+        const [t1x, t1z] = geo(37.8158, -122.4779), [t2x, t2z] = geo(37.8273, -122.4793), dx = t2x - t1x, dz = t2z - t1z, span = Math.hypot(dx, dz);
+        model("goldengate", grp, [(t1x + t2x) / 2, 0, (t1z + t2z) / 2], Math.atan2(-dz, dx), { span, towerH: 227, across: 190 }, grp.children.slice(n0), [(t1x + t2x) / 2, (t1z + t2z) / 2], { near: 14000 }); }
       approach(grp, gg.A[0], gg.A[1], -gg.ux, -gg.uz, gg.dy, 27.4, 700, ggMat, std(0x9c968c, 0.9), L3);
       approach(grp, gg.B[0], gg.B[1], gg.ux, gg.uz, gg.dy, 27.4, 500, ggMat, std(0x9c968c, 0.9), L3);
       fortPoint(grp);

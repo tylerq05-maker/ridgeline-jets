@@ -15,6 +15,16 @@
   const lifeHooks = () => L.lifeHooks || (L.lifeHooks = { beacons: [], lanes: [] });
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = V3(), _p = V3(), _e = new THREE.Euler();
 
+  /* ---------------- downloaded models over the code-built landmarks (js/landmark-models.js) ---------------- */
+  const MODELS = {
+    esb: "Empire State Building by augustgamer1808", chrysler: "Chrysler Building by augustgamer1808",
+    liberty: "Statue Of Liberty by gravityjack", brooklyn: "Brooklyn Bridge by krprom"
+  };
+  function model(key, parent, pos, rotY, fit, hide, at, extra) {
+    if (!RJ.lmodels) return;
+    RJ.lmodels.add(Object.assign({ key, url: "assets/landmarks/" + key + ".glb", credit: MODELS[key], parent, pos, rotY, fit, hide, at, near: 9000 }, extra || {}));
+  }
+
   /* ---------------- placement helpers ---------------- */
   const al = (k) => (k - 34) * ST;
   /** World position of Manhattan address (street number k, metres across from Fifth Ave). */
@@ -101,7 +111,7 @@
     {
       const [x, z] = addrW(33.5, -80), buf = new L.MassBuf();
       const top = tower(buf, 33.5, -80, [[60, 129, 25], [50, 112, 82], [46, 82, 120], [42, 58, 268], [34, 42, 300], [28, 30, 320]], st.DECO, 34, x, z);
-      massMesh(grp, buf, x, z);
+      const mass = massMesh(grp, buf, x, z);
       const f = gridFrame(x, z);
       // the mooring mast: fluted octagonal drum, glass lantern, antenna
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 9.5, 30, 8, 1), std(0xc9c3b4, 0.45, 0.4)); mast.position.y = 320 + 15; f.add(mast);
@@ -115,12 +125,13 @@
       grp.add(f); solidBox(1, al(33.5) - 30, al(33.5) + 30, -80 - 64, -80 + 64, G0 + 25); solidBox(1, al(33.5) - 14, al(33.5) + 14, -80 - 15, -80 + 15, G0 + 373);
       solidCyl(x, z, 3, G0 + 443);
       LM.esb = { x, z, top: G0 + 443 };
+      model("esb", grp, [x, G0 - 1.5, z], f.rotation.y, { h: 444.5, long: "x" }, [mass, f], [x, z]);
     }
     // ---------- Chrysler Building (319 m): Lexington & 42nd ----------
     {
       const [x, z] = addrW(42.5, 420), buf = new L.MassBuf();
       tower(buf, 42.5, 420, [[62, 62, 60], [50, 50, 120], [34, 34, 180], [28, 28, 238]], st.DECO, 42, x, z);
-      massMesh(grp, buf, x, z);
+      const mass = massMesh(grp, buf, x, z);
       const f = gridFrame(x, z);
       // seven terraced stainless-steel arches with their sunburst windows
       const triMat = glow(0, 0, 0); lights.push({ mat: triMat, base: new THREE.Color(2.4, 2.3, 1.9), kind: "night" });
@@ -147,6 +158,7 @@
       for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const eg = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 4.5), steel); eg.position.set(sx * 15.5, 222, sz * 15.5); eg.rotation.y = Math.atan2(sx, sz); f.add(eg); }
       grp.add(f); solidBox(1, al(42.5) - 31, al(42.5) + 31, 420 - 31, 420 + 31, G0 + 60); solidBox(1, al(42.5) - 14, al(42.5) + 14, 420 - 14, 420 + 14, G0 + 276); solidCyl(x, z, 2, G0 + 319);
       LM.chrysler = { x, z };
+      model("chrysler", grp, [x, G0 - 1.5, z], f.rotation.y, { h: 320.5 }, [mass, f], [x, z]);
     }
     // ---------- One Vanderbilt (427 m) ----------
     {
@@ -347,6 +359,7 @@
     const cor = new THREE.Mesh(new THREE.BoxGeometry(22, 3, 22), granite); cor.position.y = 41 + 1.5; f.add(cor);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(17, 4, 17), granite); cap.position.y = 44 + 2; f.add(cap);
     // the statue (46 m to the torch): robe with folds, shoulders, head and crown, raised torch arm, tablet
+    const nPed = f.children.length;
     const y0 = 47.5, prof = [];
     for (let i = 0; i <= 16; i++) { const t = i / 16; prof.push(new THREE.Vector2(t < 0.06 ? 6.4 : 6.2 - t * 3.0 + Math.sin(t * 3.0) * 0.6 - (t > 0.82 ? (t - 0.82) * 14 : 0), t * 28)); }
     const robeG = new THREE.LatheGeometry(prof, 40);
@@ -372,6 +385,8 @@
     const fa = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.0, 7, 8), cu); fa.position.set(-4.1, y0 + 22, -0.6); fa.rotation.z = 0.5; f.add(fa);
     const tab = new THREE.Mesh(new THREE.BoxGeometry(1.0, 7.2, 4.1), cu); tab.position.set(-5.0, y0 + 21, -0.2); tab.rotation.z = 0.12; f.add(tab);
     f.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    // the downloaded statue (faces +x in its file) replaces the robe-to-torch figure; the fort and pedestal stay
+    model("liberty", f, [0, y0 - 0.4, 0], 0, { h: 46.6 }, f.children.slice(nPed), [x, z], { yaw: Math.PI / 2 });
     // floodlights at night
     const fl = glow(0, 0, 0); lights.push({ mat: fl, base: new THREE.Color(1.6, 1.5, 1.2), kind: "night" });
     for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, l = new THREE.Mesh(new THREE.SphereGeometry(0.6, 6, 4), fl); l.position.set(Math.cos(a) * 15, 41, Math.sin(a) * 15); f.add(l); }
@@ -478,6 +493,9 @@
     f.add(nl);
     f.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) { o.castShadow = true; o.receiveShadow = true; } });
     grp.add(f);
+    // the downloaded Brooklyn Bridge (with both approaches) is laid on the same tower line, Manhattan's longer approach on -x;
+    // the game's towers stand further apart than the real 486 m, so the height is fitted to the game's 84 m towers on its own
+    if (B.name === "Brooklyn Bridge") model("brooklyn", grp, [f.position.x, -2, f.position.z], f.rotation.y, { span, longLeft: true, towerH: B.h + 2 }, [f], [f.position.x, f.position.z], { near: 12000 });
     // for the night-life layer (nyc-life.js): red beacons on the tower tops, and the roadway lanes for the traffic
     {
       f.updateMatrix();

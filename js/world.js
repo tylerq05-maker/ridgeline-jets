@@ -1999,6 +1999,7 @@
     W.waterMat.uniforms.rain.value = RJ.weather ? RJ.weather.rain : 0;
     if (RJ.ships) RJ.ships.update(dt, cam);
     if (RJ.life) RJ.life.update(dt, cam);
+    if (RJ.lmodels) RJ.lmodels.update(cam);   // downloaded landmark models load as the camera nears them
     if (W.flash > 0) {
       W.flashPeak = W.flashPeak || 1;
       W.flash = Math.max(0, W.flash - dt * (W.flash > 0.5 * W.flashPeak ? 6 : 2.5));

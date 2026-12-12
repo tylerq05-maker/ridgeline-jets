@@ -8,6 +8,12 @@
  *   Rio:   Sugarloaf (396 m) and Morro da Urca, Corcovado (710 m) with Christ the Redeemer, beachfront and favelas. */
 (function (RJ) {
   "use strict";
+  /* downloaded models over two code-built landmarks (js/landmark-models.js; credits in assets/CREDITS-A.md) */
+  const LMODELS = { tokyotower: "Tokyo Tower/Japanese Radio Tower by zebadiahsantos", burjkhalifa: "Burj Khalifa by NanoRay" };
+  function landmarkModel(key, parent, pos, rotY, fit, hide, at, extra) {
+    if (!RJ.lmodels) return;
+    RJ.lmodels.add(Object.assign({ key, url: "assets/landmarks/" + key + ".glb", credit: LMODELS[key], parent, pos, rotY, fit, hide: hide.filter(Boolean), at, near: 9000 }, extra || {}));
+  }
   const CI = (RJ.cities = { sites: {}, built: {} });
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
   const SPEC = {
@@ -851,6 +857,7 @@
       cyl(10, 13, 80, kx, ky + 364, kz, 0xdfe7ee, 12); cyl(14, 14, 10, kx, ky + 444, kz, 0x2c3a48, 24); cyl(9, 11, 6, kx, ky + 454, kz, 0xe8eef2, 16);
       cyl(2, 7, 100, kx, ky + 460, kz, 0xdfe7ee, 10); cyl(0.6, 2, 74, kx, ky + 560, kz, 0xc8ccd0, 6);
       rects.push({ x: kx, z: kz, hw: 30, hl: 30, ux: 1, uz: 0, top: ky + 634 });
+      flush();   // the Skytree on its own, so Tokyo Tower's mesh can be swapped for the downloaded model
       // Tokyo Tower: four splayed legs, two decks, orange-and-white bands
       const [tx, tz] = c(450, -1100), ty = groundAt(tx, tz); keep.push([tx, tz, 120]);
       const band = (y) => (Math.floor(y / 30) % 2 ? 0xf0f0ec : 0xe5531a);
@@ -859,7 +866,7 @@
       box(26, 10, 26, tx, ty + 145, tz, 0xd8d8d0); box(14, 6, 14, tx, ty + 248, tz, 0xd8d8d0);
       for (let y = 254; y < 333; y += 8) { const w = 6 - (y - 254) * 0.065; box(w, 8, w, tx, ty + y, tz, band(y)); }
       rects.push({ x: tx, z: tz, hw: 32, hl: 32, ux: 1, uz: 0, top: ty + 333 });
-      flush();
+      landmarkModel("tokyotower", grp, [tx, ty - 0.5, tz], 0, { h: 333.5 }, [flush()], [tx, tz]);
       // Mount Fuji on the inland horizon: concave cone, crater, snow cap with streaks
       const [fx, fz] = c(-40000, 9000), fy = Math.min(groundAt(fx, fz), 300);
       const hp = (u) => Math.min(Math.pow(1 - u, 1.9) * 1.04, 1) * (u < 0.03 ? 0.97 : 1);
@@ -880,7 +887,7 @@
       }
       cyl(10, 17, 600, bx, by, bz, 0xb8c6d4, 12); cyl(2.5, 8, 160, bx, by + 600, bz, 0xc8d2dc, 8); cyl(0.4, 2.5, 68, bx, by + 760, bz, 0xd0d6dc, 6);
       rects.push({ x: bx, z: bz, hw: 62, hl: 62, ux: 1, uz: 0, top: by + 220 }, { x: bx, z: bz, hw: 40, hl: 40, ux: 1, uz: 0, top: by + 585 }, { x: bx, z: bz, hw: 12, hl: 12, ux: 1, uz: 0, top: by + 828 });
-      flush(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.7 }));
+      landmarkModel("burjkhalifa", grp, [bx, by - 0.5, bz], 0.3, { h: 828.5 }, [flush(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.7 }))], [bx, bz], { near: 14000 });
       // Burj Al Arab: a white sail on its own island just offshore
       const [ax, az] = c(S.coast + 280, 1800);
       const isl = new THREE.CylinderGeometry(150, 170, 8, 32); isl.translate(ax, -4, az); P.push(colorize(isl, 0xd9c49a));

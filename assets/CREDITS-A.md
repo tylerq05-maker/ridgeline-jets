@@ -82,3 +82,40 @@ baked into the files is hidden at runtime and control surfaces are cut out of th
 - Su-47 (su47.glb) — "Sukhoi SU-47" by Rhine_Lab_Muelsyse — https://sketchfab.com/3d-models/a2fb10b3692649d396f7b2c84452d296
 - YF-12 reuses the SR-71 file above.
 The sixth-generation interpretations and Jet City originals (js/future-jets.js) are generated in code; no third-party models.
+
+## Hangar ground equipment, crew and scenery (assets/hangar/, all CC BY 4.0, Sketchfab)
+Loaded only when the jet picker builds a hangar, shared between copies, and fitted over the code-built props (which
+stay as the fallback). Textures downscaled to <= 1024 px (512 px for the crate, barrel and tool cart); the boarding
+ladder was decimated from 29k to 17k triangles and the fuel truck from 99k to 21k; the tow tractor's ground plane, the palm set's other four trees and
+the worker's fight/death/run clips were removed; the tropical plant's spec-gloss material was converted to metal-rough.
+The worker's outfit is recoloured per hangar in a shader at runtime.
+- Ground crew — "Mapontes - Animated Worker / Rigged Character" by Marcelo-Apontes — https://sketchfab.com/3d-models/mapontes-animated-worker-rigged-character-41dd5a856d454c8aa5834541971cb87e (walk and idle clips used)
+- Tow tractor — "Aircraft_Tug" by Chukk007 — https://sketchfab.com/3d-models/aircraft-tug-ac1c0a974a734864a27fe84dbbcb0de8
+- Fuel truck — "Ural ATZ-5-4320 Fuel truck" by Hsu.Pei.Ge — https://sketchfab.com/3d-models/ural-atz-5-4320-fuel-truck-7bc58316824740ab94e9784f17f9f777 (decimated from 99k to 21k triangles)
+- Fire truck — "Low Poly Fire Truck" by jg-3d — https://sketchfab.com/3d-models/low-poly-fire-truck-688b7c17a0e54a05b0b2d51a8aee061b
+- Power cart — "GPU (Aiport Ground Power Unit)" by omri_ha_muglob — https://sketchfab.com/3d-models/gpu-aiport-ground-power-unit-b18e62dda2e04e97a95312bb6a284f1c
+- Tool cart — "[Free] Drawer Tool Cart (Used)" by rprispil — https://sketchfab.com/3d-models/free-drawer-tool-cart-used-da8955e5c8c448e58b013951f48148a0
+- Missile trolley — "cart with "R-27ET" A-A soviet missiles" by Tiltow — https://sketchfab.com/3d-models/cart-with-r-27et-a-a-soviet-missiles-fadb1f9ef8cd4425aeada7d918255200
+- Boarding ladder — "Mig-31 Boarding Ladder" by guifly — https://sketchfab.com/3d-models/mig-31-boarding-ladder-666a25c52ff9422988a0385fcc251259
+- Boarding stairs — "Unmotorised airstairs(less detailed)" by ilikechesburgers131 — https://sketchfab.com/3d-models/unmotorised-airstairsless-detailed-613826c7a684416ab3649cf6fbf8c459
+- Crates — "Wooden Crate" by Memorie — https://sketchfab.com/3d-models/wooden-crate-2a3ac54357bb4b92bfbc119111c09fd1
+- Barrels — "Barrel" by blackalder — https://sketchfab.com/3d-models/barrel-efc2e72aec0f441692e0e78cb61cfa42
+- Palm trees — "Realistic Palm Tree Low Poly" by hamzaunity3d — https://sketchfab.com/3d-models/realistic-palm-tree-low-poly-dc894acc16544bc69630e9a5232cf74c
+- Jungle plants — "Tropical Plant" by alint — https://sketchfab.com/3d-models/tropical-plant-3ee280726f1f496e9b2377d43b4cbb2d
+- Radar dishes — "Low-Poly Radar Dish" by joe_carrot — https://sketchfab.com/3d-models/low-poly-radar-dish-ed6850e61792430581c8f9851fb7b4c5
+- Military trucks — "Ural 4320" by davidbroutian — https://sketchfab.com/3d-models/ural-4320-f953c51a5dbc4a15949f4dcc0905c4e8
+
+## City landmarks (assets/landmarks/, all CC BY 4.0, Sketchfab)
+Loaded when the camera comes within ~9-14 km, fitted to the code-built landmark's position and height (its collision,
+lights and minimap entry are kept; the code-built version stays as the fallback). Textures <= 2048 px; the Golden Gate
+was decimated from 160k to 50k triangles. The Golden Gate file draws its towers taller
+than the real proportions, so it is scaled separately in length (tower to tower = 1,280 m) and height (227 m).
+- Statue of Liberty — "Statue Of Liberty" by gravityjack — https://sketchfab.com/3d-models/statue-of-liberty-84094e8d5e724b5c882cf576ca12e44e
+- Brooklyn Bridge — "Brooklyn Bridge" by krprom — https://sketchfab.com/3d-models/brooklyn-bridge-a1ea746e42d6499080d73db514848d6b
+- Empire State Building — "Empire State Building" by augustgamer1808 — https://sketchfab.com/3d-models/empire-state-building-1861035217f44bd4aab593aa73d85106
+- Chrysler Building — "Chrysler Building" by augustgamer1808 — https://sketchfab.com/3d-models/chrysler-building-82832cf291434b37b1887931da27ae00
+- Golden Gate Bridge — "Golden Gate Bridge" by juang3d — https://sketchfab.com/3d-models/golden-gate-bridge-a0ee5a9c285849c0819af5f366be3835
+- Transamerica Pyramid — "Transamerica Pyramid" by AlexBurstein — https://sketchfab.com/3d-models/transamerica-pyramid-cb15ad619df74b12a619e584e34116f4
+- Burj Khalifa — "Burj Khalifa" by NanoRay — https://sketchfab.com/3d-models/burj-khalifa-5c82941a56cc49a9918effce9d20ca82
+- Tokyo Tower — "Tokyo Tower/Japanese Radio Tower" by zebadiahsantos — https://sketchfab.com/3d-models/tokyo-towerjapanese-radio-tower-5eb3686fb3364ffa8f956eabfa388da6
+- Not added: the Eiffel Tower (Paris) and Big Ben (London) — neither city is on the game's world map.

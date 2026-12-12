@@ -1,6 +1,7 @@
 /* Jet City — hangar showrooms for the jet picker.
- * Ten scenes built entirely in code (no downloaded models): rooms, props, ground crew, weather, lighting and an
- * ambient sound bed for each, plus a trophy case filled from Beast Hunt and the Ace Campaign.
+ * Ten scenes built in code: rooms, props, ground crew, weather, lighting and an ambient sound bed for each, plus a
+ * trophy case filled from Beast Hunt and the Ace Campaign. Ground equipment, crew and some scenery are swapped for
+ * downloaded models (assets/hangar/, see kit() and crewModel()) once those load; the code-built ones are the fallback.
  *   RJ.hangars.LIST              the ten scenes (id, name, icon, card colours)
  *   RJ.hangars.build(id, size)   → set { g, update(dt, t), bg, fog, key, hemi, rim, grade, maxR, ceil, mirror, flying, amb }
  *   RJ.hangars.ambient(kind)     start / stop the scene's sound bed (null stops)
@@ -288,6 +289,60 @@
     anim((dt) => { piv.rotation.y += dt * 4.5; });
     return b;
   }
+  /* ---------------- downloaded props (Sketchfab, CC BY 4.0; credits in assets/CREDITS-A.md and on the main menu) ----------------
+   * Every code-built prop below stays as the fallback. kit(obj, key) loads the prop's .glb on first use (i.e. when the
+   * jet picker builds a hangar), then hides the procedural meshes and puts a clone of the model in their place, fitted
+   * to the prop's footprint: `fit` is the axis that is scaled to `size` metres (x width, y height, z length, m = the
+   * longest side), `yaw` turns the file's front to the procedural one (-z). The loaded scene is shared by every copy. */
+  const KIT_DIR = "assets/hangar/";
+  const KIT = {
+    tug: { f: "tug.glb", fit: "x", size: 1.9, yaw: 0, credit: "Aircraft_Tug by Chukk007" },
+    fuel: { f: "fuel.glb", fit: "z", size: 8.2, yaw: PI, credit: "Ural ATZ-5-4320 Fuel truck by Hsu.Pei.Ge" },
+    fire: { f: "fire.glb", fit: "z", size: 9.2, yaw: -PI / 2, credit: "Low Poly Fire Truck by jg-3d" },
+    gpu: { f: "gpu.glb", fit: "m", size: 2.6, yaw: PI / 2, credit: "GPU (Airport Ground Power Unit) by omri_ha_muglob" },
+    toolcart: { f: "toolcart.glb", fit: "y", size: 1.1, yaw: PI, credit: "[Free] Drawer Tool Cart (Used) by rprispil" },
+    trolley: { f: "trolley.glb", fit: "m", size: 5.2, yaw: PI / 2, credit: "cart with R-27ET A-A soviet missiles by Tiltow" },
+    ladder: { f: "ladder.glb", fit: "y", size: 3.2, yaw: 0, credit: "Mig-31 Boarding Ladder by guifly" },
+    stairs: { f: "stairs.glb", fit: "y", size: 4.2, yaw: PI, credit: "Unmotorised airstairs (less detailed) by ilikechesburgers131" },
+    crate: { f: "crate.glb", fit: "x", size: 1.1, yaw: 0, credit: "Wooden Crate by Memorie" },
+    barrel: { f: "barrel.glb", fit: "y", size: 0.9, yaw: 0, credit: "Barrel by blackalder" },
+    palm: { f: "palm.glb", fit: "y", size: 12, yaw: 0, credit: "Realistic Palm Tree Low Poly by hamzaunity3d" },
+    plant: { f: "plant.glb", fit: "m", size: 2.4, yaw: 0, credit: "Tropical Plant by alint" },
+    radar: { f: "radar.glb", fit: "y", size: 2.6, yaw: 0, credit: "Low-Poly Radar Dish by joe_carrot" },
+    truck: { f: "truck.glb", fit: "z", size: 7.2, yaw: PI, credit: "Ural 4320 by davidbroutian" },
+  };
+  H.KIT = KIT;
+  const kitP = {};
+  /** the model, normalised once: front -z, centred on x/z, standing on y = 0, 1 unit along its fit axis */
+  function kitLoad(key) {
+    if (kitP[key]) return kitP[key];
+    const d = KIT[key];
+    return (kitP[key] = RJ.models.load(KIT_DIR + d.f).then((scene) => {
+      const inner = new T.Group(); inner.add(scene); inner.rotation.y = d.yaw || 0; inner.updateMatrixWorld(true);
+      const b = new T.Box3().setFromObject(inner), s = b.getSize(new T.Vector3());
+      const L = d.fit === "m" ? Math.max(s.x, s.z) : s[d.fit];
+      const tpl = new T.Group(), k = 1 / (L || 1); tpl.add(inner);
+      inner.scale.setScalar(k); inner.position.set(-(b.min.x + b.max.x) / 2 * k, -b.min.y * k, -(b.min.z + b.max.z) / 2 * k);
+      scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; const ms = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of ms) if (m && m.metalness > 0.6 && !m.metalnessMap) m.metalness = 0.6; } });
+      tpl.userData.dims = s.multiplyScalar(k);
+      return tpl;
+    }));
+  }
+  /** swap a code-built prop for its model once loaded. obj: the prop's group (or a single mesh). o.size overrides the fit size. */
+  function kit(obj, key, o) {
+    if (!obj || !RJ.models || !RJ.models.load) return obj;
+    const d = KIT[key], size = (o && o.size) || d.size, shadow = !LITE;
+    kitLoad(key).then((tpl) => {
+      const c = tpl.clone(); c.userData.kit = key; c.scale.setScalar(size);
+      c.traverse((m) => { if (m.isMesh) m.castShadow = shadow; });
+      if (o && o.tint != null) c.traverse((m) => { if (m.isMesh && !m.userData.kitTint) { m.material = m.material.clone(); m.material.color.multiply(new T.Color(o.tint)); m.userData.kitTint = true; } });
+      if (obj.isGroup) { for (const ch of obj.children) ch.visible = false; obj.add(c); if (o && o.y != null) c.position.y = o.y; }
+      else if (obj.parent) { c.position.copy(obj.position); c.position.y = (o && o.y) || 0; c.rotation.y = obj.rotation.y; obj.parent.add(c); obj.visible = false; }
+      if (o && o.then) o.then(c);
+    }, (e) => { if (!kit.warned) { kit.warned = true; console.warn("hangar props: model failed, keeping the built-in props", e); } });
+    return obj;
+  }
   function toolCart(x, z, ry, col) {
     const g = grp(x, 0, z, ry), m = std(col || 0xc0242a, { metalness: 0.5, roughness: 0.35 });
     box(1.1, 0.85, 0.55, m, 0, 0.6, 0, g);
@@ -296,7 +351,7 @@
     cyl(0.02, 0.02, 0.7, std(0xb8bcc2, { metalness: 0.9, roughness: 0.2 }), 0.62, 0.95, 0, g, 8).rotation.x = PI / 2;
     for (const [sx, sz] of [[-0.45, -0.2], [0.45, -0.2], [-0.45, 0.2], [0.45, 0.2]]) wheel(0.08, 0.05, sx, 0.08, sz, g);
     box(0.35, 0.08, 0.15, std(0x3a5fd0), -0.2, 1.12, 0, g); box(0.25, 0.05, 0.05, std(0xaaaaaa, { metalness: 0.9, roughness: 0.3 }), 0.25, 1.1, 0.1, g, 0.6);
-    return g;
+    return kit(g, "toolcart");
   }
   function tug(x, z, ry, col) {
     const g = grp(x, 0, z, ry), paint = std(col || 0xe0b21c, { metalness: 0.3, roughness: 0.45 }), dark = std(0x1d1f22, { roughness: 0.7 });
@@ -308,7 +363,7 @@
     for (const [sx, sz] of [[-0.95, -1.15], [0.95, -1.15], [-0.95, 1.15], [0.95, 1.15]]) wheel(0.45, 0.4, sx, 0.45, sz, g);
     box(1.6, 0.4, 0.04, new T.MeshStandardMaterial({ map: tex(stripesC()), roughness: 0.5 }), 0, 0.75, 1.82, g);
     beacon(0, 2.05, -0.8, g);
-    return g;
+    return kit(g, "tug");
   }
   function fuelTruck(x, z, ry, col) {
     const g = grp(x, 0, z, ry), paint = std(col || 0x5b6648, { roughness: 0.6, metalness: 0.2 }), dark = std(0x1b1c1e, { roughness: 0.8 }), alu = std(0xc8ccd2, { metalness: 0.85, roughness: 0.3 });
@@ -324,7 +379,7 @@
     sign(["FLAMMABLE", "JP-8"], 1.4, 0.6, 1.17, 2.0, 0.9, PI / 2, { bg: "#c8281e", fg: "#fff", fs: 70 }, g);
     sign(["FLAMMABLE", "JP-8"], 1.4, 0.6, -1.17, 2.0, 0.9, -PI / 2, { bg: "#c8281e", fg: "#fff", fs: 70 }, g);
     beacon(0, 2.75, -3.6, g);
-    return g;
+    return kit(g, "fuel");
   }
   function ladder(x, z, ry, h, col) {
     const g = grp(x, 0, z, ry), m = std(col || 0xe8c21c, { metalness: 0.4, roughness: 0.45 });
@@ -333,13 +388,13 @@
     for (let i = 1; i < n; i++) { const y = i * 0.3, zz = -Math.tan(0.32) * (y - h * 0.52); box(0.7, 0.03, 0.12, std(0x777777, { metalness: 0.7 }), 0, y, zz, g); }
     box(0.8, 0.05, 0.6, std(0x666666, { metalness: 0.7 }), 0, h, -Math.tan(0.32) * (h * 0.48), g);
     for (const sx of [-0.4, 0.4]) wheel(0.08, 0.05, sx, 0.08, 0.6, g);
-    return g;
+    return kit(g, "ladder", { size: h * 1.05 });
   }
   function crate(x, z, ry, s, y, stencil) {
     const c = cv(256), g = c.getContext("2d"); g.drawImage(woodC(pick(["#8a6a42", "#7d6844", "#5f6a3e"])), 0, 0, 256, 256);
     g.strokeStyle = "rgba(20,12,4,0.8)"; g.lineWidth = 14; g.strokeRect(7, 7, 242, 242); g.beginPath(); g.moveTo(7, 7); g.lineTo(249, 249); g.stroke();
     if (stencil !== false) { g.fillStyle = "rgba(240,235,220,0.75)"; g.font = "bold 30px monospace"; g.textAlign = "center"; g.fillText(pick(["AMMO 20MM", "FRAGILE", "SPARES", "AVIONICS", "RJ-07", "LOX", "TOOLS"]), 128, 135); }
-    const m = mesh(new T.BoxGeometry(s, s * 0.8, s), std(0xffffff, { map: tex(c), roughness: 0.85 }), x, (y || 0) + s * 0.4, z); m.rotation.y = ry || 0; return m;
+    const m = mesh(new T.BoxGeometry(s, s * 0.8, s), std(0xffffff, { map: tex(c), roughness: 0.85 }), x, (y || 0) + s * 0.4, z); m.rotation.y = ry || 0; return kit(m, "crate", { size: s, y: y || 0 });
   }
   function crates(x, z, ry, n) { for (let i = 0; i < n; i++) { const s = rr(0.9, 1.4); crate(x + rr(-1.2, 1.2), z + rr(-1.2, 1.2), (ry || 0) + rr(-0.3, 0.3), s); if (rnd() < 0.5) crate(x + rr(-0.5, 0.5), z + rr(-0.5, 0.5), rr(0, PI), s * 0.8, s * 0.8); } }
   function drum(x, z, col, y) {
@@ -347,7 +402,7 @@
     cyl(0.3, 0.3, 0.9, m, 0, 0.45, 0, g, 20);
     for (const y2 of [0.3, 0.6]) mesh(new T.TorusGeometry(0.305, 0.015, 6, 24), m, 0, y2, 0, g).rotation.x = PI / 2;
     cyl(0.05, 0.05, 0.03, std(0x999999, { metalness: 0.9 }), 0.15, 0.91, 0, g, 8);
-    return g;
+    return kit(g, "barrel");
   }
   function drums(x, z, n, col) { for (let i = 0; i < n; i++) drum(x + (i % 3) * 0.66 + rr(-0.05, 0.05), z + Math.floor(i / 3) * 0.66, col); }
   function extinguisher(x, z, ry) {
@@ -391,7 +446,7 @@
     for (let i = 0; i < (n || 6); i++) missile(-1.0 + (i % 3) * 1.0, i < 3 ? 0.65 : 1.25, 0, 3.4, g);
     sign(["DANGER", "EXPLOSIVES"], 1.2, 0.6, 0, 1.75, 1.66, 0, { stripes: true, fs: 64 }, g);
     for (const sx of [-1.2, 1.2]) wheel(0.18, 0.1, sx, 0.18, -1.3, g);
-    return g;
+    return kit(g, "trolley");
   }
   function screenCart(x, z, ry) {
     const g = grp(x, 0, z, ry), m = std(0x2a2e33, { metalness: 0.5, roughness: 0.5 });
@@ -408,7 +463,7 @@
     for (let i = 0; i < 8; i++) box(1.62, 0.04, 0.02, std(0x1c1c1c), 0, 0.5 + i * 0.1, 1.31, g);
     cyl(0.07, 0.07, 0.8, std(0x333333, { metalness: 0.8 }), 0.5, 1.9, -0.8, g, 10);
     if (!LITE) points(12, [x + 0.3, x + 0.9, 2.2, 5, z - 1.2, z - 0.4], { v: [0.1, 0.5, 0], jit: 0.15, size: 0.8, rgb: "90,90,90", op: 0.25 });
-    return g;
+    return kit(g, "gpu");
   }
   function pipes(x0, x1, y, z, n, col, p) {
     const m = std(col || 0x6a7076, { metalness: 0.6, roughness: 0.4 });
@@ -435,12 +490,12 @@
     }
     for (let i = 0; i < 4; i++) mesh(new T.SphereGeometry(0.17, 8, 6), std(0x5a4a20), rr(-0.3, 0.3), -0.3, rr(-0.3, 0.3), crown);
     const ph = rnd() * 6; anim((dt, t) => { crown.rotation.z = Math.sin(t * 0.8 + ph) * 0.05; for (let i = 0; i < fronds.length; i++) fronds[i].rotation.z = 0.3 + Math.sin(t * 1.6 + i + ph) * 0.06; });
-    return g;
+    return kit(g, "palm", { size: h * 1.05, then: (c) => { c.rotation.y = Math.random() * 6; anim((dt, t) => { c.rotation.z = Math.sin(t * 0.8 + ph) * 0.015; }); } });
   }
   function bush(x, z, s, col) {
     const g = grp(x, 0, z, rnd() * 6), m = std(col || pick([0x2f6b2a, 0x3b7f34, 0x285a26]), { roughness: 0.9, flatShading: true });
     for (let i = 0; i < 6; i++) { const b = mesh(new T.IcosahedronGeometry(rr(0.5, 1) * s, 0), m, rr(-0.8, 0.8) * s, rr(0.3, 0.8) * s, rr(-0.8, 0.8) * s, g); b.rotation.set(rnd(), rnd(), rnd()); }
-    return g;
+    return kit(g, "plant", { size: s * 2.2 });
   }
   function jeep(x, z, ry, col) {
     const g = grp(x, 0, z, ry), m = std(col || 0x4e5a3a, { roughness: 0.75 }), dark = std(0x1a1a1a, { roughness: 0.8 });
@@ -449,7 +504,7 @@
     for (const [sx, sz] of [[-0.9, -1.3], [0.9, -1.3], [-0.9, 1.3], [0.9, 1.3]]) wheel(0.42, 0.32, sx, 0.42, sz, g);
     wheel(0.42, 0.3, 0, 1.2, 1.95, g).rotation.x = PI / 2;
     box(0.5, 0.2, 0.04, glow(0xfff2c0, 1.2), -0.55, 1.0, -1.91, g); box(0.5, 0.2, 0.04, glow(0xfff2c0, 1.2), 0.55, 1.0, -1.91, g);
-    return g;
+    return kit(g, "truck");
   }
   function heater(x, z, ry, light) {
     const g = grp(x, 0, z, ry), m = std(0x2a2c30, { metalness: 0.5, roughness: 0.5 });
@@ -1103,9 +1158,9 @@
     if (hat === "cranial") { M(gG("dome", () => new T.SphereGeometry(0.125, 12, 6, 0, PI * 2, 0, PI * 0.55)), hm, 0, 0.13, 0, head); M(gG("cup", () => new T.CylinderGeometry(0.05, 0.05, 0.05, 10)), sm(0x202020), 0.12, 0.1, 0, head).rotation.z = PI / 2; M(gG("cup"), sm(0x202020), -0.12, 0.1, 0, head).rotation.z = PI / 2; M(gG("goggle", () => new T.BoxGeometry(0.19, 0.05, 0.05)), sm(0x1a1a1a, { metalness: 0.6, roughness: 0.2 }), 0, 0.2, 0.09, head); }
     else if (hat === "hood") { M(gG("hood", () => new T.SphereGeometry(0.15, 12, 8, 0, PI * 2, 0, PI * 0.62)), sm(top, { roughness: 0.95 }), 0, 0.09, -0.01, head); M(gG("fur", () => new T.TorusGeometry(0.11, 0.035, 6, 14)), sm(0xcfc2a8, { roughness: 1 }), 0, 0.09, 0.06, head); }
     else if (hat === "cap") { M(gG("cap", () => new T.SphereGeometry(0.118, 12, 6, 0, PI * 2, 0, PI * 0.45)), sm(0x6a5a3a), 0, 0.12, 0, head); M(gG("brim", () => new T.BoxGeometry(0.15, 0.018, 0.11)), sm(0x6a5a3a), 0, 0.15, 0.12, head); }
-    else if (hat === "boonie") { M(gG("cap"), sm(0x5d6a3c), 0, 0.12, 0, head); M(gG("boon", () => new T.CylinderGeometry(0.2, 0.2, 0.015, 14)), sm(0x5d6a3c), 0, 0.15, 0, head); }
-    else if (hat === "helmet") { M(gG("dome"), sm(0xf2c21c, { roughness: 0.4 }), 0, 0.13, 0, head); }
-    else if (hat === "visor") { M(gG("dome"), sm(0xeef2f8, { roughness: 0.25, metalness: 0.3 }), 0, 0.12, 0, head); M(gG("visor", () => new T.BoxGeometry(0.2, 0.06, 0.04)), glow(of.accent || 0x3cf0ff, 1.5), 0, 0.12, 0.1, head); }
+    else if (hat === "boonie") { M(gG("cap", () => new T.SphereGeometry(0.118, 12, 6, 0, PI * 2, 0, PI * 0.45)), sm(0x5d6a3c), 0, 0.12, 0, head); M(gG("boon", () => new T.CylinderGeometry(0.2, 0.2, 0.015, 14)), sm(0x5d6a3c), 0, 0.15, 0, head); }
+    else if (hat === "helmet") { M(gG("dome", () => new T.SphereGeometry(0.125, 12, 6, 0, PI * 2, 0, PI * 0.55)), sm(0xf2c21c, { roughness: 0.4 }), 0, 0.13, 0, head); }
+    else if (hat === "visor") { M(gG("dome", () => new T.SphereGeometry(0.125, 12, 6, 0, PI * 2, 0, PI * 0.55)), sm(0xeef2f8, { roughness: 0.25, metalness: 0.3 }), 0, 0.12, 0, head); M(gG("visor", () => new T.BoxGeometry(0.2, 0.06, 0.04)), glow(of.accent || 0x3cf0ff, 1.5), 0, 0.12, 0.1, head); }
     const leg = (sx) => { const th = new T.Group(); th.position.set(sx * 0.1, -0.06, 0); hips.add(th); M(limb, suit, 0, 0, 0, th, 1.3 * b, 1, 1.3 * b); const kn = new T.Group(); kn.position.y = -0.44; th.add(kn); M(limb, suit, 0, 0, 0, kn, 1.12 * b, 1, 1.12 * b); M(gG("boot", () => new T.BoxGeometry(0.13, 0.1, 0.28)), boot, 0, -0.45, 0.05, kn); return [th, kn]; };
     const arm = (sx) => { const s = new T.Group(); s.position.set(sx * 0.25 * b, 0.55, 0); torso.add(s); M(limb, shirt, 0, 0, 0, s, 0.9 * b, 0.74, 0.9 * b); const el = new T.Group(); el.position.y = -0.33; s.add(el); M(limb, of.jersey || of.vest ? suit : shirt, 0, 0, 0, el, 0.78 * b, 0.68, 0.78 * b); const hand = new T.Group(); hand.position.y = -0.32; el.add(hand); M(ball, glove, 0, 0, 0, hand, 0.05, 0.06, 0.05); return [s, el, hand]; };
     const P = { root, hips, torso, head, L: leg(-1), Rl: leg(1), A: arm(-1), B: arm(1), props: {} };
@@ -1121,10 +1176,105 @@
     prop("tablet", () => { const m = new T.Mesh(gG("tab", () => new T.BoxGeometry(0.24, 0.02, 0.17)), glow(0x4ab8ff, 0.9)); m.position.set(0, -0.06, 0.1); m.rotation.x = 0.6; hb.add(m); return m; });
     prop("wrench", () => { const m = new T.Mesh(gG("wr", () => new T.BoxGeometry(0.04, 0.3, 0.03)), sm(0xb8bcc2, { metalness: 0.9, roughness: 0.25 })); m.position.set(0, -0.12, 0.04); hb.add(m); return m; });
     prop("shovel", () => { const g = new T.Group(); const h = new T.Mesh(gG("shh", () => new T.CylinderGeometry(0.02, 0.02, 1.2, 6)), sm(0x6a4a2a)); h.position.y = -0.4; g.add(h); const bl = new T.Mesh(gG("shb", () => new T.BoxGeometry(0.32, 0.02, 0.36)), sm(0xd03020, { metalness: 0.4 })); bl.position.set(0, -1.0, 0.1); g.add(bl); hb.add(g); return g; });
+    crewModel(P, o.suit || of.suit, top, b);
     return P;
   }
+  /* ---------------- rigged crew (Sketchfab, CC BY 4.0) ----------------
+   * The jointed figure above stays as the fallback. Once the rigged worker has loaded, each figure gets its own
+   * skinned clone (SkeletonUtils) driven by an AnimationMixer: the file's walk cycle while walking, its idle otherwise,
+   * with simple bone offsets on top for the jobs (arms forward to refuel or type, wands up, crouched to kneel...).
+   * The outfit is re-dyed per hangar in the shader: the navy shirt takes the top colour (deck jersey, vest, parka...)
+   * and the jeans the suit colour, split at the waist, with the hi-vis panels in the other colour, so deck crews wear
+   * their jersey colours and Arctic, jungle, desert, stealth and sci-fi crews their own gear. */
+  KIT.crew = { f: "crew.glb", fit: "y", size: 1.78, yaw: 0, credit: "Mapontes - Animated Worker / Rigged Character by Marcelo-Apontes" };
+  const DYE = {};
+  function dyeMat(src, suit, top, waist) {
+    const key = src.uuid + "|" + suit + "|" + top; if (DYE[key]) return DYE[key];
+    const m = src.clone(); m.userData.rjDye = true;
+    const uS = { value: new T.Color(suit) }, uT = { value: new T.Color(top) }, uW = { value: waist };
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.rjSuit = uS; sh.uniforms.rjTop = uT; sh.uniforms.rjWaist = uW;
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vRjY;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRjY = position.y;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 rjSuit; uniform vec3 rjTop; uniform float rjWaist; varying float vRjY;")
+        .replace("#include <map_fragment>", [
+          "#include <map_fragment>",
+          "{ vec3 c = diffuseColor.rgb; float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = (mx - mn) / max(mx, 1e-3), lum = dot(c, vec3(0.299, 0.587, 0.114));",
+          "  float navy = smoothstep(0.01, 0.04, c.b - c.r) * smoothstep(-0.03, 0.0, c.b - c.g);",
+          "  float hv = smoothstep(0.5, 0.68, sat) * smoothstep(0.18, 0.3, c.r - c.g) * step(c.b, c.g) * smoothstep(0.35, 0.5, mx);",
+          "  float up = smoothstep(rjWaist - 0.01, rjWaist + 0.01, vRjY);",
+          "  diffuseColor.rgb = mix(c, mix(rjSuit, rjTop, up) * clamp(lum / 0.035, 0.5, 1.6), navy);",
+          "  diffuseColor.rgb = mix(diffuseColor.rgb, mix(rjTop, rjSuit, up) * clamp(lum / 0.3, 0.6, 1.3), hv); }"
+        ].join("\n"));
+    };
+    m.customProgramCacheKey = () => "rjDye";
+    return (DYE[key] = m);
+  }
+  let skelP = null;
+  const skelUtils = () => T.SkeletonUtils ? Promise.resolve(T.SkeletonUtils) : (skelP = skelP || new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/vendor/SkeletonUtils.js"; s.onload = () => res(T.SkeletonUtils); s.onerror = rej; document.head.appendChild(s); }));
+  const BONES = { spine: /Spine1(_\d+)?$/, neck: /Neck(_\d+)?$/, la: /LeftArm(_\d+)?$/, ra: /RightArm(_\d+)?$/, lf: /LeftForeArm(_\d+)?$/, rf: /RightForeArm(_\d+)?$/, lh: /LeftHand(_\d+)?$/, rh: /RightHand(_\d+)?$/, lt: /LeftUpLeg(_\d+)?$/, rt: /RightUpLeg(_\d+)?$/, lk: /LeftLeg(_\d+)?$/, rk: /RightLeg(_\d+)?$/ };
+  /** dress a rig() figure in the rigged model (async; the jointed figure shows until then) */
+  function crewModel(P, suit, top, bulk) {
+    if (!RJ.models || !RJ.models.load) return;
+    Promise.all([kitLoad("crew"), skelUtils()]).then(([tpl, SU]) => {
+      const c = SU.clone(tpl), clips = tpl.children[0].children[0].animations || [];
+      c.userData.kit = "crew"; c.scale.set(1.78 * (bulk || 1), 1.78, 1.78 * (bulk || 1));
+      const B = {}; c.traverse((o) => {
+        if (o.isMesh) { o.castShadow = !LITE; o.frustumCulled = false; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox; o.material = dyeMat(o.material, suit, top, bb.min.y + (bb.max.y - bb.min.y) * 0.53); }
+        if (o.isBone) for (const k in BONES) if (!B[k] && BONES[k].test(o.name)) B[k] = o;
+      });
+      if (!B.ra || !B.la) return;
+      const mixer = new T.AnimationMixer(c), act = {};
+      for (const cl of clips) act[cl.name] = mixer.clipAction(cl);
+      if (!act.walk || !act.idle) return;
+      act.idle.time = Math.random() * 5; act.walk.time = Math.random() * 5;
+      // hand props move from the jointed hands to the model's hands (their bones are in the file's own scale)
+      const props = []; for (const k in P.props) props.push(...(P.props[k].parts || [P.props[k]]));
+      const hold = (proc, bone) => { const h = new T.Group(); h.rotation.x = PI; bone.add(h);
+        const ws = new T.Vector3(); bone.getWorldScale(ws); h.scale.setScalar(1 / (ws.y || 1)); h.position.y = 0.06 / (ws.y || 1);
+        for (const ch of props) if (ch.parent === proc) h.add(ch); };
+      P.root.add(c); c.updateMatrixWorld(true);
+      hold(P.B[2], B.rh); hold(P.A[2], B.lh);
+      P.hips.visible = false;
+      P.mdl = { c, mixer, act, B, cur: null };
+    }, (e) => { if (!crewModel.warned) { crewModel.warned = true; console.warn("hangar crew: model failed, keeping the built-in crew", e); } });
+  }
+  const _q = new T.Quaternion(), _qp = new T.Quaternion(), _qr = new T.Quaternion(), _ax = new T.Vector3();
+  /** turn a bone by ang about an axis given in the figure's own frame (x = its left, y up, z forward) */
+  function bend(P, b, x, y, z, ang) {
+    if (!b || !ang) return;
+    b.parent.getWorldQuaternion(_qp); P.root.getWorldQuaternion(_qr);
+    _ax.set(x, y, z).applyQuaternion(_qr).applyQuaternion(_qp.invert());
+    b.quaternion.premultiply(_q.setFromAxisAngle(_ax, ang));
+  }
+  /** the rigged model's version of pose(): walk / idle clips plus a few bone offsets per job */
+  function mdlPose(P, name, t, dt, speed) {
+    const M = P.mdl, walking = name === "walk" || name === "carry" || name === "push", want = walking ? "walk" : "idle";
+    if (M.cur !== want) { const a = M.act[want]; a.enabled = true; a.setEffectiveWeight(1); a.play(); if (M.cur) a.crossFadeFrom(M.act[M.cur], 0.3, false); M.cur = want; }
+    if (walking) M.act.walk.timeScale = (speed || 1.3) / 1.3;
+    M.mixer.update(Math.min(dt || 0, 0.1));
+    const B = M.B, s1 = Math.sin(t), fwd = (b, a) => bend(P, b, 1, 0, 0, -a), side = (b, a) => bend(P, b, 0, 0, 1, a);
+    let dy = 0;
+    switch (name) {
+      case "carry": fwd(B.la, 0.75); fwd(B.ra, 0.75); fwd(B.lf, 0.9); fwd(B.rf, 0.9); break;
+      case "push": bend(P, B.spine, 1, 0, 0, 0.3); fwd(B.la, 1.3); fwd(B.ra, 1.3); break;
+      case "look": bend(P, B.neck, 1, 0, 0, -0.3); break;
+      case "talk": fwd(B.ra, 0.6 + Math.sin(t * 2.3) * 0.2); fwd(B.rf, 0.9 + Math.sin(t * 3.1) * 0.3); break;
+      case "salute": fwd(B.ra, 1.1); side(B.ra, -0.9); fwd(B.rf, 2.1); break;
+      case "point": fwd(B.ra, 1.5); side(B.ra, Math.sin(t * 0.5) * 0.25); break;
+      case "wands": { const k = Math.sin(t * 2.4); side(B.la, 1.4 + k * 0.5); side(B.ra, -1.4 - k * 0.5); fwd(B.lf, 0.5 + k * 0.4); fwd(B.rf, 0.5 + k * 0.4); break; }
+      case "wipe": bend(P, B.spine, 1, 0, 0, 0.12); fwd(B.ra, 1.4 + Math.sin(t * 4) * 0.25); side(B.ra, Math.cos(t * 4) * 0.3); fwd(B.rf, 0.4); break;
+      case "fuel": bend(P, B.spine, 1, 0, 0, 0.08); fwd(B.la, 0.7); fwd(B.ra, 0.85); fwd(B.lf, 0.8); fwd(B.rf, 0.5); break;
+      case "panel": case "type": fwd(B.la, 0.6); fwd(B.ra, 0.6); fwd(B.lf, 1.0 + Math.sin(t * 9) * 0.05); fwd(B.rf, 1.0 + Math.sin(t * 11 + 1) * 0.05); bend(P, B.neck, 1, 0, 0, 0.25); break;
+      case "inspect": fwd(B.ra, 2.0 + Math.sin(t * 0.8) * 0.2); bend(P, B.neck, 1, 0, 0, -0.35); break;
+      case "kneel": dy = -0.42; fwd(B.lt, 1.5); fwd(B.lk, -1.6); fwd(B.rt, 0.2); fwd(B.rk, -1.8); bend(P, B.spine, 1, 0, 0, 0.3); fwd(B.ra, 1.2 + s1 * 0.2); fwd(B.rf, 0.4); break;
+      case "under": dy = -0.5; fwd(B.lt, 1.6); fwd(B.rt, 1.6); fwd(B.lk, -2.2); fwd(B.rk, -2.2); bend(P, B.spine, 1, 0, 0, 0.5); fwd(B.ra, 2.3 + Math.sin(t * 3) * 0.15); bend(P, B.neck, 1, 0, 0, -0.6); break;
+      case "shovel": { const k = Math.sin(t * 2.2); bend(P, B.spine, 1, 0, 0, 0.35 + k * 0.2); fwd(B.la, 0.9 + k * 0.3); fwd(B.ra, 0.7 + k * 0.3); break; }
+    }
+    M.c.position.y = dy;
+  }
   /** set a pose. t = time, ph = phase. Conventions: thigh/shoulder x < 0 swings forward (+z), knee > 0 bends back, elbow < 0 bends forward */
-  function pose(P, name, t, w) {
+  function pose(P, name, t, w, speed) {
+    if (P.mdl) return mdlPose(P, name, t, w, speed);
     let hy = 0.95, tl = 0, ty = 0, hx = 0, hyw = 0, th = [0, 0], kn = [0, 0], sx = [0.05, 0.05], sz = [0, 0], el = [-0.15, -0.15];
     const s1 = Math.sin(t), s2 = Math.sin(t * 2.3);
     switch (name) {
@@ -1175,7 +1325,7 @@
         if (d < 0.25) { route.shift(); if (!route.length) { st = "work"; tj = rr(j.dur[0], j.dur[1]); } return; }
         faceTo(dx, dz, dt, 6); const m = Math.min(sp * dt, d), f = Math.max(0, Math.cos(Math.atan2(dx, dz) - P.root.rotation.y));
         P.root.position.x += Math.sin(P.root.rotation.y) * m * f; P.root.position.z += Math.cos(P.root.rotation.y) * m * f;
-        setProp(o.carry ? "carry" : null); pose(P, o.carry ? "carry" : o.push ? "push" : "walk", ph * sp * 0.75, dt);
+        setProp(o.carry ? "carry" : null); pose(P, o.carry ? "carry" : o.push ? "push" : "walk", ph * sp * 0.75, dt, sp * f);
       } else {
         if (j.look) faceTo(j.look[0] - P.root.position.x, j.look[1] - P.root.position.z, dt, 4); else if (j.face != null) faceTo(Math.sin(j.face), Math.cos(j.face), dt, 4);
         setProp(j.pose); pose(P, j.pose, ph + ji, dt); tj -= dt;
@@ -1258,7 +1408,7 @@
     cyl(0.4 * s, 0.6 * s, 1.6 * s, sm(0x6a7078, { metalness: 0.6 }), 0, 0.8 * s, 0, g, 10);
     const head = grp(0, 1.7 * s, 0, rnd() * 6, g);
     if (kind === "bar") { box(5 * s, 1.1 * s, 0.25 * s, m, 0, 0.6 * s, 0, head); box(5.2 * s, 0.1 * s, 0.6 * s, sm(0x8a8f96, { metalness: 0.6 }), 0, 0, 0, head); }
-    else { const d = mesh(gG("dish", () => new T.SphereGeometry(1, 18, 8, 0, PI * 2, 0, 0.75)), m, 0, 1.2 * s, 0, head); d.scale.set(2 * s, 2 * s, 0.8 * s); d.rotation.x = -PI / 2 - 0.3; cyl(0.05 * s, 0.05 * s, 1.8 * s, m, 0, 1.35 * s, 0.7 * s, head, 6).rotation.x = -0.9; }
+    else { const d = mesh(gG("dish", () => new T.SphereGeometry(1, 18, 8, 0, PI * 2, 0, 0.75)), m, 0, 1.2 * s, 0, head); d.scale.set(2 * s, 2 * s, 0.8 * s); d.rotation.x = -PI / 2 - 0.3; cyl(0.05 * s, 0.05 * s, 1.8 * s, m, 0, 1.35 * s, 0.7 * s, head, 6).rotation.x = -0.9; kit(head, "radar", { size: 3.4 * s }); }
     const sp = rr(0.5, 0.9); anim((dt) => { head.rotation.y += dt * sp; });
     return g;
   }
@@ -1379,7 +1529,7 @@
     for (const sz of [-3.2, 0.8, 3.0]) { wheel(0.6, 0.5, -1.25, 0.6, sz, g); wheel(0.6, 0.5, 1.25, 0.6, sz, g); }
     beacon(-0.8, 3.0, -4.2, g, 0xff2010); beacon(0.8, 3.0, -4.2, g, 0x2050ff);
     box(2.62, 0.2, 9.02, sm(0xf2f2f2, { emissive: 0xffffff, emissiveIntensity: 0.2 }), 0, 1.4, 0, g);
-    return g;
+    return kit(g, "fire");
   }
   /** mobile boarding stairs */
   function stairs(x, z, ry, h, p) {
@@ -1388,7 +1538,7 @@
     const n = Math.round(h / 0.25); for (let i = 0; i < n; i++) box(1.1, 0.06, 0.32, m, 0, 0.8 + i * 0.25 * (h - 0.8) / h, 2.4 - i * 0.28, g);
     box(1.3, 0.08, 1.2, m, 0, h, 2.4 - n * 0.28 - 0.4, g);
     for (const sx of [-0.6, 0.6]) { const r = box(0.05, 0.05, n * 0.29, m, sx, h * 0.5 + 1.2, 2.4 - n * 0.14, g); r.rotation.x = Math.atan2(h - 0.8, n * 0.28); }
-    return g;
+    return kit(g, "stairs", { size: h + 0.2 });
   }
   /** snowcat / tracked vehicle */
   function snowcat(x, z, ry, p) {
@@ -1464,7 +1614,7 @@
         if (d < 0.3) { i = (i + 1) % path.length; return; }
         let dr = Math.atan2(dx, dz) - P.root.rotation.y; while (dr > PI) dr -= PI * 2; while (dr < -PI) dr += PI * 2; P.root.rotation.y += dr * Math.min(1, dt * 4);
         const m = Math.min(sp * dt, d); P.root.position.x += Math.sin(P.root.rotation.y) * m; P.root.position.z += Math.cos(P.root.rotation.y) * m;
-        pose(P, o.clip ? "carry" : "walk", (t + ph) * sp * 0.75, dt); if (o.clip) { P.B[0].rotation.x = -0.9; P.B[1].rotation.x = -1.2; } });
+        pose(P, o.clip ? "carry" : "walk", (t + ph) * sp * 0.75, dt, sp); if (o.clip) { P.B[0].rotation.x = -0.9; P.B[1].rotation.x = -1.2; } });
     } else anim((dt, t) => pose(P, pn, t + ph, dt));
     CREW.push({ P, react: () => {} });
     return P;
@@ -1813,11 +1963,15 @@
   H.dispose = function (set) {
     if (!set || !set.g) return;
     for (const m of set.fly || []) if (m.parent) m.parent.remove(m);   // fly-by jets share geometry with the game's jets
-    set.g.traverse((o) => {
+    // downloaded props and crew (userData.kit) share their geometry and textures with every hangar: leave them loaded
+    const walk = (o) => {
+      if (o.userData.kit) return;
       if (o.geometry) o.geometry.dispose();
       const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
       for (const m of ms) { for (const k of ["map", "emissiveMap", "roughnessMap", "bumpMap", "alphaMap", "normalMap"]) if (m[k]) m[k].dispose(); m.dispose(); }
-    });
+      for (const c of o.children) walk(c);
+    };
+    walk(set.g);
     if (set.g.parent) set.g.parent.remove(set.g);
   };
   /** the sci-fi hangar's hologram shows the selected jet's numbers */
