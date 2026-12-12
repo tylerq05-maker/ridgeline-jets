@@ -96,7 +96,7 @@
     "  gl_Position = projectionMatrix * mv; }"
   ].join("\n");
   const FLAME_FRAG = [
-    "uniform float time; uniform float power; uniform float ab; uniform vec3 hot; uniform vec3 mid; uniform float seed; uniform float layer; uniform float kick; uniform float dsp; uniform float dvis; uniform float night;",
+    "uniform float time; uniform float power; uniform float ab; uniform vec3 hot; uniform vec3 mid; uniform float seed; uniform float layer; uniform float kick; uniform float dsp; uniform float dvis; uniform float night; uniform vec3 tint; uniform float tintK;",
     "varying vec2 vUv; varying float vFres;",
     "float fh(vec2 p){ p = mod(p, 289.0); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }",
     "float fn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
@@ -111,21 +111,21 @@
     // heat shimmer: a wider, longer sheath of faint, rippling warm wisps around the burner plume
     "    float r = fn(vec2(vUv.x * 13.0 + seed, t * 9.0 - time * 8.0)) * 0.65 + fn(vec2(vUv.x * 29.0 - seed, t * 21.0 - time * 15.0)) * 0.35;",
     "    float band = smoothstep(0.55, 0.95, r);",
-    "    col = mix(mid, vec3(1.0, 0.82, 0.62), 0.45) * (0.5 + band);",
+    "    col = mix(mid, mix(vec3(1.0, 0.82, 0.62), tint, tintK), 0.45) * (0.5 + band);",
     "    a = band * smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.3, 1.0, t)) * (1.0 - 0.6 * pow(vFres, 2.0)) * 0.09 * ab * (1.0 + night * 0.9);",
     "  } else if (layer > 0.5) {",
     // core: blue-white at the nozzle, warming to yellow; Mach diamonds = bright standing bands that fade downstream
-    "    vec3 blueW = vec3(0.72, 0.84, 1.0);",
+    "    vec3 blueW = mix(vec3(0.72, 0.84, 1.0), mix(tint, vec3(1.0), 0.55), tintK);",
     "    col = mix(blueW, hot, smoothstep(0.0, 0.75, t));",
     "    float dia = pow(0.5 + 0.5 * cos(t * 31.4 * dsp - 0.9), 9.0) * exp(-t * 1.3 / dsp) * (0.9 + 0.1 * n) * dvis;",
-    "    col = col * (0.55 + kick * 1.2) + vec3(1.0, 0.95, 0.82) * dia * (4.1 + kick * 2.0 + night * 1.6);",
+    "    col = col * (0.55 + kick * 1.2) + mix(vec3(1.0, 0.95, 0.82), mix(tint, vec3(1.0), 0.6), tintK) * dia * (4.1 + kick * 2.0 + night * 1.6);",
     "    a = (1.0 - smoothstep(0.6, 1.0, t)) * (0.5 + 0.5 * ctr) * (0.12 + dia * 1.1) * ab;",
     "  } else {",
     // envelope: hot yellow-white in the middle and near the nozzle, orange at the edges, red-orange at the tail
-    "    vec3 tail = mid * vec3(1.0, 0.55, 0.35);",
+    "    vec3 tail = mid * mix(vec3(1.0, 0.55, 0.35), vec3(0.6), tintK);",
     "    vec3 body = mix(mid, hot, ctr * exp(-t * 2.2));",
     "    col = mix(body, tail, smoothstep(0.35, 1.0, t));",
-    "    col += vec3(0.35, 0.5, 1.0) * exp(-t * 14.0) * (0.3 + ab * 0.9);", // flame-holder blue at the exit
+    "    col += mix(vec3(0.35, 0.5, 1.0), tint, tintK) * exp(-t * 14.0) * (0.3 + ab * 0.9);", // flame-holder blue at the exit
     "    float dia = ab * pow(0.5 + 0.5 * cos(t * 30.0 * dsp - 0.6), 10.0) * exp(-t * 2.4 / dsp) * (0.7 + 0.3 * n) * dvis;",
     "    col += hot * dia * (1.15 + night * 0.5);",
     "    col *= 0.75 + ab * 0.55 + kick * 1.2;",
@@ -143,7 +143,8 @@
       vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
       uniforms: {
         time: { value: Math.random() * 10 }, power: { value: 0.5 }, ab: { value: 0 }, seed: { value: Math.random() * 50 }, layer: { value: layer }, kick: { value: 0 }, dsp: { value: 1 }, dvis: { value: 1 },
-        hot: { value: new THREE.Color(o.core || 0xfff1d0) }, mid: { value: new THREE.Color(o.color || 0xff7a26) }, night: FLAME_NIGHT
+        hot: { value: new THREE.Color(o.core || 0xfff1d0) }, mid: { value: new THREE.Color(o.color || 0xff7a26) }, night: FLAME_NIGHT,
+        tint: { value: new THREE.Color(1, 1, 1) }, tintK: { value: 0 } // custom afterburner colour (custom.js): 0 = the realistic default
       }
     });
   }
@@ -900,6 +901,7 @@
   const PANEL_CODE = [
     "#include <roughnessmap_fragment>",
     PATTERN_CODE,
+    "// RJ_DECAL_HERE", // nose / tail / body art (custom.js) goes on over the paint, under the panel lines and grime
     "{",
     "  vec3 an = abs(normalize(vObjN));",
     "  bool top = an.y > max(an.x, an.z);",
@@ -974,6 +976,7 @@
       // always bind the design uniforms (a plain paint gets "no pattern"): uniforms a material leaves unset keep
       // the previous jet's values on the shared program, so a design would leak onto every other aircraft
       Object.assign(shader.uniforms, mat.userData.rjPat || NO_PATTERN, mat.userData.rjAir || NO_AIR);
+      if (mat.userData.rjDec && RJ.custom) RJ.custom.inject(shader, mat.userData.rjDec, true);
       RJ.world.addCloudShadows(shader, "vWPa");
     };
     return mat;

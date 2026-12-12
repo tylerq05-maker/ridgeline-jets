@@ -486,6 +486,7 @@
     const un = RJ.isUnlocked(h.sel);
     // paint jobs: saved per aircraft, applied to the hangar model and to your jet in every mode
     const paint = (RJ.settings.paint || {})[a.id] || "factory";
+    if (RJ.custom) RJ.custom.renderUI(a.id); // Customize: nose art, tail / body art, art colour, afterburner (custom.js)
     $("hg-paint").innerHTML = Object.entries(RJ.PAINTS).filter(([, v]) => !v.hidden).map(([k, v]) => `<button class="chip" data-paint="${k}" aria-pressed="${k === paint}">${esc(v.name)}</button>`).join("");
     // missile and bomb loadout (weapons.js): the selected model hangs on the stations and is what you fire
     if (RJ.weapons) {
@@ -719,6 +720,7 @@
       RJ.settings.paint = Object.assign({}, RJ.settings.paint, { [UI.hangar.sel]: b.dataset.paint === "factory" ? null : b.dataset.paint });
       RJ.saveSettings(); UI.renderHangar(); RJ.hangarView.setAircraft(UI.hangar.sel);
     });
+    if (RJ.custom) RJ.custom.bindUI(() => UI.hangar.sel, (id) => RJ.hangarView.setAircraft(id), () => UI.renderHangar());
     $("t-wing").addEventListener("pointerdown", (e) => {
       const b = e.target.closest("[data-wing]"); if (!b) return;
       e.preventDefault();

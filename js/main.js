@@ -545,6 +545,7 @@
     const prevId = HV.id; HV.id = id;
     if (RJ.weapons) RJ.weapons.next(id);
     HV.model = RJ.buildAircraft(id, (RJ.settings.paint || {})[id] || null);
+    if (RJ.custom) RJ.custom.apply(HV.model, id);
     if (RJ.lighting) RJ.lighting.untrack(HV.model.userData.materials); // the showroom keeps its own environment
     const d = HV.model.userData.dims;
     HV.size = Math.max(d.len, d.span);
@@ -1025,7 +1026,7 @@
     const abK = Math.max(focus.abLevel, focus.hyperK || 0), swc = focus.spec.flight.model === "space";
     if (focus.alive && abK > 0.02 && focus.vis.flames.length) {
       abL.position.copy(focus.pos).addScaledVector(focus.fwd, -focus.vis.dims.len * 0.75);
-      abL.color.setHex(swc ? focus.spec.colors.glow || focus.spec.engineColor || 0xff9a4a : 0xff9a4a);
+      abL.color.setHex(swc ? focus.spec.colors.glow || focus.spec.engineColor || 0xff9a4a : focus.vis.burner != null ? focus.vis.burner : 0xff9a4a); // custom afterburner colour (custom.js)
       abL.intensity = (abK + (focus.abKick || 0) * 0.9) * (1.2 + (RJ.world.night ? 5 : RJ.smooth(15, 0, RJ.world.sunElev) * 3)) * (0.8 + Math.random() * 0.35) * (swc ? 3 + (focus.hyperK || 0) * 4 : 1);
       abL.distance = (60 + focus.vis.dims.len * 4) * (swc ? 2.5 : 1);
     } else abL.intensity = 0;

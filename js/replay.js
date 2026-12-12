@@ -90,7 +90,8 @@
   const SPEEDS = [0.25, 0.5, 1, 2];
   let ghostMat = null;
   function makePuppet(meta, ghost) {
-    const pup = new RJ.Aircraft(meta.id, { team: meta.team, livery: meta.team === "red" ? "aggressor" : meta.isPlayer ? null : "wingman", callsign: meta.callsign });
+    // your own jet replays in your paint, nose / tail art and afterburner colour
+    const pup = new RJ.Aircraft(meta.id, { team: meta.team, livery: meta.team === "red" ? "aggressor" : meta.isPlayer ? (RJ.settings.paint || {})[meta.id] || null : "wingman", callsign: meta.callsign, custom: !!meta.isPlayer && !ghost });
     pup.isPlayer = false; pup.puppet = true;
     pup.mesh.visible = false;
     if (ghost) {

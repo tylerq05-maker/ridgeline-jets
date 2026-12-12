@@ -754,6 +754,7 @@
       try { seatEngines(g, holder, o.engineSearch); } catch (e) { console.warn("engine exhausts of " + id + " left in place", e && e.message); }
       try { rigSurfaces(g, skin); } catch (e) { console.warn("control surfaces of " + id + " left static", e && e.message); }
       try { autoSurfaces(g, skin, o, id + (REG[id + ":" + livery] ? ":" + livery : "")); } catch (e) { console.warn("auto control surfaces of " + id + " skipped", e && e.message); }
+      if (g.userData.rjCustom && RJ.custom) try { RJ.custom.gltf(g, holder, id); } catch (e) { console.warn("custom art of " + id + " skipped", e && e.message); } // your nose / tail art (custom.js)
       if (RJ.acLights) RJ.acLights.refit(g, ac, holder); // lamps onto the real model's wingtips, spine and tail
     }).catch((e) => console.warn("Aircraft model " + id + " unavailable; using the procedural airframe", e && e.message ? e.message : e));
   };

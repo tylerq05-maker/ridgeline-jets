@@ -23,6 +23,7 @@
       this.isPlayer = !!opts.player;
       this.callsign = opts.callsign || this.spec.short;
       this.mesh = RJ.buildAircraft(id, opts.livery);
+      if ((opts.player || opts.custom) && RJ.custom) RJ.custom.apply(this.mesh, id); // your nose art, tail art and afterburner colour
       this.vis = this.mesh.userData;
       const d = this.vis.dims;
       this.radius = Math.max(d.len, d.span) * 0.36;

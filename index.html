@@ -82,6 +82,22 @@ h2.title { font-family: var(--font-display); font-weight: 400; font-size: clamp(
 .chip { cursor: pointer; background: var(--panel-2); border: 1px solid var(--line); border-radius: 3px; padding: 6px 11px; font-size: 13px; font-weight: 600; }
 .chip[aria-pressed="true"] { border-color: var(--hazard); color: var(--hazard); background: rgba(255,184,28,.08); }
 .chip:disabled { opacity: .4; cursor: not-allowed; }
+/* hangar: Customize (custom.js) */
+.cz-t { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; opacity: .75; margin: 8px 0 4px; }
+.cz-n { font-weight: 600; text-transform: none; letter-spacing: 0; opacity: .8; margin-left: 4px; }
+.cz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.cz-th { cursor: pointer; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; color: inherit; font-size: 11px; font-weight: 600; line-height: 1.15; text-align: center; min-height: 44px; }
+.cz-th img, .cz-none { width: 100%; aspect-ratio: 2 / 1; border-radius: 2px; display: block; object-fit: cover; }
+.cz-none { display: grid; place-items: center; background: #8b949c33; font-size: 20px; opacity: .7; }
+.cz-th[aria-pressed="true"] { border-color: var(--hazard); color: var(--hazard); background: rgba(255,184,28,.08); }
+.cz-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cz-sw { cursor: pointer; position: relative; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--line); background: var(--sw); padding: 0; flex: none; }
+.cz-sw[aria-pressed="true"] { outline: 2px solid var(--hazard); outline-offset: 2px; }
+.cz-sw i { position: absolute; inset: 5px; border-radius: 50%; }
+.cz-auto { background: conic-gradient(#d0202a 0 25%, #ffd21a 0 50%, #2fa84a 0 75%, #2f6fe0 0); }
+.cz-def { background: radial-gradient(circle, #fff3c4 0 25%, #ff8a3a 60%, #c8401a); }
+.cz-pick { overflow: hidden; }
+.cz-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 
 .opts { display: grid; gap: 6px; }
 .opts.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -739,6 +755,8 @@ body.is-touch #lever { top: 22%; }
     <dl class="facts" id="hg-facts"></dl>
     <p class="eyebrow" style="margin:6px 0 4px">Paint</p>
     <div class="chips" id="hg-paint"></div>
+    <p class="eyebrow" style="margin:10px 0 4px">Customize</p>
+    <div class="cz" id="hg-custom"></div>
     <p class="eyebrow" style="margin:6px 0 4px" id="hg-wpn-t">Missiles</p>
     <div class="chips" id="hg-wpn"></div>
     <p class="eyebrow" style="margin:6px 0 4px" id="hg-bomb-t">Bombs</p>
@@ -1018,6 +1036,7 @@ if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElemen
 <script defer src="js/village.js"></script>
 <script defer src="js/aircraft.js"></script>
 <script defer src="js/ac-lights.js"></script>
+<script defer src="js/custom.js"></script>
 <script defer src="js/vehicles.js"></script>
 <script defer src="js/roster.js"></script>
 <script defer src="js/future-jets.js"></script>
