@@ -312,8 +312,18 @@ input[type="range"] { width: 180px; accent-color: var(--hazard); }
 .chal .rw { color: var(--muted); font-size: 12px; text-align: right; }
 
 /* ---------- Loading ---------- */
-#scr-loading { display: grid; place-items: center; background: var(--night); }
+#scr-loading { display: grid; place-items: start center; align-content: start; background: var(--night); overflow: hidden; padding-top: max(7vh, env(safe-area-inset-top, 0px)); }
 .loadbox { width: min(420px, 100%); display: grid; gap: 12px; }
+/* the loading screen: a dedication over Papa and his grandson watching a jet go over */
+#scr-loading .mem-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+#scr-loading .loadbox { position: relative; z-index: 1; width: min(520px, 100%); justify-items: center; text-align: center; gap: 10px; }
+#scr-loading .logo { font-size: clamp(36px, 6vw, 58px); text-shadow: 0 2px 18px rgba(10,8,20,.55); }
+#scr-loading .loadbar { width: min(360px, 86%); background: rgba(255,255,255,.22); }
+#scr-loading .sub { color: #f3e4d4; text-shadow: 0 1px 6px rgba(10,8,20,.7); }
+.mem-note { margin: 4px 0 6px; max-width: 30ch; font-size: clamp(17px, 2.3vw, 23px); line-height: 1.35; font-style: italic; color: #fff1dc; text-shadow: 0 1px 10px rgba(20,12,30,.75); }
+.mem-jet { animation: mem-fly 22s linear infinite; }
+@keyframes mem-fly { from { transform: translateX(-160px); } to { transform: translateX(260px); } }
+@media (prefers-reduced-motion: reduce) { .mem-jet { animation: none; } }
 .loadbar { height: 4px; background: rgba(255,255,255,.12); }
 .loadbar i { display: block; height: 100%; width: 0; background: var(--hazard); transition: width .2s; }
 
@@ -501,9 +511,79 @@ body.is-touch #lever { top: 22%; }
 
 <!-- ============ LOADING ============ -->
 <div class="screen" id="scr-loading">
+  <svg class="mem-art" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="memSky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1d2440"/>
+        <stop offset="0.38" stop-color="#5b4a73"/>
+        <stop offset="0.66" stop-color="#d9826a"/>
+        <stop offset="0.86" stop-color="#f6c27e"/>
+        <stop offset="1" stop-color="#fbe3a6"/>
+      </linearGradient>
+      <radialGradient id="memSun" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#fff4d2"/>
+        <stop offset="0.35" stop-color="#ffd98f" stop-opacity="0.9"/>
+        <stop offset="1" stop-color="#ffb066" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="memTrail" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#fff6e6" stop-opacity="0"/>
+        <stop offset="0.7" stop-color="#fff6e6" stop-opacity="0.55"/>
+        <stop offset="1" stop-color="#ffffff" stop-opacity="0.9"/>
+      </linearGradient>
+    </defs>
+    <rect width="1600" height="900" fill="url(#memSky)"/>
+    <circle cx="420" cy="740" r="260" fill="url(#memSun)"/>
+    <!-- soft clouds -->
+    <g fill="#f3b38a" opacity="0.35">
+      <ellipse cx="300" cy="430" rx="220" ry="16"/><ellipse cx="420" cy="452" rx="150" ry="10"/>
+      <ellipse cx="1180" cy="520" rx="260" ry="18"/><ellipse cx="1320" cy="545" rx="160" ry="10"/>
+    </g>
+    <!-- the jet and its contrail, crossing the sky -->
+    <g class="mem-jet">
+      <path d="M-200 442 L855 398" stroke="url(#memTrail)" stroke-width="7" stroke-linecap="round" fill="none"/>
+      <path d="M-200 456 L855 412" stroke="url(#memTrail)" stroke-width="7" stroke-linecap="round" fill="none"/>
+      <g transform="translate(900 404) rotate(-2.4) scale(1.05)" fill="#1a1420">
+        <path d="M62 0 L40 -4 L10 -5 L-4 -30 L-14 -30 L-8 -6 L-34 -5 L-44 -16 L-51 -16 L-48 -4 L-56 -2 L-56 2 L-48 4 L-51 16 L-44 16 L-34 5 L-8 6 L-14 30 L-4 30 L10 5 L40 4 Z"/>
+      </g>
+    </g>
+    <!-- far hills and the near hill they stand on -->
+    <path d="M0 760 C200 715 360 735 540 705 C760 670 940 720 1120 690 C1300 662 1460 700 1600 682 L1600 900 L0 900 Z" fill="#6b4a5a" opacity="0.75"/>
+    <path d="M0 830 C260 790 520 770 760 772 C1000 774 1260 805 1600 790 L1600 900 L0 900 Z" fill="#20171f"/>
+    <!-- grandpa and grandson, looking up -->
+    <g class="mem-people" fill="#140e15" stroke="#140e15" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Papa: flat cap, coat, cane in one hand, the other arm round the boy -->
+      <path d="M676 640 L672 778" stroke-width="22" fill="none"/>
+      <path d="M700 640 L708 778" stroke-width="22" fill="none"/>
+      <path d="M660 780 Q672 772 684 778 L686 788 L656 788 Z" stroke-width="2"/>
+      <path d="M698 780 Q712 772 724 780 L728 788 L696 788 Z" stroke-width="2"/>
+      <path d="M668 540 C676 532 706 530 716 540 C724 560 726 610 730 676 L660 678 C660 620 660 566 668 540 Z" stroke-width="2"/>
+      <path d="M684 534 L702 534 L700 520 L686 520 Z" stroke-width="2"/>
+      <ellipse cx="694" cy="506" rx="23" ry="26" transform="rotate(-30 694 506)" stroke-width="0"/>
+      <ellipse cx="717" cy="497" rx="7" ry="5" transform="rotate(-55 717 497)" stroke-width="0"/>
+      <ellipse cx="689" cy="490" rx="27" ry="15" transform="rotate(-30 689 490)" stroke-width="0"/>
+      <ellipse cx="713" cy="476" rx="14" ry="4.5" transform="rotate(-38 713 476)" stroke-width="0"/>
+      <path d="M670 550 Q654 594 652 646" stroke-width="14" fill="none"/>
+      <path d="M652 632 L640 782" stroke-width="6" fill="none"/>
+      <path d="M652 634 Q654 622 664 626" stroke-width="6" fill="none"/>
+      <path d="M714 552 Q744 590 752 612 Q770 632 792 646" stroke-width="13" fill="none"/>
+      <!-- the boy: face up, pointing at the jet -->
+      <path d="M804 712 L800 782" stroke-width="14" fill="none"/>
+      <path d="M818 712 L824 782" stroke-width="14" fill="none"/>
+      <path d="M790 784 Q800 778 808 782 L808 790 L788 790 Z" stroke-width="2"/>
+      <path d="M818 784 Q828 778 836 784 L838 790 L816 790 Z" stroke-width="2"/>
+      <path d="M797 656 C803 648 822 648 828 656 C832 676 832 700 828 718 L796 718 C792 700 792 676 797 656 Z" stroke-width="2"/>
+      <ellipse cx="813" cy="630" rx="17" ry="19" transform="rotate(-34 813 630)" stroke-width="0"/>
+      <ellipse cx="829" cy="623" rx="5" ry="3.5" transform="rotate(-55 829 623)" stroke-width="0"/>
+      <ellipse cx="808" cy="620" rx="16" ry="10" transform="rotate(-34 808 620)" stroke-width="0"/>
+      <path d="M826 660 Q846 632 856 600 L866 570" stroke-width="10" fill="none"/>
+      <path d="M866 570 L871 558" stroke-width="5" fill="none"/>
+      <path d="M798 664 Q788 690 792 712" stroke-width="10" fill="none"/>
+    </g>
+  </svg>
   <div class="loadbox">
     <p class="eyebrow">Jet City Air Range</p>
     <h1 class="logo">JET<br>CITY</h1>
+    <p class="mem-note">In memory of my Papa, the one who taught me my love for jets</p>
     <div class="loadbar"><i id="load-bar"></i></div>
     <p class="sub" id="load-text">Starting up…</p>
   </div>
