@@ -215,6 +215,12 @@
     RJ.killSlow = 2.7;
     return true;
   };
+  /* Scripted camera (beast intros, act breaks, kill cams): fn(dt, outPos, outQuat, focus, state) places the camera
+   * and returns the field of view; it runs until dur runs out or RJ.scriptCam(null) hands back to your own view. */
+  RJ.scriptCam = function (fn, dur) {
+    if (!fn) { if (cam.temp && cam.temp.kind === "script") { cam.temp = null; cam.set(cam.mode); } return; }
+    cam.temp = { kind: "script", t: dur || 1e9, dur: dur || 1e9, fn }; cam.blend = 1;
+  };
   /* Missile cam: ride behind your newest missile until it hits or goes dead, slow motion in the last second. */
   const _mv = V3(), _mt = V3();
   RJ.missileCam = function (pl) {
@@ -270,7 +276,7 @@
     let fov = RJ.settings.fov;
     let mode = cam.mode;
     if (f.state === "falling" || f.state === "dead") mode = "death";
-    if (cam.temp) { cam.temp.t -= dt; if (cam.temp.t <= 0 || mode === "death") { cam.temp = null; cam.set(cam.mode); } else mode = cam.temp.kind === "kill" ? "kill" : cam.temp.kind === "msl" ? "msl" : "boom"; }
+    if (cam.temp) { cam.temp.t -= dt; if (cam.temp.t <= 0 || (mode === "death" && cam.temp.kind !== "script")) { cam.temp = null; cam.set(cam.mode); } else mode = cam.temp.kind === "kill" ? "kill" : cam.temp.kind === "msl" ? "msl" : cam.temp.kind === "script" ? "script" : "boom"; }
     if (!LOOK.drag && !(RJ.bfm && RJ.bfm.padlock && mode === "cockpit")) { const k = Math.exp(-dt * 3.5); LOOK.yaw *= k; LOOK.pitch *= k; if (Math.abs(LOOK.yaw) + Math.abs(LOOK.pitch) < 1e-3) LOOK.yaw = LOOK.pitch = 0; }
     const pad = RJ.bfm && RJ.bfm.padlock && f.isPlayer && f.alive && f.target && f.target.alive && !cam.temp;
     if (pad && mode === "cockpit") {
@@ -306,6 +312,8 @@
       fov = boomShot(f, cp, cq);
     } else if (mode === "kill") {
       fov = killShot(cp, cq);
+    } else if (mode === "script") {
+      fov = cam.temp.fn(dt, cp, cq, f, cam.temp) || 50;
     } else if (mode === "msl") {
       fov = missileShot(dt, cp, cq);
     } else {
@@ -481,6 +489,7 @@
     P.chroma = RJ.damp(P.chroma, 0, 4, dt);
     // depth of field only for the cinematic and replay cameras
     if (camMode === "cinematic" || camMode === "boom" || camMode === "kill") { const dd = camera.position.distanceTo(focus.pos); P.dof = [dd, Math.max(30, dd * 0.7), 0.85]; }
+    else if (camMode === "script" && cam.temp && cam.temp.focusD) { const dd = cam.temp.focusD; P.dof = [dd, Math.max(60, dd * 0.6), 0.7]; }
     else P.dof = null;
   }
 
@@ -852,7 +861,7 @@
     clock.getDelta();
     RJ.audio.welcome(kind);
     if (RJ.companion && !mode.spectator && !mode.customFrame) RJ.companion.start(kind);
-    if (RJ.bfm && RJ.bfm.howTo && (mode.kind === "fight") && !mode.spectator) setTimeout(() => { if (RJ.game.mode === mode && RJ.state.mode === "playing") RJ.bfm.howTo(); }, 4200);
+    if (RJ.bfm && RJ.bfm.howTo && (mode.kind === "fight") && !mode.spectator && !mode.isBeast) setTimeout(() => { if (RJ.game.mode === mode && RJ.state.mode === "playing") RJ.bfm.howTo(); }, 4200);
     if (RJ.lever.el && !mode.spectator && !mode.customFrame) RJ.lever.el.style.display = "";
   };
   RJ.restartGame = function () { const c = RJ.game.config; if (c) RJ.startGame(c.kind, c.opts); };
@@ -1079,9 +1088,9 @@
     if (player.alive && player.state === "flying" && player.agl < 25 && player.speed > 60 && player.gearT < 0.9) pullUp = pullUp || player.vel.y < 0;
     const extras = mode.hudExtras();
     if (spect) { RJ.hud.clear(); mode.hud(dt); RJ.ui.status(mode.status()); RJ.ui.objective(""); return; }
-    RJ.hud.draw(Object.assign({ player: focus === player ? player : focus, camera, camMode: camMode === "boom" || camMode === "kill" || camMode === "msl" || (camMode === "cockpit" && Math.abs(LOOK.yaw) + Math.abs(LOOK.pitch) > 0.3 && !(RJ.bfm && RJ.bfm.padlock)) ? "cinematic" : camMode, cockpit3d: !!overlays, others: RJ.combat.aircraft, pullUp }, focus === player ? extras : {}));
+    RJ.hud.draw(Object.assign({ player: focus === player ? player : focus, camera, camMode: camMode === "boom" || camMode === "kill" || camMode === "msl" || camMode === "script" || (camMode === "cockpit" && Math.abs(LOOK.yaw) + Math.abs(LOOK.pitch) > 0.3 && !(RJ.bfm && RJ.bfm.padlock)) ? "cinematic" : camMode, cockpit3d: !!overlays, others: RJ.combat.aircraft, pullUp }, focus === player ? extras : {}));
     RJ.ui.status(mode.status());
-    RJ.ui.objective(camMode === "kill" ? "" : camMode === "cinematic" ? `Cinematic camera · ${RJ.keyLabel(RJ.settings.keys.camera)} to change view` : mode.objective());
+    RJ.ui.objective(camMode === "kill" || camMode === "script" ? "" : camMode === "cinematic" ? `Cinematic camera · ${RJ.keyLabel(RJ.settings.keys.camera)} to change view` : mode.objective());
     if (RJ.modes._dirty) { RJ.saveProgress(); RJ.modes._dirty = false; }
   }
   /** Hooks for the replay / photo module (js/replay.js). */

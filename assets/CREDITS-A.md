@@ -53,6 +53,8 @@ CC-BY license and a reachable download was found for the F-22, F-35, F-16, F/A-1
 - Mirrorwing: "Animated Dragon Three Motion Loops" by LasquetiSpice — https://sketchfab.com/3d-models/animated-dragon-three-motion-loops-eca98cf6cd084c1596cecf716e110c29
 - Hivecrown: "Mantis" by Seyquil (Leyde) — https://sketchfab.com/3d-models/mantis-dd631c02928540f49bab339c6adbd4ff
 - Aurelion: "phoenix bird" by NORBERTO-3D — https://sketchfab.com/3d-models/phoenix-bird-844ba0cf144a413ea92c779f18912042
+- Tidewyrm: "Leviathan - Normal Material" by oliverwstevens — https://sketchfab.com/3d-models/leviathan-normal-material-531f6c585b194f9bb32f70cf23c8477b (normal maps re-encoded as JPEG, animations resampled)
+- Obsidian Titan: "bull walk cycle" by C44t — https://sketchfab.com/3d-models/bull-walk-cycle-d59e56bc90a34bcd826d02798a54ac96 (untextured model; the obsidian and lava look is a shader in js/beasts.js)
 
 ## Aircraft models added in the roster expansion (all CC BY 4.0, Sketchfab)
 Textures downscaled to <= 2048 px (1024 px for the B-1B, J-10S and F-104), PNG textures without alpha re-encoded as JPEG,

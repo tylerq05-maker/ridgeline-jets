@@ -551,7 +551,7 @@
       h += row("Master volume", null, range("master", 0, 1, 0.05));
       h += row("Aircraft engines", "Your jet and the aircraft around you", range("engineVol", 0, 1, 0.05));
       h += row("Wind and ambience", "Airflow, runway rumble, cabin and cockpit ambience", range("envVol", 0, 1, 0.05));
-      h += row("Menu music", "Cinematic military score on the menus and in the hangar. It fades out when you take off; flying has no music.", range("musicVol", 0, 1, 0.05));
+      h += row("Music", "Cinematic military score on the menus and in the hangar, and each beast's own boss theme in Beast Hunt. Other flying has no music.", range("musicVol", 0, 1, 0.05));
       h += row("Menu soundtrack", RJ.settings.musicTrack ? "Playing your track: " + RJ.settings.musicTrack + " (stored in this browser only)" : "\"Scramble\", Jet City's original score. You can use your own music file (one you have the rights to) instead.",
         `<label class="ghost small" style="cursor:pointer">Use my own track<input type="file" accept="audio/*" id="mus-file" hidden></label>${RJ.settings.musicTrack ? ` <button class="ghost small" id="mus-reset">Back to original score</button>` : ""} <span class="hint" id="mus-out"></span>`);
       const scSt = RJ.audio.scStatus ? RJ.audio.scStatus() : "";

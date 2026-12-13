@@ -378,7 +378,7 @@
     U.resolution.value.set(P.w, P.h);
     U.aspect.value = P.w / Math.max(1, P.h);
     U.time.value += dt || 0.016;
-    const g = grade || {};
+    const g = world && P.gradeMod ? P.gradeMod(grade || {}) : grade || {};
     U.exposure.value = (g.exposure || 1) * (S.exposure || 1);
     P._cine += ((P.cinematic ? 1 : 0) - P._cine) * Math.min(1, (dt || 0.016) * 2.5);
     if (P._cine < 0.002 && !P.cinematic) P._cine = 0;
