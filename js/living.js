@@ -414,9 +414,11 @@
       const B = new Kk.Batch(), r = RJ.world.gen.mulberry32(Math.floor(this.x) ^ Math.floor(this.z) >>> 0);
       const P = { stone: [0xd0d2d4, 0xb8bcc0, 0xe4e2dc], glass: [0x7a98ae, 0x8aa4b8], warm: 0xfff0d8, cool: 0xe0f0ff, crown: 0xffffff, metal: 0xd0d4d8 };
       const T = (u, v, w, d, h, o) => { const [x, z] = this.W(u, v); return Kk.tower(B, Object.assign({ x, z, y: E, w, d, h, ry: this.yaw, P, glassP: 1, crown: 0, spire: 0 }, o), r); };
-      T(0, 330, 90, 2200, 24, { form: "box", glass: true, st: 2, lit: 0.7 });                          // terminal
+      // terminal: 8 joined 275 m halls (the kit's collision footprint is a disc of the longest side, and one 2.2 km
+      // hall's disc reached across both runways, so landings there hit an invisible wall)
+      for (let k = 0; k < 8; k++) T(-962.5 + k * 275, 330, 90, 275, 24, { form: "box", glass: true, st: 2, lit: 0.7 });
       for (const u of [-700, 0, 700]) T(u, 175, 210, 34, 12, { form: "box", glass: true, st: 1, lit: 0.7 }); // piers
-      T(0, 470, 120, 600, 18, { form: "box", glass: false, st: 1, lit: 0.4 });                        // parking garage
+      for (const u of [-150, 150]) T(u, 470, 120, 300, 18, { form: "box", glass: false, st: 1, lit: 0.4 }); // parking garage
       T(1500, 250, 14, 14, 74, { form: "cyl", glass: false, st: 9, P: { stone: [0xe8e8e4], glass: [0xe8e8e4], metal: 0xd0d4d8, warm: 0xffffff, cool: 0xffffff, crown: 0xffffff } }); // tower shaft
       T(1500, 250, 26, 26, 9, { form: "oct", glass: true, st: 7, y: E + 74, lit: 0.9 });              // tower cab
       for (const u of [-1750, -1550, -1350]) T(u, 270, 150, 95, 26, { form: "box", glass: false, st: 3, lit: 0.2, P: { stone: [0xc8ccd0, 0xb0b8c0] } }); // hangars

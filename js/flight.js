@@ -63,7 +63,7 @@
       this.q.setFromAxisAngle(UP, yaw);
       this.speed = speed != null ? speed : this.spec.flight.vmax * 0.45;
       this.ctl.pitch = this.ctl.roll = this.ctl.yaw = 0; this.gS = 1; this.trap = null;
-      this.gBent = 1; this.ostress = 0; this.osLv = 0; this.spinning = 0; this.overG = false;
+      this.gBent = 1; this.crashWhy = null; this.ostress = 0; this.osLv = 0; this.spinning = 0; this.overG = false;
       if (opts.ground) {
         this.state = "ground"; this.speed = 0; this.throttle = 0; this.gearDown = true; this.gearT = 1;
         this.pos.y = RJ.world.ground(pos.x, pos.z) + this.gearH + 0.35;
@@ -299,9 +299,12 @@
       // ---- touchdown or crash ----
       const contact = this.gearT > 0.95 ? this.gearH : this.belly;
       if (this.agl < contact) {
-        const okLanding = this.gearT > 0.95 && gnd > 0.5 && this.vel.y > -7 && Math.abs(this.bank) < 0.3 && this.fwd.y > -0.12 && this.groundSlope() < 0.08 && !RJ.world.isWaterAt(this.pos.x, this.pos.z);
-        if (okLanding) this.touchdown(gnd);
-        else this.destroy(null, gnd <= 0.5 ? "water" : "terrain");
+        const base = this.gearT > 0.95 && gnd > 0.5 && Math.abs(this.bank) < 0.3 && this.fwd.y > -0.12 && this.groundSlope() < 0.08 && !RJ.world.isWaterAt(this.pos.x, this.pos.z);
+        // the player's landings are judged (airports.js): sink rate and surface give a grade, damage or a crash
+        const j = this.isPlayer && RJ.airports ? RJ.airports.judge(this, gnd, base) : { crash: !(base && this.vel.y > -7) };
+        this.landing = j.crash ? null : j;
+        if (!j.crash) { this.touchdown(gnd); if (j.dmg > 0) this.damage(j.dmg, null, "terrain"); }
+        else { this.crashWhy = j.why ? `${j.why} · ${Math.round((j.sink || 0) * 196.85)} ft/min` : null; this.destroy(null, gnd <= 0.5 ? "water" : "terrain"); }
       }
       if (this.state === "flying" && ((RJ.atlas && RJ.atlas.built ? RJ.atlas.solidAt(this.pos) : RJ.world.castle && RJ.castle.solidAt(this.pos)) || (RJ.village && RJ.village.solidAt(this.pos)))) this.destroy(null, "terrain");
       // very fast movers sweep through more than a building's width per step: test the midpoint too
@@ -338,7 +341,10 @@
       const rho = RJ.rho(this.pos.y), v = this.speed;
       const thrust = this.thrustAcc(rho, Math.max(v, 1), dt);
       const drag = F.k * rho * v * v * 1.45 * (inp.brake ? 2 : 1) * this.massK();
-      const roll = 0.18 + (inp.brake ? 5.4 : 0) + (this.trap ? 30 : 0); // wheel brakes; a carrier wire stops a jet in ~100 m
+      // off the pavement (player): grass and dirt drag at the wheels, and tear the gear up when fast
+      const rough = this.isPlayer && RJ.airports && v > 1 && RJ.airports.rough(this);
+      if (rough && v > 40) this.damage(this.maxHp * 0.035 * (v / 40) * dt, null, "terrain");
+      const roll = 0.18 + (inp.brake ? 5.4 : 0) + (this.trap ? 30 : 0) + (rough ? 1.4 : 0); // wheel brakes; a carrier wire stops a jet in ~100 m
       this.speed = Math.max(0, v + (thrust - drag - (v > 0.1 ? roll : 0)) * dt);
       // steering: nosewheel at low speed, rudder at high speed
       const steer = RJ.clamp(inp.yaw + inp.roll * 0.6, -1, 1);

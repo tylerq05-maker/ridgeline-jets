@@ -1136,7 +1136,13 @@
     RJ.on("bomb", () => RJ.audio.bombWhistle());
     RJ.on("splash", (e) => RJ.audio.splash(e.pos.distanceTo(camera.position)));
     RJ.on("liftoff", (ac) => { if (ac.isPlayer) RJ.ui.flash("AIRBORNE", null, 1.2); });
-    RJ.on("touchdown", (ac) => { if (ac.isPlayer) { RJ.ui.flash("TOUCHDOWN", "Hold " + RJ.keyLabel(RJ.settings.keys.airbrake) + " to brake", 1.6); cam.kick(0.4); } });
+    RJ.on("touchdown", (ac) => {
+      if (!ac.isPlayer) return;
+      const j = ac.landing, br = "Hold " + RJ.keyLabel(RJ.settings.keys.airbrake) + " to brake";
+      if (j && j.grade) RJ.ui.flash(j.off ? "OFF THE RUNWAY" : j.grade + " LANDING", `${j.off && j.grade !== "OFF RUNWAY" ? j.grade + " · " : ""}${Math.round(j.sink * 196.85)} ft/min${j.apt && !j.off ? " · " + j.apt.short : ""} · ${br}`, 2.2, j.grade === "HARD" || j.off);
+      else RJ.ui.flash("TOUCHDOWN", br, 1.6);
+      cam.kick(j && j.grade === "HARD" ? 0.9 : j && j.grade === "BUTTER" ? 0.15 : 0.4);
+    });
   }
 
   /* ======================= LOOP ======================= */

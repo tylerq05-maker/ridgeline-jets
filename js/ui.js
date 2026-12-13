@@ -272,9 +272,20 @@
     const starts = [{ id: "air", name: "In the air" }];
     if (runwayOK) starts.unshift({ id: "runway", name: "Runway takeoff" });
     if (carrierOK) starts.push({ id: "carrier", name: "Carrier catapult" });
+    const apts = s.activity === "roam" && RJ.airports && !(a.flight && a.flight.model) ? RJ.airports.startList() : [];
+    if (apts.length) starts.push({ id: "airport", name: "At an airport" });
     if (!starts.some((x) => x.id === s.start)) s.start = starts[0].id;
     chips($("free-startmode"), starts, s.start, (v) => { s.start = v; UI.renderFree(); });
-    $("free-region-group").hidden = !!courseRegion || s.start === "carrier";
+    $("free-region-group").hidden = !!courseRegion || s.start === "carrier" || s.start === "airport";
+    const ag = $("free-apt-group");
+    if (ag) {
+      ag.hidden = s.start !== "airport";
+      if (!ag.hidden) {
+        if (!apts.some((x) => x.id === s.airport)) s.airport = apts[0].id;
+        const tag = { intl: "", mil: " · military", strip: " · short strip" };
+        chips($("free-apt"), apts.map((x) => ({ id: x.id, name: x.name + (tag[x.kind] || "") })), s.airport, (v) => { s.airport = v; UI.renderFree(); });
+      }
+    }
     chips($("free-region"), RJ.modes.REGIONS, s.region, (v) => { s.region = v; UI.renderFree(); });
     chips($("free-time"), TIMES().filter((t) => t.id !== "dynamic"), s.time, (v) => { s.time = v; UI.renderFree(); });
     chips($("free-flow"), FLOWS, s.flow, (v) => { s.flow = v; RJ.settings.timeFlow = +v; RJ.saveSettings(); UI.renderFree(); });
@@ -582,6 +593,7 @@
       h += row("Show HUD", null, toggle("hud"));
       h += row("Challenge ghosts", `Your best run flown as a translucent jet (${RJ.keyLabel(RJ.settings.keys.ghost)} toggles in flight)`, toggle("ghosts"));
       h += row("HUD color", null, chipCtl("hudColor", [["green", "Green"], ["amber", "Amber"], ["white", "White"]]));
+      h += row("Landing assist", "Near a runway the HUD draws it, with an ILS-style glide slope and centreline guide and the target approach speed", toggle("landAssist"));
     } else if (t === "albums") {
       h += RJ.yeAlbums ? RJ.yeAlbums.settingsHTML(row, esc) : "";
     } else {

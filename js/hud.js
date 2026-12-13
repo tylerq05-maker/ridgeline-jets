@@ -139,6 +139,7 @@
       heading(pl, C);
       bottomStatus(pl, s, C, small, s.cockpit3d);
       if (RJ.nav) RJ.nav.hud(x, { pl, cam, W, Hh, proj, text });
+      if (RJ.airports) RJ.airports.hud(x, { pl, cam, W, Hh, proj, text });
     }
     // contacts
     for (const o of s.others || []) {
@@ -479,6 +480,7 @@
       const d = Math.hypot(mk.pos.x - pl.pos.x, mk.pos.z - pl.pos.z);
       if (mk.found || d < range * 1.6) plot(mk.pos, mk.found ? YEL : "rgba(220,230,240,0.85)", mk.found ? 4 : 3.5, mk.found ? (mk.icon === "castle" ? "castle" : "diamond") : "unknown");
     }
+    if (RJ.airports) RJ.airports.radar(x, pl, ox, oy, R, range, f, r);
     if (s.ring) plot(s.ring.pos, YEL, 5, "ring");
     if (s.ring2) plot(s.ring2.pos, YEL, 3, "ring");
     x.fillStyle = C; x.beginPath(); x.moveTo(ox, oy - 6); x.lineTo(ox + 4, oy + 4); x.lineTo(ox - 4, oy + 4); x.closePath(); x.fill();

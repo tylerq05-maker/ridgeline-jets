@@ -190,8 +190,12 @@
         const cat = K.CATS[0], [cx, cz] = K.toWorld(cat.x, cat.z), [fx, fz] = K.toWorld(cat.x, cat.z - 10);
         pos = V3(cx, K.DECK + 3, cz); yaw = yawFromDir(V3(fx - cx, 0, fz - cz).normalize());
       }
+      // Airport start: lined up on the runway in use at any airfield in the world (airports.js)
+      const aptS = !course && !near && !this.carrierStart && o.activity === "roam" && o.start === "airport" && RJ.airports ? RJ.airports.startPos(o.airport) : null;
+      this.aptStart = aptS;
+      if (aptS) { pos = aptS.pos; yaw = aptS.yaw; }
       // Runway start: a mountain airbase laid along the valley floor
-      this.runway = !course && !near && !this.carrierStart && ((o.activity === "roam" && o.start === "runway") || (act && act.runway)) && regionId !== "ocean" && regionId !== "clouds" && reg.alt == null;
+      this.runway = !aptS && !course && !near && !this.carrierStart && ((o.activity === "roam" && o.start === "runway") || (act && act.runway)) && regionId !== "ocean" && regionId !== "clouds" && reg.alt == null;
       if (this.runway) {
         const ab = regionId === "mountains" ? RJ.atlas.home.ab : RJ.world.planAirbase(reg.x, reg.z, reg.yaw);
         RJ.world.setAirbase(ab);
@@ -204,7 +208,7 @@
         RJ.world.setEnvironment(Object.assign({}, env, { sunAz: ((-yaw / RJ.DEG + 150) % 360 + 360) % 360 }));
       }
       await RJ.world.prepare(pos, progress);
-      const onDeck = this.runway || this.carrierStart;
+      const onDeck = this.runway || this.carrierStart || !!aptS;
       this.player = makePlayer(o.aircraft, pos, yaw, onDeck ? 0 : st && st.speed ? st.speed : cruiseSpeed(RJ.AIRCRAFT[o.aircraft]), onDeck);
       this.player.throttle = onDeck || this.player.spec.flight.glider ? 0 : 0.8;
       if (this.carrierStart) this.cat = { state: "hook", t: 0, x: pos.x, z: pos.z, yaw };
@@ -235,6 +239,7 @@
       RJ.progress.stats.flights++; RJ.saveProgress();
       if (this.carrierStart) RJ.ui.flash("ON THE CATAPULT", `Full power (${RJ.keyLabel(RJ.settings.keys.throttleUp)} / ${RJ.keyLabel(RJ.settings.keys.afterburner)}) to launch`, 3.5);
       else if (this.act) RJ.ui.flash(this.act.name.toUpperCase(), this.act.desc, 4);
+      else if (aptS) RJ.ui.flash(aptS.apt.name.toUpperCase(), `Runway ${aptS.e.num} · ${RJ.airports.windText()} · full power (${RJ.keyLabel(RJ.settings.keys.throttleUp)})`, 4);
       else RJ.ui.flash(course ? course.name.toUpperCase() : o.activity === "lowlevel" ? "LOW-LEVEL CHALLENGE" : this.runway ? "CLEARED FOR TAKEOFF" : "FREE FLIGHT",
         course ? `${this.rings.length} rings · par ${RJ.fmtTime(this.par)}` : this.runway ? `Full throttle (${RJ.keyLabel(RJ.settings.keys.throttleUp)} or ${RJ.keyLabel(RJ.settings.keys.afterburner)}), pull back at rotation speed` : RJ.world.TIMES[o.time].label + " · " + (env.weather === "dynamic" ? "Dynamic weather" : RJ.world.WEATHER[RJ.world.env.weather].label), 3.5);
     }
@@ -387,7 +392,7 @@
     }
     onDestroyed(d) {
       if (this.act && this.act.onDestroyed && this.act.onDestroyed(this, d)) { this.respawnT = -1e9; return; } // the activity ends here
-      if (d.ac === this.player) RJ.ui.flash(d.cause === "water" ? "SPLASHED" : "CRASHED", "Respawning…", 2.5, true);
+      if (d.ac === this.player) RJ.ui.flash(d.cause === "water" ? "SPLASHED" : "CRASHED", (d.ac.crashWhy ? d.ac.crashWhy + " · " : "") + "Respawning…", 2.5, true);
     }
     hudExtras() {
       const pl = this.player, out = {};

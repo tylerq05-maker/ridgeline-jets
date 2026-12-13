@@ -557,6 +557,20 @@
       return { name: `${m[1]} ${unit === 1000 ? "km" : "miles"} ${_dirs[w] != null ? w : w === "left" || w === "right" ? "to your " + w : "ahead"}`, p: V3().copy(P).addScaledVector(hd(deg), d).setY(0), R: 1200 };
     }
     if (/\b(straight line|straight ahead|drag race|drag|dead ahead)\b/.test(t)) return { name: "25 km straight ahead", p: V3().copy(P).addScaledVector(hd(pl.heading), 25000).setY(0), R: 1200, straight: true };
+    // a named airfield ("Dubai International", "Lukla", "Sandstone Air Base", "Tokyo airport"), or the nearest one
+    if (RJ.airports) {
+      const aw = /\b(airport|airfield|air base|airbase|international|strip|airstrip|runway)\b/.test(t);
+      let hitA = null, hl = 0;
+      for (const a of RJ.airports.all()) {
+        if (a.carrier) continue;
+        const keys = [a.name.toLowerCase(), a.name.toLowerCase().replace(/^the /, "")].concat(aw || a.kind !== "intl" ? [a.short.toLowerCase()] : []);
+        for (const k of keys) if (k.length > hl && t.includes(" " + k + " ")) { hitA = a; hl = k.length; }
+      }
+      if (!hitA && /\b(nearest|closest) (airport|airfield|runway|air base|airbase|strip)\b/.test(t)) {
+        let bd = Infinity; for (const a of RJ.airports.all()) { if (a.carrier) continue; const d = Math.hypot(a.x - P.x, a.z - P.z); if (d < bd) { bd = d; hitA = a; } }
+      }
+      if (hitA) return { name: hitA.name, p: V3(hitA.x, 0, hitA.z), R: 1500, apt: hitA };
+    }
     if (/\b(airport|airfield|air base|airbase|base|runway|home|the field|the strip)\b/.test(t) && !/\bhidden\b/.test(t)) {
       const ab = RJ.world.airbase, h = RJ.atlas && RJ.atlas.home;
       if (ab) return { name: "the airfield", p: V3(ab.x, 0, ab.z), R: 1500 };
@@ -584,7 +598,7 @@
   /** Checkpoints for a destination: straight to it, via several places, or a lap around it and back. */
   function destCps(d, pl, around, via) {
     if (via && via.length) return [...via.map((v) => ({ p: v.p.clone(), R: v.R, name: v.name })), { p: d.p.clone(), R: d.R, name: d.name }];
-    if (!around) return [{ p: d.p.clone(), R: d.R, name: d.name }];
+    if (!around) return [{ p: d.p.clone(), R: d.R, name: d.name, land: d.land ? d.apt : null }];
     const rad = Math.max(5000, d.R * 3), c = d.p, a0 = Math.atan2(pl.pos.z - c.z, pl.pos.x - c.x), cps = [];
     for (let k = 1; k <= 4; k++) { const a = a0 + k * Math.PI / 2; cps.push({ p: V3(c.x + Math.cos(a) * rad, 0, c.z + Math.sin(a) * rad), R: 1500, name: k < 4 ? `${d.name} · lap point ${k}` : `${d.name} · finish` }); }
     return cps;
@@ -773,7 +787,10 @@
     for (const [ac, st] of r.r) {
       if (st.fin || !ac.alive) continue;
       const cp = r.cps[st.next];
-      if (hdist(ac.pos, cp.p) < cp.R) {
+      // "land at …": the player's finish line is a full stop on that airport's pavement (wingmen just fly over it)
+      const landHere = cp.land && ac === pl && st.next === r.cps.length - 1;
+      if (landHere && hdist(ac.pos, cp.p) < cp.R * 3 && !ac.onGround && !r.said.landCue) { r.said.landCue = 1; RJ.ui.flash(`LAND AT ${cp.land.short.toUpperCase()}`, "Full stop on the runway to finish", 2.5); }
+      if (landHere ? ac.onGround && ac.speed < 25 && (() => { const s = RJ.airports.surfaceAt(ac.pos.x, ac.pos.z); return s && s.apt === cp.land; })() : hdist(ac.pos, cp.p) < cp.R) {
         st.next++;
         if (ac === pl) { RJ.audio.beep(1050, 0.08, 0.06); if (st.next < r.cps.length) RJ.ui.flash(`CHECKPOINT ${st.next}/${r.cps.length}`, null, 1); }
         if (st.next >= r.cps.length) finishRacer(r, ac, st, pl, w);
@@ -1074,13 +1091,14 @@
       if (/\b(again|rematch|another|one more)\b/.test(t)) { SQ.raceAgain(); return true; }
       const racers = racersIn(t), pl = player();
       const around = /\b(around|round|lap)\b/.test(t);
-      const m = t.match(/\b(?:to|towards|toward|around|round|for)\b\s+(.+)$/), fm = t.match(/\bfrom\s+(.+?)\s+to\s+(.+)$/), th = t.match(/\bto\s+(.+?)\s+(?:then|and then|and on to)\s+(.+)$/);
+      const m = t.match(/\b(?:to|towards|toward|around|round|for|land at|land on|landing at)\b\s+(.+)$/), fm = t.match(/\bfrom\s+(.+?)\s+to\s+(.+)$/), th = t.match(/\bto\s+(.+?)\s+(?:then|and then|and on to)\s+(.+)$/);
       if (fm || th) {
         const a = SQ.findPlace((fm || th)[1], pl), b = SQ.findPlace((fm || th)[2], pl);
         if (a && b && !a.ask && !b.ask) { SQ.startRace({ dest: b, via: [a], racers }); return true; }
       }
       if (m || /\b(straight line|drag race|straight ahead)\b/.test(t)) {
         const d = SQ.findPlace(m ? m[1] : t, pl);
+        if (d && d.apt && /\bland(ing)?\b/.test(t)) d.land = true;
         if (d && !d.ask) { SQ.startRace({ dest: d, racers, around }); return true; }
         SQ.pendingRace = { racers, around, at: SQ.t };
         const w0 = (racers && racers[0]) || alive()[0];
@@ -1301,7 +1319,7 @@
       `<b>Summon:</b> "Bring in my squadron" · "Request an F-35 and an F-16" · "I want five wingmen" · "Add a wingman" · "One less wingman"`,
       `<b>Formation:</b> "V formation" · "Arrowhead" · "Diamond" · "Two lines" · "Side by side" · "Custom formation" · "Finger four" · "Trail" · "Echelon" · "Tighten formation" · "Spread out" · "Viper 2, move right" · "Fall back"`,
       `<b>Combat:</b> "Defend me" · "Cover my six" · "Engage hostile aircraft" · "Attack my target" · "Break off" · "Return to formation"`,
-      `<b>Race anywhere:</b> "Race me to New York" · "Let's race to Tokyo" · "Race to the airport" · "Race to Mount Everest" · "Race to the coast" · "Race around Alcatraz" · "Race from the castle to the dam" · "Race to my waypoint" (set one on the map) · "Race 30 km north" · "Straight line race" · "Viper 2 and 4, race me to Dubai" · "Race again". Plain "race me" flies the 8-gate course.`,
+      `<b>Race anywhere:</b> "Race me to New York" · "Let's race to Tokyo" · "Race to the airport" · "Race me and land at Lukla" · "Race to Dubai International and land" · "Race to Mount Everest" · "Race to the coast" · "Race around Alcatraz" · "Race from the castle to the dam" · "Race to my waypoint" (set one on the map) · "Race 30 km north" · "Straight line race" · "Viper 2 and 4, race me to Dubai" · "Race again". Plain "race me" flies the 8-gate course.`,
       `<b>General:</b> "Report status" · "Viper 3, report" · "Dismiss squadron" · "Return to base"`
     ].map((x) => `<p style="margin:0 0 8px">${x}</p>`).join("");
     const el = document.getElementById("scr-squad");

@@ -454,6 +454,7 @@
     if (RJ.cannon) RJ.cannon.plan(gen, A.home, sites);
     if (RJ.ye) RJ.ye.plan(gen, A.home, sites);
     if (RJ.cities) try { RJ.cities.plan(gen, A.home, sites); } catch (e) { console.warn("City placement failed", e); }
+    if (RJ.airports) try { RJ.airports.plan(gen, sites); } catch (e) { console.warn("Airport placement failed", e); }
     W.castle = castle;
     W.setSites(sites);
     if (W.castleGroup) { W.scene.remove(W.castleGroup); RJ.castle.dispose(W.castleGroup); }
@@ -506,6 +507,7 @@
     if (RJ.realms) RJ.realms.timeU.value += dt;
     for (const lm of A.list) if (lm.update) lm.update(dt, cam);
     if (RJ.carrier && RJ.carrier.group) RJ.carrier.update(dt, RJ.game && RJ.game.mode && RJ.game.mode.player);
+    if (RJ.airports) RJ.airports.update(dt, cam);
   };
 
   /* ---------------- discovery ---------------- */

@@ -328,6 +328,7 @@
           const fl = FLOOR[style];
           h = Math.max(fl * 2 + 4.6, Math.round((h - 4.6) / fl) * fl + 4.6); // whole floors over a storefront
           const tiers = tiersFor(L, h, style, r);
+          if (RJ.living && RJ.living.blocked && RJ.living.blocked(NY.ex + e, NY.ez - n)) continue; // the airport's platform stays clear for its runways
           BLD.push({ g, al, ac, e, n, tiers, h, style, seed: Math.floor(r() * 9973), row, zone: z.name, ave: !!L.ave, lot: L });
         }
       }

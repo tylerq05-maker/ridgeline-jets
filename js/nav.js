@@ -16,7 +16,7 @@
     const d = document.createElement("div");
     d.id = "map"; d.hidden = true;
     d.innerHTML = '<canvas id="map-cv"></canvas>' +
-      '<div class="map-bar"><b>MAP</b><span class="map-hint">Click to set a waypoint · drag to pan · scroll to zoom</span>' +
+      '<div class="map-bar"><b>MAP</b><span class="map-hint">Click to set a waypoint (click an airport to fly its approach) · drag to pan · scroll to zoom</span>' +
       '<span class="map-sp"></span><button class="tool" id="map-me">CENTER</button><button class="tool" id="map-clear">CLEAR WAYPOINT</button>' +
       '<button class="tool" id="map-ap">AUTOPILOT: OFF</button><button class="tool" id="map-close">CLOSE (M)</button></div>' +
       '<div class="map-info" id="map-info"></div>';
@@ -37,7 +37,11 @@
     });
     cv.addEventListener("pointerup", (e) => {
       if (!down) return;
-      if (!down.moved) { const w = toWorld(e.clientX, e.clientY); N.setWaypoint(w.x, w.z); }
+      if (!down.moved) {
+        const apt = RJ.airports && RJ.airports.mapHit(e.clientX, e.clientY, toScreen);
+        if (apt) RJ.airports.select(apt); // an airport: waypoint over it plus approach guidance to its runway in use
+        else { const w = toWorld(e.clientX, e.clientY); N.setWaypoint(w.x, w.z); }
+      }
       else requestTerrain();
       down = null;
     });
@@ -125,6 +129,7 @@
       ctx.fillStyle = "#ffd27a"; ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillText(lm.def.name, p.x + 8, p.y + 5); ctx.fillStyle = "#fff4dc"; ctx.fillText(lm.def.name, p.x + 7, p.y + 4);
     }
+    if (RJ.airports) RJ.airports.mapDraw(ctx, toScreen, mpp(), W, H);
     const pl = player();
     // waypoint + route line
     if (N.wp) {
@@ -185,8 +190,8 @@
     if (RJ.audio.beep) RJ.audio.beep(880, 0.12, 0.06);
     if (RJ.companion && w) RJ.companion.say(`Waypoint set, ${w.d < MI ? "just ahead" : `${Math.round(w.d / MI)} miles out`}, bearing ${String(Math.round(w.brg)).padStart(3, "0")}.${N.auto ? " Autopilot is taking us there." : ""}`, 2);
   };
-  N.clear = function () { N.wp = null; if (N.auto) N.auto = false; if (marker) marker.visible = false; RJ.ui.flash("WAYPOINT CLEARED", null, 0.8); };
-  N.reset = function () { N.wp = null; N.auto = false; if (marker) marker.visible = false; if (N.open) N.toggle(false); };
+  N.clear = function () { N.wp = null; if (N.auto) N.auto = false; if (RJ.airports) RJ.airports.sel = null; if (marker) marker.visible = false; RJ.ui.flash("WAYPOINT CLEARED", null, 0.8); };
+  N.reset = function () { N.wp = null; N.auto = false; if (RJ.airports) { RJ.airports.sel = null; RJ.airports.reset(); } if (marker) marker.visible = false; if (N.open) N.toggle(false); };
   N.toggleAuto = function (pl) {
     if (!pl) return;
     const md = pl.spec.flight.model;

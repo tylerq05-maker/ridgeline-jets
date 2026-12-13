@@ -785,11 +785,19 @@
     r.papi.instanceColor.needsUpdate = true;
   };
 
+  /** Runway designator for a landing heading (degrees): 01–36. */
+  W.rwyNum = (hdg) => String(Math.round((((hdg % 360) + 360) % 360) / 10) % 36 || 36).padStart(2, "0");
+  /**
+   * The airbase scene for a runway pad. `ab.opt` (all optional) scales it into other airfields:
+   * rw runway width · S lateral/apron scale · hangars · terminal · tanks · als (approach light system) · parked (aircraft ids)
+   * · vehicles · lite (no parked aircraft, fewer lights). Without it this is the classic 5 km mountain airbase.
+   */
   function buildAirbase(ab) {
     const grp = new THREE.Group();
     grp.position.set(ab.x, ab.elev, ab.z);
     grp.rotation.y = ab.yaw;
-    const L = ab.len;
+    const L = ab.len, O = ab.opt || {}, S = O.S || 1, own = (grp.userData.tex = []);
+    const T = (t) => (own.push(t), t); // textures this airfield owns (freed when it unloads)
     const mat = (c, r = 0.9, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
     const tx = (m, k, s) => (RJ.tex ? RJ.tex.detail(m, k, { scale: s, albedo: 0.55, normal: 0.6 }) : m); // real concrete / asphalt grain
     // Every paved surface is cut into ~40 m sections. The world bends down with distance (earth curvature, done
@@ -798,45 +806,62 @@
       const g = new THREE.PlaneGeometry(w, l, Math.max(1, Math.round(w / 60)), Math.max(1, Math.ceil(l / 40)));
       const p = new THREE.Mesh(g, m); p.rotation.x = -Math.PI / 2; if (rot) p.rotation.z = rot; p.position.set(x, y, z); p.receiveShadow = true; grp.add(p); return p;
     };
-    const RW = 46, END = 900;
+    const RW = O.rw || 46, END = Math.min(900, L * 0.42);
     const mid = Math.max(120, Math.floor((L - 2 * END) / 120) * 120), endL = (L - mid) / 2;
     // graded strip + paved shoulders, overruns with blast-pad chevrons beyond both ends
-    flatS(110, L + 420, 0, 0, 0.1, tx(mat(0x4f5348, 1), "concrete", 6));
-    const sh = tx(new THREE.MeshStandardMaterial({ map: shoulderTex(), roughness: 0.95 }), "asphalt", 8);
+    flatS(RW + 64, L + 420, 0, 0, 0.1, tx(mat(0x4f5348, 1), "concrete", 6));
+    const sh = tx(new THREE.MeshStandardMaterial({ map: T(shoulderTex()), roughness: 0.95 }), "asphalt", 8);
     for (const sx of [-(RW / 2 + 5), RW / 2 + 5]) flatS(10, L + 300, sx, 0, 0.22, sh);
-    const bp = new THREE.MeshStandardMaterial({ map: blastPadTex(), roughness: 0.95 });
+    const bp = new THREE.MeshStandardMaterial({ map: T(blastPadTex()), roughness: 0.95 });
     flatS(RW, 150, 0, L / 2 + 75, 0.3, bp);
     flatS(RW, 150, 0, -L / 2 - 75, 0.3, bp, Math.PI);
     // runway: two detailed threshold/touchdown sections and a tiled middle whose centreline dashes line up with them
-    const midTex = runwayMidTex(); midTex.wrapT = THREE.RepeatWrapping; midTex.repeat.set(1, mid / 120);
+    const midTex = T(runwayMidTex()); midTex.wrapT = THREE.RepeatWrapping; midTex.repeat.set(1, mid / 120);
     flatS(RW, mid, 0, 0, 0.35, tx(new THREE.MeshStandardMaterial({ map: midTex, roughness: 0.82 }), "concrete", 7));
-    const e1 = runwayEndTex("09", endL), e2 = runwayEndTex("27", endL);
+    // designators: the +z end is landed on flying toward -z (the pad's dx, dz), the -z end the other way
+    const hdA = (Math.atan2(ab.dx, -ab.dz) / RJ.DEG + 360) % 360;
+    const e1 = T(runwayEndTex(W.rwyNum(hdA), endL)), e2 = T(runwayEndTex(W.rwyNum(hdA + 180), endL));
     flatS(RW, endL, 0, mid / 2 + endL / 2, 0.35, tx(new THREE.MeshStandardMaterial({ map: e1, roughness: 0.82 }), "concrete", 7));
     flatS(RW, endL, 0, -mid / 2 - endL / 2, 0.35, tx(new THREE.MeshStandardMaterial({ map: e2, roughness: 0.82 }), "concrete", 7), Math.PI);
     // parallel taxiway with yellow centreline, connectors and hold-short bars
-    const taxiTex = taxiwayTex(); taxiTex.wrapT = THREE.RepeatWrapping; taxiTex.repeat.set(1, (L * 0.8) / 40);
+    const taxiTex = T(taxiwayTex()); taxiTex.wrapT = THREE.RepeatWrapping; taxiTex.repeat.set(1, (L * 0.8) / 40);
     const tarmac = tx(new THREE.MeshStandardMaterial({ map: taxiTex, roughness: 0.9 }), "asphalt", 9);
-    flatS(24, L * 0.8, 160, 0, 0.3, tarmac);
-    const conTex = taxiwayTex(); conTex.wrapT = THREE.RepeatWrapping; conTex.repeat.set(1, 110 / 40);
+    const TX = 160 * S, AX = 330 * S, AW = 220 * S, AL = Math.min(520 * S, L * 0.6), HX = 445 * S, ts = Math.min(1, S * 1.4); // taxiway, apron, hangar lines
+    flatS(24, L * 0.8, TX, 0, 0.3, tarmac);
+    const conL = TX - RW / 2 - 4, conTex = T(taxiwayTex()); conTex.wrapT = THREE.RepeatWrapping; conTex.repeat.set(1, conL / 40);
     const conMat = tx(new THREE.MeshStandardMaterial({ map: conTex, roughness: 0.9 }), "asphalt", 9);
-    const hold = new THREE.MeshStandardMaterial({ map: holdShortTex(), roughness: 0.9, transparent: true, depthWrite: false });
-    for (const z of [-L * 0.38, 0, L * 0.38]) { flatS(22, 110, 93, z, 0.29, conMat, Math.PI / 2); flatS(22, 4, 66, z, 0.33, hold, Math.PI / 2); }
-    flatS(220, 520, 330, 0, 0.26, tx(mat(0x55585a, 0.9), "concrete", 6));
+    const hold = new THREE.MeshStandardMaterial({ map: T(holdShortTex()), roughness: 0.9, transparent: true, depthWrite: false });
+    for (const z of [-L * 0.38, 0, L * 0.38]) { flatS(22, conL, RW / 2 + 4 + conL / 2, z, 0.29, conMat, Math.PI / 2); flatS(22, 4, RW / 2 + 4 + conL * 0.4, z, 0.33, hold, Math.PI / 2); }
+    flatS(AW, AL, AX, 0, 0.26, tx(mat(0x55585a, 0.9), "concrete", 6));
     // arched hangars
-    const hangarMat = mat(0x6e756d, 0.7, 0.35), doorMat = mat(0x3a3d3f, 0.6, 0.4);
-    for (let i = 0; i < 4; i++) {
+    const hangarMat = mat(0x6e756d, 0.7, 0.35), doorMat = mat(0x3a3d3f, 0.6, 0.4), nH = O.hangars != null ? O.hangars : 4;
+    for (let i = 0; i < nH; i++) {
       // half cylinder lying along local X, open end facing the apron
-      const h = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 60, 24, 1, false, 0, Math.PI), hangarMat);
+      const h = new THREE.Mesh(new THREE.CylinderGeometry(22 * ts, 22 * ts, 60 * ts, 24, 1, false, 0, Math.PI), hangarMat);
       h.rotation.z = Math.PI / 2;
-      h.position.set(445, 0, -200 + i * 130); h.castShadow = h.receiveShadow = true; grp.add(h);
-      const door = new THREE.Mesh(new THREE.PlaneGeometry(40, 18), doorMat); door.position.set(414.8, 9, -200 + i * 130); door.rotation.y = -Math.PI / 2; grp.add(door);
+      h.position.set(HX, 0, (-200 + i * 130) * S); h.castShadow = h.receiveShadow = true; grp.add(h);
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(40 * ts, 18 * ts), doorMat); door.position.set(HX - 30.2 * ts, 9 * ts, (-200 + i * 130) * S); door.rotation.y = -Math.PI / 2; grp.add(door);
+    }
+    // passenger terminal: a long glass hall along the apron with jet bridges (airports only)
+    if (O.terminal) {
+      const tl = AL * 0.48, glass = new THREE.MeshStandardMaterial({ color: 0x5a7d94, roughness: 0.08, metalness: 0.85, emissive: 0x1a2630 });
+      const hall = new THREE.Mesh(new THREE.BoxGeometry(34, 16, tl), glass); hall.position.set(HX + 20, 8, tl / 2 + 10); hall.castShadow = true; grp.add(hall);
+      const rf = new THREE.Mesh(new THREE.BoxGeometry(40, 2, tl + 8), mat(0xd8d8d2, 0.6)); rf.position.set(HX + 20, 17, tl / 2 + 10); grp.add(rf);
+      for (let k = 0; k < 4; k++) { const jb = new THREE.Mesh(new THREE.BoxGeometry(34, 3.2, 3.2), mat(0xb8bcc0, 0.5, 0.4)); jb.position.set(HX - 14, 5, 40 + k * tl / 4.2); grp.add(jb); }
     }
     // control tower
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(9, 32, 9), mat(0xb9b6ad, 0.8)); tower.position.set(300, 16, 300); tower.castShadow = true; grp.add(tower);
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(14, 6, 14), new THREE.MeshStandardMaterial({ color: 0x2b4a5c, roughness: 0.05, metalness: 0.9, emissive: 0x0c1c24 }));
-    cab.position.set(300, 35, 300); grp.add(cab);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(16, 1.2, 16), mat(0x444444)); roof.position.set(300, 38.6, 300); grp.add(roof);
-    for (let i = 0; i < 3; i++) { const tk = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 12, 20), mat(0xd8d8d0, 0.6, 0.3)); tk.position.set(420 + i * 24, 6, 420); tk.castShadow = true; grp.add(tk); }
+    const tH = O.tower || 32, tw = (v) => v * Math.min(1, 0.5 + S * 0.5);
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(tw(9), tH, tw(9)), mat(0xb9b6ad, 0.8)); tower.position.set(300 * S, tH / 2, 300 * S); tower.castShadow = true; grp.add(tower);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(tw(14), 6, tw(14)), new THREE.MeshStandardMaterial({ color: 0x2b4a5c, roughness: 0.05, metalness: 0.9, emissive: 0x0c1c24 }));
+    cab.position.set(300 * S, tH + 3, 300 * S); grp.add(cab);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(tw(16), 1.2, tw(16)), mat(0x444444)); roof.position.set(300 * S, tH + 6.6, 300 * S); grp.add(roof);
+    for (let i = 0; i < (O.tanks != null ? O.tanks : 3); i++) { const tk = new THREE.Mesh(new THREE.CylinderGeometry(9 * ts, 9 * ts, 12 * ts, 20), mat(0xd8d8d0, 0.6, 0.3)); tk.position.set((420 + i * 24) * S, 6 * ts, 420 * S); tk.castShadow = true; grp.add(tk); }
+    // apron vehicles: fuel bowsers, tugs, a fire tender
+    for (let i = 0; i < (O.vehicles || 0); i++) {
+      const c = [0xf2c21b, 0xe8e8e8, 0xd03020, 0x2a5fa8][i % 4], big = i % 4 === 2;
+      const v = new THREE.Mesh(new THREE.BoxGeometry(2.6, big ? 3.2 : 2.3, big ? 9 : 5.5), mat(c, 0.5, 0.2));
+      v.position.set(AX - AW * 0.42 + (i % 3) * 6, big ? 1.6 : 1.15, -AL * 0.4 + i * 17); v.castShadow = true; grp.add(v);
+    }
     // ---- lighting: edge (amber in the last 600 m), centreline (red/white then red at the far end), touchdown zone,
     // threshold green / runway-end red, and an approach light system with crossbar and red side rows at each end ----
     const lightsP = [], lightsC = [], poles = [];
@@ -855,10 +880,12 @@
       else if (toEnd < 900 && Math.round(z / 15) % 2) put(0, 0.45, z, 1, 0.15, 0.1);
       else put(0, 0.45, z, 0.95, 0.95, 1);
     }
+    const ALS = O.als !== false;
     for (const sg of [1, -1]) {
       const th = sg * L / 2;
       for (let x = -RW / 2; x <= RW / 2; x += 3) { put(x, 0.8, th + sg * 1.5, 0.3, 1, 0.4); put(x, 0.8, th - sg * 1.5, 1, 0.2, 0.15); }
-      for (let d = 60; d <= 900; d += 30) for (const bx of [-11, 11]) for (const k of [-1.5, 0, 1.5]) put(bx + k, 0.45, th - sg * d, 1, 1, 0.95);
+      if (!ALS) continue;
+      for (let d = 60; d <= Math.min(900, L * 0.42); d += 30) for (const bx of [-11, 11]) for (const k of [-1.5, 0, 1.5]) put(bx + k, 0.45, th - sg * d, 1, 1, 0.95);
       for (let d = 30; d <= 900; d += 30) {
         const z = th + sg * (d + 150), gy = Math.max(0, groundAt(0, z)) + 1.4;
         if (gy > 3) poles.push(0, z, gy);
@@ -867,7 +894,7 @@
         if (d <= 270) for (const sx of [-6, 6]) for (let k = -1; k <= 1; k++) put(sx + k * 1.2, gy, z, 1, 0.2, 0.15);
       }
     }
-    for (let z = -L * 0.4; z <= L * 0.4; z += 60) for (const x of [147, 173]) put(x, 0.6, z, 0.25, 0.4, 1); // taxiway edge (blue)
+    for (let z = -L * 0.4; z <= L * 0.4; z += 60) for (const x of [TX - 13, TX + 13]) put(x, 0.6, z, 0.25, 0.4, 1); // taxiway edge (blue)
     const lg = new THREE.SphereGeometry(0.5, 8, 6);
     const lm = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true });
     const li = new THREE.InstancedMesh(lg, lm, lightsP.length / 3);
@@ -886,15 +913,17 @@
     rab.frustumCulled = false; grp.add(rab);
     const papiG = new THREE.BoxGeometry(2.2, 1.1, 0.6), papi = new THREE.InstancedMesh(papiG, new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true }), 8);
     const papiPos = [];
-    [1, -1].forEach((sg, e) => { for (let k = 0; k < 4; k++) { const x = -(RW / 2 + 15 + k * 9), z = sg * (L / 2 - 300); papiPos.push([x, z, sg]); _m4.makeTranslation(x, 0.9, z); papi.setMatrixAt(e * 4 + k, _m4); papi.setColorAt(e * 4 + k, _c.setRGB(2, 2, 2)); } });
+    const papiD = Math.min(300, L * 0.3);
+    [1, -1].forEach((sg, e) => { for (let k = 0; k < 4; k++) { const x = -(RW / 2 + 15 + k * 9), z = sg * (L / 2 - papiD); papiPos.push([x, z, sg]); _m4.makeTranslation(x, 0.9, z); papi.setMatrixAt(e * 4 + k, _m4); papi.setColorAt(e * 4 + k, _c.setRGB(2, 2, 2)); } });
     grp.add(papi);
     const lights = new THREE.Group(); grp.remove(li); grp.remove(rab); grp.remove(papi); lights.add(li, rab, papi); grp.add(lights);
     grp.userData.lights = lights;
-    grp.userData.rwy = { rab, papi, papiPos, L, t: 0, poles: [1, -1].map((sg) => [900, 30].map((d) => { const z = sg * (L / 2 + d + 150); return [z, Math.max(0, groundAt(0, z)) + 1.4]; })) };
+    grp.userData.rwy = { rab, papi, papiPos, L, t: 0, poles: [1, -1].map((sg) => [ALS ? 900 : 60, ALS ? 30 : 30].map((d) => { const z = sg * (L / 2 + d + 150); return [z, Math.max(0, groundAt(0, z)) + 1.4]; })) };
+    if (!ALS) rab.visible = false;
     // windsock by each touchdown zone, and the ILS localizer antenna array beyond each far end
-    const poleM = mat(0x9a9a94, 0.6, 0.5), sockM = new THREE.MeshStandardMaterial({ map: sockTex(), roughness: 0.8, side: THREE.DoubleSide });
+    const poleM = mat(0x9a9a94, 0.6, 0.5), sockM = new THREE.MeshStandardMaterial({ map: T(sockTex()), roughness: 0.8, side: THREE.DoubleSide });
     for (const sg of [1, -1]) {
-      const wsx = RW / 2 + 40, wsz = sg * (L / 2 - 250);
+      const wsx = RW / 2 + 40, wsz = sg * (L / 2 - Math.min(250, L * 0.25));
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 7, 6), poleM); pole.position.set(wsx, 3.5, wsz); grp.add(pole);
       const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.8, 4, 12, 1, true), sockM);
       sock.geometry.rotateZ(Math.PI / 2); sock.geometry.translate(2.1, 0, 0);
@@ -904,12 +933,15 @@
       grp.add(loc);
     }
     // parked aircraft on the apron
-    if (RJ.buildAircraft) {
-      ["f15c", "f16", "fa18e"].forEach((id, i) => {
+    if (RJ.buildAircraft && !O.lite) {
+      const ids = O.parked || ["f15c", "f16", "fa18e"], gap = O.parkGap || 55;
+      ids.forEach((id, i) => {
         try {
+          if (!RJ.AIRCRAFT[id]) return;
           const m = RJ.buildAircraft(id);
           const d = m.userData.dims;
-          m.position.set(300 + (i - 1) * 55, d.gearH || 2.2, -120);
+          m.position.set(AX - AW * 0.05, d.gearH || 2.2, -AL * 0.23 + (i - (ids.length - 1) / 2) * gap);
+          m.userData.shared = true; // model geometry may be shared with other jets: never disposed with the airfield
           m.rotation.y = Math.PI / 2;
           m.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
           m.userData.flames.forEach((f) => { f.flame.visible = false; f.glow.visible = false; });
