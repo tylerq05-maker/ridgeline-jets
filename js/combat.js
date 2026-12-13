@@ -140,10 +140,12 @@
 
   const mtx = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = V3(1, 1, 1), Z = V3(0, 0, 1);
   const LIVE = [];
+  const GUN_NEAR = 1.5; // hit-sphere scale for friendly rounds vs enemy aircraft
   function updateBullets(dt) {
     let n = 0;
     LIVE.length = 0;
-    for (const ac of C.aircraft) if (ac.alive) LIVE.push(ac);
+    let pTeam = null;
+    for (const ac of C.aircraft) { if (ac.alive) LIVE.push(ac); if (ac.isPlayer && !ac.remote) pTeam = ac.team; }
     const ff = RJ.game.friendlyFire;
     for (const b of C.bullets) {
       if (b.life <= 0) continue;
@@ -153,8 +155,11 @@
       b.v.y -= RJ.G0 * dt;
       // hit test: segment vs aircraft spheres
       const sx = b.p.x - p0x, sy = b.p.y - p0y, sz = b.p.z - p0z, reach = Math.abs(sx) + Math.abs(sy) + Math.abs(sz);
+      // the player's and wingmen's rounds count as hits when they pass close to an enemy jet, not only on contact
+      // (enemy fire at us and hits on giant beasts keep the plain airframe radius)
+      const near = pTeam != null && b.owner && !b.owner.remote && b.owner.team === pTeam;
       for (const ac of LIVE) {
-        const r = ac.radius;
+        const r = near && ac.team !== pTeam && !ac.beastPart ? ac.radius * GUN_NEAR : ac.radius;
         const dx = ac.pos.x - p0x, dy = ac.pos.y - p0y, dz = ac.pos.z - p0z;
         if (Math.abs(dx) > reach + r || Math.abs(dz) > reach + r || Math.abs(dy) > reach + r) continue;
         if (!ac.alive || ac === b.owner || (b.owner && ac.team === b.owner.team && !ff)) continue;
