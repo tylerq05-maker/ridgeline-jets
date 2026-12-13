@@ -1484,9 +1484,15 @@
           const s2 = RJ.clamp((t - tell) / dur, 0, 1);
           const ang = (inf ? (s2 < 0.5 ? -A.half + 4 * A.half * s2 : 3 * A.half - 4 * A.half * s2) : -A.half + 2 * A.half * s2) * A.sw;
           const dir = tv2.copy(A.aim).applyAxisAngle(tv3.set(0, 1, 0), ang).normalize();
-          setBeam(fx.cone, headP, dir, L, rEnd, RJ.clamp((dur - (t - tell)) * 3, 0, 1));
+          setBeam(fx.cone, headP, dir, L, rEnd, RJ.clamp((dur - (t - tell)) * 3, 0, 1) * 0.28);
           this.lookAt = tv.copy(headP).addScaledVector(dir, 2000).clone();
-          if (RJ.fx) for (let k = 0; k < (BB().lite() ? 2 : 4); k++) { const q = tv.copy(headP).addScaledVector(dir, Math.random() * L * 0.85); if (BC.steam) RJ.fx.smoke(q, tv3.copy(dir).multiplyScalar(120), 50 + Math.random() * 70, 0.95, 2.5, 0.5); else RJ.fx.fire(q, tv3.copy(dir).multiplyScalar(140), 50 + Math.random() * 70); }
+          if (RJ.fx) for (let k = 0; k < (BB().lite() ? 4 : 10); k++) {
+            // the flame: a torrent of fire that widens and boils away from the jaws, with smoke rolling off its edges
+            const f = Math.pow(Math.random(), 0.7), q = tv.copy(headP).addScaledVector(dir, f * L * 0.95), w = rEnd * f;
+            q.x += R(w * 0.6); q.y += R(w * 0.5); q.z += R(w * 0.6);
+            if (BC.steam) RJ.fx.smoke(q, tv3.copy(dir).multiplyScalar(160), 40 + f * 160, 0.95, 2.2, 0.55);
+            else { const c = new THREE.Color(BC.color || 0xff7020); RJ.fx.fireP.spawn(q.x, q.y, q.z, dir.x * 260 + R(30), dir.y * 260 + 30 + R(30), dir.z * 260 + R(30), 0.5 + Math.random() * 0.5, 30 + f * 120, 80 + f * 260, Math.min(1.4, c.r * 1.3), c.g * 0.9 + 0.1, c.b * 0.5, 0.85, 20, 1.2); if (f > 0.5 && Math.random() < 0.35) RJ.fx.smoke(q, V3(R(20), 40, R(20)), 80 + f * 120, 0.12, 4, 0.4); }
+          }
           // where the fire meets the ground, the sand burns
           if (RJ.fx && !BC.steam && dir.y < -0.05 && Math.random() < 0.5) { const s = (headP.y - RJ.world.ground(headP.x, headP.z)) / -dir.y; if (s < L) BB().groundFlame(tv.copy(headP).addScaledVector(dir, s), 2); }
           if (pl && pl.alive) {

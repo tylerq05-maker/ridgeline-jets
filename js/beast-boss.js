@@ -31,7 +31,7 @@
     "  float ch = fract(u * 9.0 - time * 1.6);",
     "  float stripes = smoothstep(0.0, 0.08, ch) * smoothstep(0.5, 0.38, ch);",
     "  float front = smoothstep(0.05, 0.0, abs(u - prog)) * step(0.01, prog);",
-    "  float a = 0.07 + 0.6 * min(edge, 1.0) + 0.2 * fill + 0.12 * stripes * (1.0 - fill) + 0.7 * front;",
+    "  float a = 0.035 + 0.5 * min(edge, 1.0) + 0.11 * fill + 0.09 * stripes * (1.0 - fill) + 0.55 * front;",
     "  a += hot * (0.25 + 0.25 * sin(time * 28.0));",
     "  gl_FragColor = vec4(col * (1.0 + fill * 0.5 + hot), clamp(a * alpha, 0.0, 1.0));",
     "}"].join("\n");
@@ -44,7 +44,8 @@
   }
   /** A draped polar patch: u = radial 0..1 (r0..r1), v = angle 0..1 (a0..a1). */
   function polarGeo(cx, cz, r0, r1, a0, a1, lift, fy) {
-    const nr = 7, na = Math.max(12, Math.round(Math.abs(a1 - a0) / TAU * 56)), pos = [], uv = [], idx = [];
+    // fine enough to follow canyons and dunes: a vertex every ~110 m along the radius and ~130 m round the arc
+    const nr = RJ.clamp(Math.round((r1 - r0) / 110), 6, 34), na = RJ.clamp(Math.round(Math.abs(a1 - a0) * r1 / 130), 14, 72), pos = [], uv = [], idx = [];
     for (let i = 0; i <= nr; i++) for (let j = 0; j <= na; j++) {
       const r = r0 + (r1 - r0) * (i / nr), a = a0 + (a1 - a0) * (j / na), x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
       pos.push(x, fy != null ? fy : gnd(x, z) + lift, z); uv.push(i / nr, j / na);
@@ -56,7 +57,7 @@
   /** A draped lane from a to b (u along, v across). */
   function laneGeo(ax, az, bx, bz, w, lift, fy) {
     const L = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / L, dz = (bz - az) / L, px = -dz, pz = dx;
-    const nl = Math.max(4, Math.round(L / 120)), nw = 3, pos = [], uv = [], idx = [];
+    const nl = RJ.clamp(Math.round(L / 90), 4, 90), nw = RJ.clamp(Math.round(w / 140), 3, 10), pos = [], uv = [], idx = [];
     for (let i = 0; i <= nl; i++) for (let j = 0; j <= nw; j++) {
       const s = i / nl, c = j / nw - 0.5, x = ax + dx * L * s + px * w * c, z = az + dz * L * s + pz * w * c;
       pos.push(x, fy != null ? fy : gnd(x, z) + lift, z); uv.push(s, j / nw);
