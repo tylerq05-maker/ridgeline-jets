@@ -1309,6 +1309,7 @@
       const a = A[i], b = A[j];
       if (!a.alive || !b.alive || (a.team === b.team && a.air && b.air && a.air.show && a.air.show === b.air.show)) continue; // a display team's choreography never collides with itself
       if ((a.sq && (b.sq || b.isPlayer)) || (b.sq && a.isPlayer)) continue; // your squadron flies its own separation; a brush in close formation isn't fatal
+      if (a.beastPart || b.beastPart) continue; // a beast's hit spheres are targets, not bodies: beasts.js handles flying into one (and its fly-through gates)
       const r = (a.radius + b.radius) * 0.55;
       if (a.pos.distanceToSquared(b.pos) < r * r) { a.destroy(b, "collision"); b.destroy(a, "collision"); }
     }

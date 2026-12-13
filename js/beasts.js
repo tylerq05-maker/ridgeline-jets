@@ -2463,6 +2463,7 @@
     /* ---- act breaks ---- */
     transition(n) {
       const b = this.beast, d = this.def, L = b.L, H = b.H;
+      if (!this.fighting) this.startFight(false);
       this.inTransition = true;
       this.holdPlayer(true);
       BH.clearHazards(); BB().clearHazards();
