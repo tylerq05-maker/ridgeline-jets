@@ -2197,7 +2197,7 @@
       BB().wave(p, this.L * 2.6, 2.6, sea ? 0xe0f4ff : 0xffc890, 420);
       BB().chunkBurst(p.clone().setY(p.y + 60), 22, 170, { size: this.L * 0.02, spread: this.L * 0.3, mat: this.plateMat || null, life: 20 });
       if (RJ.fx) {
-        for (let k = 0; k < 9; k++) { const q = tv.copy(p).add(V3(R(this.L * 0.45), 0, R(this.L * 0.45))); q.y = RJ.world.ground(q.x, q.z); if (sea) RJ.fx.splash(q, 10); else RJ.fx.dust(q, 12); }
+        for (let k = 0; k < 5; k++) { const q = tv.copy(p).add(V3(R(this.L * 0.45), 0, R(this.L * 0.45))); q.y = RJ.world.ground(q.x, q.z); if (sea) RJ.fx.splash(q, 8); else RJ.fx.dust(q, 6); }
         if (RJ.fx.groundBlast) RJ.fx.groundBlast(p, 9);
       }
       const cd = RJ.camera ? RJ.camera.position.distanceTo(p) : 4000;
@@ -2541,8 +2541,9 @@
           focus: () => core(),
           cam: (k, dt, P, Q) => {
             // the dive: the camera rides your line into the core as it ruptures
-            const c = core(), dir = tv3.copy(start).sub(c).normalize();
-            const from = tv2.copy(c).addScaledVector(dir, RJ.lerp(start.distanceTo(c), L * 0.22, BB().easeOut(Math.min(1, k * 1.4))));
+            // stays outside the body: the dive ends half a body-length off the core, a little above it
+            const c = core(), dir = tv3.copy(start).sub(c).setY(0).normalize(); dir.y = 0.35; dir.normalize();
+            const from = tv2.copy(c).addScaledVector(dir, RJ.lerp(Math.min(start.distanceTo(c), L * 2.2), L * 0.55, BB().easeOut(Math.min(1, k * 1.4))));
             boomT -= dt;
             if (k > 0.35 && boomT <= 0) { boomT = 0.16; BB().blast(tv.copy(c).add(V3(R(L * 0.06), R(H * 0.08), R(L * 0.06))), 3.5, { debris: 3, size: L * 0.012, sound: Math.random() < 0.5 }); BB().ichor(c, d.tint.emissive, 30, 160); }
             if (k > 0.55 && !this._rupt) { this._rupt = true; BB().flash(0.7, [1, 0.85, 0.6]); BB().punch(1.2); BB().shell(c, L * 0.6, 1.2, 0xffd090); if (BS()) BS().impact(1.5, 1.3); }
@@ -2556,8 +2557,8 @@
           },
           focus: () => b.pos,
           cam: (k, dt, P, Q) => {
-            const from = tv2.copy(b.pos).addScaledVector(b.right, -b.deathSide * L * 1.7 || side * L * 1.7).addScaledVector(b.fwd, L * 0.7);
-            from.y = RJ.world.ground(from.x, from.z) + 30 + H * 0.15 * k;
+            const from = tv2.copy(b.pos).addScaledVector(b.right, -b.deathSide * L * 2.1 || side * L * 2.1).addScaledVector(b.fwd, L * 0.8);
+            from.y = Math.max(RJ.world.ground(from.x, from.z), b.pos.y) + H * (0.45 + 0.25 * k);
             BB().look(P, Q, from, tv3.copy(b.pos).setY(b.pos.y + H * 0.3));
             return 44;
           } },
