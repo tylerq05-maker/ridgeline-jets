@@ -253,7 +253,7 @@
   function tick() {
     hookDuck();
     if (!el) return;
-    const talking = duckHook || (window.speechSynthesis && speechSynthesis.speaking) || (RJ.audio && RJ.audio.voiceClipPlaying);
+    const talking = duckHook || (window.speechSynthesis && speechSynthesis.speaking) || (RJ.audio && RJ.audio.voiceClipPlaying) || (RJ.companion && RJ.companion.channel && !!RJ.companion.channel().current);
     const target = talking ? 0.25 : 1;
     if (duckNow !== target) { const down = target < duckNow; duckNow = target; applyVol(down ? 0.12 : 0.45); }
     if (cur && el.src) {
