@@ -16,6 +16,7 @@
     if (gen.nyc) avoid.push([gen.nyc.cx, gen.nyc.cz, 40000]);
     if (gen.sfZone) avoid.push([gen.sfZone.x, gen.sfZone.z, 35000]);
     if (RJ.cities) for (const k in RJ.cities.sites) { const s = RJ.cities.sites[k]; avoid.push([s.x, s.z, 30000]); }
+    if (RJ.gcastles) for (const k in RJ.gcastles.sites) { const s = RJ.gcastles.sites[k]; avoid.push([s.x, s.z, 14000]); }
     // search outward from the game's own open-ocean region (the island archipelago sea)
     const o = W.findRegion ? W.findRegion("ocean") : null, ox = o ? o.x : 0, oz = o ? o.z : 0;
     for (let r = 0; r <= 120000 && !site; r += 3000) for (let k = 0; k < (r ? 48 : 1) && !site; k++) {
