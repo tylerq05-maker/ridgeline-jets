@@ -563,6 +563,7 @@
           chipCtl("radioStation", RJ.fm.STATIONS.map((s) => [s.id, s.id === "off" ? "Off" : s.name])));
         h += row("Radio volume", null, range("radioVol", 0, 1, 0.05));
         h += row("My Music", "Play songs you own on the My Music station: MP3, M4A, OGG, WAV.", `<div id="fm-mylib"></div>`);
+        h += row("Streaming", "Paste a YouTube video or playlist link, or a Spotify playlist or album link. Plays in their official players on the Streaming station (needs internet; not available inside the Claude app).", `<div id="fm-stream-set"></div>`);
       }
       const scSt = RJ.audio.scStatus ? RJ.audio.scStatus() : "";
       h += row("Play from SoundCloud", scSt === "fail" ? RJ.audio.scWhy() + " The menus use the track above until you save a link that works." :
@@ -618,6 +619,7 @@
       if (mf) mf.addEventListener("change", () => { const f = mf.files && mf.files[0]; if (!f) return; $("mus-out").textContent = "Loading…"; RJ.audio.setMusicTrack(f).then(UI.renderSettings, () => { $("mus-out").textContent = "That file can't be played. Try an MP3, M4A, OGG or WAV."; }); });
       if (mr) mr.addEventListener("click", () => RJ.audio.setMusicTrack(null).then(UI.renderSettings));
       if (RJ.fm && $("fm-mylib")) RJ.fm.mountLib($("fm-mylib"));
+      if (RJ.fm && RJ.fm.mountStream && $("fm-stream-set")) RJ.fm.mountStream($("fm-stream-set"));
       const su = $("sc-url");
       $("sc-save").addEventListener("click", () => {
         const u = su.value.trim();

@@ -56,7 +56,8 @@
         "Classic Rock Skies. Where the solos go supersonic."
       ]
     },
-    { id: "mine", name: "My Music", genre: "Your own files", tracks: null }
+    { id: "mine", name: "My Music", genre: "Your own files", tracks: null },
+    { id: "stream", name: "Streaming", genre: "YouTube · Spotify", tracks: null }
   ];
   FM.STATIONS = STATIONS;
   FM.CREDITS = STATIONS.filter((s) => s.tracks).flatMap((s) => s.tracks.map((t) => ({ title: t.t, artist: KM, license: "CC BY 4.0", url: SRC(t.isrc), station: s.name })));
@@ -73,7 +74,7 @@
 
   /* ---------------- the radio key (rebindable like every other action) ---------------- */
   if (RJ.DEFAULT_KEYS && !RJ.DEFAULT_KEYS.radio) RJ.DEFAULT_KEYS.radio = ".";
-  if (RJ.ACTION_NAMES && !RJ.ACTION_NAMES.radio) RJ.ACTION_NAMES.radio = "Cockpit radio: next station (Afterburner FM, Classic Rock Skies, My Music, off)";
+  if (RJ.ACTION_NAMES && !RJ.ACTION_NAMES.radio) RJ.ACTION_NAMES.radio = "Cockpit radio: next station (Afterburner FM, Classic Rock Skies, My Music, Streaming, off)";
   if (S() && S().keys && !S().keys.radio) S().keys.radio = ".";
   const radioKey = () => (S() && S().keys && S().keys.radio) || ".";
 
@@ -199,7 +200,8 @@
     }
     startTrack(t, false);
   }
-  FM.next = function () { if (station().id !== "off") { crackle(0.25); startTrack(nextTrack(station()), false); } };
+  FM.next = function () { const id = station().id; if (id === "stream") { FM.stream.skip(1); return; } if (id !== "off") { crackle(0.25); startTrack(nextTrack(station()), false); } };
+  FM.prev = function () { if (station().id === "stream") FM.stream.skip(-1); else FM.next(); };
   FM.setStation = function (id, quiet) {
     const i = STATIONS.findIndex((s) => s.id === id); if (i < 0) return;
     FM.idx = i; S().radioStation = id; if (RJ.saveSettings) RJ.saveSettings(); else store.set("station", id);
@@ -210,6 +212,8 @@
     const st = station();
     failRun = 0;
     if (!quiet) crackle(0.45);
+    if (st.id !== "stream") FM.stream.stop();
+    if (st.id === "stream") { cur = null; clearTimeout(gap); if (el) el.pause(); FM.stream.start(); return; }
     if (st.id === "off") { cur = null; clearTimeout(gap); if (el) { el.pause(); } panel(st, null); return; }
     if (st.id === "mine") {
       loadLib().then(() => {
@@ -222,7 +226,7 @@
     startTrack(nextTrack(st), true);
   }
   FM._el = () => el;
-  FM.state = () => ({ rs: el ? el.readyState : -1, ns: el ? el.networkState : -1, err: el && el.error ? el.error.code : 0, src: el ? String(el.currentSrc).slice(-40) : "", station: station().id, track: cur && cur.t ? cur.t.t || cur.t.name : null, time: el ? el.currentTime : 0, paused: el ? el.paused : true, duck: duckNow, vol: gainNode ? gainNode.gain.value : el ? el.volume : 0, routed: !!gainNode });
+  FM.state = () => ({ stream: { ytState: FM.stream.ytState, title: FM.stream.title, msg: FM.stream.msg, links: FM.stream.links.length, sp: !!FM.stream.sp, ytVol: FM.stream.vol }, rs: el ? el.readyState : -1, ns: el ? el.networkState : -1, err: el && el.error ? el.error.code : 0, src: el ? String(el.currentSrc).slice(-40) : "", station: station().id, track: cur && cur.t ? cur.t.t || cur.t.name : null, time: el ? el.currentTime : 0, paused: el ? el.paused : true, duck: duckNow, vol: gainNode ? gainNode.gain.value : el ? el.volume : 0, routed: !!gainNode });
 
   /* ---------------- static between stations ---------------- */
   function crackle(dur) {
@@ -257,10 +261,11 @@
   }
   function tick() {
     hookDuck();
-    if (!el) return;
     const talking = duckHook || (window.speechSynthesis && speechSynthesis.speaking) || (RJ.audio && RJ.audio.voiceClipPlaying) || (RJ.companion && RJ.companion.channel && !!RJ.companion.channel().current);
     const target = talking ? 0.25 : 1;
     if (duckNow !== target) { const down = target < duckNow; duckNow = target; applyVol(down ? 0.12 : 0.45); }
+    streamTick();
+    if (!el) return;
     // a source that never answers (blocked host, dead connection) moves on to the next one
     if (cur && cur.at && el.readyState === 0 && performance.now() - cur.at > 6000) { cur.at = 0; tryNextSource(); return; }
     if (cur && el.src) {
@@ -276,7 +281,12 @@
   setInterval(tick, 120);
   document.addEventListener("visibilitychange", tick);
   // first gesture: a remembered station starts once the browser allows sound
-  const gesture = () => { if (station().id !== "off" && !cur && !gap) tune(true); else if (cur && el && el.paused && wantPlay()) playEl(); };
+  let autoTuned = false;
+  const gesture = () => {
+    const id = station().id;
+    if (id !== "off" && !autoTuned) { autoTuned = true; if (!cur && !gap) tune(true); }
+    else if (cur && el && el.paused && wantPlay()) playEl();
+  };
   ["pointerdown", "keydown", "touchend"].forEach((ev) => addEventListener(ev, gesture, { passive: true }));
   if (RJ.on) RJ.on("settings", () => { applyVol(); const id = S().radioStation || "off"; if (id !== station().id) FM.setStation(id, false); });
 
@@ -323,8 +333,8 @@ color:#ffd38a;font:600 12px/1.35 ui-monospace,Menlo,Consolas,monospace;letter-sp
     if (!p) { p = document.createElement("div"); p.id = "fm-panel"; p.setAttribute("role", "status"); p.setAttribute("aria-live", "polite"); document.body.appendChild(p); }
     const off = st.id === "off";
     p.classList.toggle("off", off);
-    const title = t ? t.t || t.name : "", artist = t ? (t.blob ? "My Music" : KM) : "";
-    p.innerHTML = `<div class="fq">📻 ${off ? "RADIO" : st.freq ? "FM " + esc(st.freq) : "LOCAL"}${off ? "" : " · " + esc(st.genre)}</div>` +
+    const title = t ? t.t || t.name : "", artist = t ? t.artist || (t.blob ? "My Music" : KM) : "";
+    p.innerHTML = `<div class="fq">📻 ${off ? "RADIO" : st.freq ? "FM " + esc(st.freq) : st.id === "stream" ? "WEB" : "LOCAL"}${off ? "" : " · " + esc(st.genre)}</div>` +
       `<div class="st">${esc(off ? "Radio off" : st.name)}<span class="bars"><i></i><i></i><i></i></span></div>` +
       (msg ? `<div class="tr">${esc(msg)}</div>` : t ? `<div class="tr">${esc(title)}</div><div class="ar">${esc(artist)}</div>` : "") +
       (off ? `<div class="ar">Press ${esc(RJ.keyLabel ? RJ.keyLabel(radioKey()) : radioKey())} to tune in</div>` : "");
@@ -402,6 +412,245 @@ color:#ffd38a;font:600 12px/1.35 ui-monospace,Menlo,Consolas,monospace;letter-sp
     };
     loadLib().then(draw); draw();
   };
+
+
+  /* ---------------- Streaming: the player's own YouTube / Spotify links, through the official embeds only ----------------
+   * Nothing is downloaded or proxied: YouTube plays in its IFrame Player (kept small but visible, as YouTube's embed rules
+   * ask), Spotify in its own embed. YouTube volume follows the radio volume and ducks under voices; Spotify has no volume
+   * API, so it plays at its own level. Hosts that block third-party frames (the Claude app) get a clear message. */
+  const SM = (FM.stream = { links: store.get("links", []), i: store.get("linkI", 0), msg: "", yt: null, ytState: -2, sp: null, token: 0, title: "", vol: -1 });
+  if (!Array.isArray(SM.links)) SM.links = [];
+  const WEB_ONLY = "Couldn't load the player here. Streaming works on the website version (with internet).";
+  const SP_NOTE = "Spotify: full songs need you logged in to Spotify in this browser; volume and ducking unavailable";
+  FM.parseLink = function (raw) {
+    let u; try { u = new URL(String(raw || "").trim()); } catch (e) { return null; }
+    if (!/^https?:$/.test(u.protocol)) return null;
+    const h = u.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
+    if (h === "youtu.be" || h === "youtube.com" || h === "youtube-nocookie.com") {
+      const list = u.searchParams.get("list");
+      let v = h === "youtu.be" ? u.pathname.slice(1) : u.searchParams.get("v") || (/^\/(?:embed|shorts|live)\/([\w-]{11})/.exec(u.pathname) || [])[1];
+      v = v && /^[\w-]{11}$/.test(v) ? v : null;
+      const okList = list && /^[\w-]{10,64}$/.test(list) ? list : null;
+      if (!v && !okList) return null;
+      return { kind: "yt", v, list: okList, url: u.href, label: okList ? "YouTube playlist" : "YouTube video" };
+    }
+    if (h === "open.spotify.com") {
+      const m = /^\/(?:intl-[\w-]+\/)?(playlist|album|track|artist|show|episode)\/([A-Za-z0-9]{22})/.exec(u.pathname);
+      if (!m) return null;
+      return { kind: "sp", type: m[1], id: m[2], url: u.href, label: "Spotify " + m[1] };
+    }
+    return null;
+  };
+  SM.save = () => { store.set("links", SM.links); store.set("linkI", SM.i); };
+  FM.addLink = function (raw) {
+    const p = FM.parseLink(raw);
+    if (!p) return "Paste a YouTube video or playlist link, or a Spotify playlist or album link";
+    const at = SM.links.findIndex((l) => l.url === p.url);
+    if (at >= 0) SM.links.splice(at, 1);
+    SM.links.unshift({ url: p.url, label: p.label });
+    if (SM.links.length > 5) SM.links.length = 5;
+    SM.i = 0; SM.save(); redrawLinks();
+    if (station().id === "stream") SM.start(); else FM.setStation("stream");
+    return "";
+  };
+  FM.removeLink = function (i) {
+    if (!SM.links[i]) return;
+    SM.links.splice(i, 1);
+    if (SM.i >= SM.links.length) SM.i = 0;
+    SM.save(); redrawLinks();
+    if (station().id === "stream") SM.start();
+  };
+  FM.playLink = function (i) { if (!SM.links[i]) return; SM.i = i; SM.save(); if (station().id === "stream") SM.start(); else FM.setStation("stream"); };
+  function addScript(src) { const s = document.createElement("script"); s.src = src; s.async = true; document.head.appendChild(s); return s; }
+  let ytP = null, spP = null;
+  function ytApi() {
+    if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
+    if (ytP) return ytP;
+    ytP = new Promise((res, rej) => {
+      const prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = function () { try { if (prev) prev(); } catch (e) { /* none */ } res(window.YT); };
+      try { addScript("https://www.youtube.com/iframe_api").onerror = () => rej(new Error("blocked")); } catch (e) { rej(e); }
+      setTimeout(() => rej(new Error("timeout")), 12000);
+    });
+    ytP.catch(() => { ytP = null; });
+    return ytP;
+  }
+  function spApi() {
+    if (SM.spApi) return Promise.resolve(SM.spApi);
+    if (spP) return spP;
+    spP = new Promise((res, rej) => {
+      window.onSpotifyIframeApiReady = (api) => { SM.spApi = api; res(api); };
+      try { addScript("https://open.spotify.com/embed/iframe-api/v1").onerror = () => rej(new Error("blocked")); } catch (e) { rej(e); }
+      setTimeout(() => rej(new Error("timeout")), 12000);
+    });
+    spP.catch(() => { spP = null; });
+    return spP;
+  }
+  function failStream(token, why) {
+    if (token !== SM.token) return;
+    console.warn("Streaming unavailable:", why);
+    SM.msg = WEB_ONLY; SM.ytState = -2; drawDock();
+    panel(station(), null, "Streaming works on the website version");
+  }
+  function mediaBox() { const m = document.getElementById("fm-media"); if (!m) return null; m.innerHTML = ""; const d = document.createElement("div"); m.appendChild(d); return d; }
+  SM.start = function () {
+    SM.stop();
+    const token = SM.token, L = SM.links[SM.i] || SM.links[0];
+    drawDock(true);
+    if (!L) { SM.msg = "Paste a YouTube or Spotify link below to start."; drawDock(); panel(station(), null, "Add a YouTube or Spotify link"); return; }
+    const p = FM.parseLink(L.url);
+    if (!p) { SM.msg = "That saved link isn't valid any more."; drawDock(); return; }
+    SM.msg = "Loading " + p.label + "…"; drawDock();
+    panel(station(), null, p.label);
+    const guard = setTimeout(() => { if (token === SM.token && !SM.ready) failStream(token, "no answer"); }, 15000);
+    if (p.kind === "yt") {
+      ytApi().then((YT) => {
+        if (token !== SM.token) return;
+        const host = mediaBox(); if (!host) return;
+        const vars = { autoplay: 1, controls: 1, playsinline: 1, rel: 0, modestbranding: 1 };
+        if (p.list) { vars.listType = "playlist"; vars.list = p.list; }
+        try {
+          SM.yt = new YT.Player(host, {
+            width: 280, height: 158, videoId: p.v || undefined, playerVars: vars,
+            events: {
+              onReady: (e) => { if (token !== SM.token) return; clearTimeout(guard); SM.ready = true; SM.msg = ""; SM.vol = -1; ytVol(); if (wantPlay()) { try { e.target.playVideo(); } catch (x) { /* none */ } } drawDock(); },
+              onStateChange: (e) => {
+                if (token !== SM.token) return;
+                SM.ytState = e.data;
+                if (e.data === 1) {
+                  SM.msg = "";
+                  const d = e.target.getVideoData ? e.target.getVideoData() : null;
+                  if (d && d.title && d.title !== SM.title) { SM.title = d.title; panel(station(), { t: d.title, artist: (d.author || "YouTube") + " · YouTube" }); }
+                  drawDock();
+                }
+                if (e.data === 0 && !p.list) SM.skip(1);   // a single video ended: on to the next saved link
+              },
+              onError: (e) => {
+                if (token !== SM.token) return;
+                SM.msg = { 2: "That YouTube link isn't valid.", 5: "This video can't play in this browser.", 100: "Video not found or private.", 101: "The owner doesn't allow this video to play on other sites.", 150: "The owner doesn't allow this video to play on other sites." }[e.data] || "YouTube couldn't play this.";
+                drawDock();
+                if (p.list) setTimeout(() => { if (token === SM.token && SM.yt) try { SM.yt.nextVideo(); } catch (x) { /* none */ } }, 1500);
+              }
+            }
+          });
+        } catch (e) { failStream(token, e && e.message); }
+      }, (e) => failStream(token, e && e.message));
+    } else {
+      spApi().then((api) => {
+        if (token !== SM.token) return;
+        const host = mediaBox(); if (!host) return;
+        try {
+          api.createController(host, { uri: "spotify:" + p.type + ":" + p.id, width: "100%", height: 80 }, (ctrl) => {
+            if (token !== SM.token) { try { ctrl.destroy(); } catch (x) { /* none */ } return; }
+            SM.sp = ctrl; SM.msg = SP_NOTE; drawDock();
+            ctrl.addListener("ready", () => { if (token !== SM.token) return; clearTimeout(guard); SM.ready = true; if (wantPlay()) try { ctrl.play(); } catch (x) { /* none */ } });
+            ctrl.addListener("playback_update", (ev) => { SM.spPaused = !!(ev && ev.data && ev.data.isPaused); });
+          });
+        } catch (e) { failStream(token, e && e.message); }
+      }, (e) => failStream(token, e && e.message));
+    }
+  };
+  SM.stop = function () {
+    SM.token++; SM.ready = false; SM.ytState = -2; SM.title = ""; SM.vol = -1;
+    if (SM.yt) { try { SM.yt.destroy(); } catch (e) { /* none */ } SM.yt = null; }
+    if (SM.sp) { try { SM.sp.destroy(); } catch (e) { /* none */ } SM.sp = null; }
+    const m = document.getElementById("fm-media"); if (m) m.innerHTML = "";
+    if (station().id !== "stream") { const d = document.getElementById("fm-dock"); if (d) d.remove(); if (document.body) document.body.classList.remove("fm-docked"); }
+  };
+  SM.skip = function (dir) {
+    if (SM.yt && SM.ready) {
+      const pl = SM.yt.getPlaylist ? SM.yt.getPlaylist() : null;
+      if (pl && pl.length > 1) { try { if (dir > 0) SM.yt.nextVideo(); else SM.yt.previousVideo(); } catch (e) { /* none */ } return; }
+    }
+    if (SM.links.length > 1) { SM.i = (SM.i + dir + SM.links.length) % SM.links.length; SM.save(); }
+    SM.start();
+  };
+  function ytVol() {
+    if (!SM.yt || !SM.ready) return;
+    const v = S().muted ? 0 : Math.round(100 * Math.max(0, Math.min(1, (S().radioVol == null ? 0.6 : S().radioVol) * duckNow * (S().master == null ? 1 : S().master))));
+    if (v === SM.vol) return;
+    SM.vol = v; try { SM.yt.setVolume(v); } catch (e) { /* none */ }
+  }
+  function streamTick() {
+    if (station().id !== "stream") return;
+    const on = wantPlay();
+    if (SM.yt && SM.ready) {
+      ytVol();
+      const st = SM.ytState;
+      try {
+        if (on && (st === 2 || st === 5 || st === -1) && !SM.ytHeld) SM.yt.playVideo();
+        if (!on && (st === 1 || st === 3)) { SM.yt.pauseVideo(); SM.ytHeld = false; }
+      } catch (e) { /* none */ }
+    }
+    if (SM.sp && SM.ready) {
+      try {
+        if (!on && SM.spPaused === false) { SM.sp.pause(); SM.spAuto = true; }
+        else if (on && SM.spAuto) { SM.spAuto = false; SM.sp.resume(); }
+      } catch (e) { /* none */ }
+    }
+  }
+  /* the streaming dock: the small player, next/previous, the saved links and an "Add link" field (shown on this station) */
+  function linksHTML(id) {
+    return `<div class="fm-add"><input type="url" inputmode="url" placeholder="Paste a YouTube or Spotify link" id="${id}-in" aria-label="YouTube or Spotify link" maxlength="400"><button class="ghost small" id="${id}-add">Add link</button></div>
+<div class="fm-msg" id="${id}-msg"></div>
+${SM.links.length ? `<ol class="fm-links">${SM.links.map((l, i) => `<li class="${i === SM.i ? "cur" : ""}"><button class="ghost small fm-play" data-fm-play="${i}" title="${esc(l.url)}">${i === SM.i ? "▶ " : ""}${esc(l.label)}<span class="u">${esc(l.url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 34))}</span></button><button class="ghost small" data-fm-rm="${i}" aria-label="Remove link">✕</button></li>`).join("")}</ol>` : ""}
+<div class="note">Up to 5 links, saved in this browser. Plays through YouTube's and Spotify's own players; nothing is downloaded.</div>`;
+  }
+  function bindLinks(box, id) {
+    const keep = (e) => e.stopPropagation();   // typing a link must not fly the jet
+    const inp = box.querySelector("#" + id + "-in"), add = box.querySelector("#" + id + "-add"), msg = box.querySelector("#" + id + "-msg");
+    ["keydown", "keyup", "keypress"].forEach((ev) => inp.addEventListener(ev, keep));
+    const go = () => {
+      const v = inp.value; inp.value = "";
+      const err = FM.addLink(v);
+      if (err) { const i2 = box.querySelector("#" + id + "-in") || inp, m2 = box.querySelector("#" + id + "-msg") || msg; i2.value = v; m2.textContent = err; }
+    };
+    add.addEventListener("click", go);
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } if (e.key === "Escape") inp.blur(); });
+    box.querySelectorAll("[data-fm-play]").forEach((b) => b.addEventListener("click", () => FM.playLink(+b.dataset.fmPlay)));
+    box.querySelectorAll("[data-fm-rm]").forEach((b) => b.addEventListener("click", () => FM.removeLink(+b.dataset.fmRm)));
+  }
+  let setBox = null;
+  function redrawLinks() {
+    if (setBox && document.body.contains(setBox)) { setBox.innerHTML = linksHTML("fm-ss"); bindLinks(setBox, "fm-ss"); }
+    drawDock();
+  }
+  /** Settings ▸ Audio: the streaming links (ui.js gives us the container). */
+  FM.mountStream = function (box) { if (!box) return; css(); streamCss(); setBox = box; redrawLinks(); };
+  function streamCss() {
+    if (document.getElementById("fm-css2")) return;
+    const s = document.createElement("style"); s.id = "fm-css2";
+    s.textContent = `#fm-dock{position:fixed;left:12px;top:64px;z-index:61;width:300px;max-width:calc(100vw - 24px);padding:8px 10px;border-radius:10px;background:rgba(10,12,11,.9);border:1px solid rgba(255,190,80,.35);color:#f3ead8;font:12px/1.35 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+#fm-dock .hd{display:flex;align-items:center;gap:6px;color:#ffb84a;font:600 12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.05em}#fm-dock .hd .sp{flex:1}
+#fm-dock button{font-size:11px;padding:3px 7px}#fm-dock .body{margin-top:6px}#fm-dock.min .body{display:none}
+#fm-media{margin-top:6px;min-height:0}#fm-media iframe{display:block;border:0;border-radius:6px;max-width:100%}
+.fm-add{display:flex;gap:6px;margin-top:6px}.fm-add input{flex:1;min-width:0;padding:4px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:inherit;font-size:12px}
+.fm-msg{margin-top:4px;color:#ffd38a;font-size:11px;min-height:0}.fm-links{list-style:none;margin:6px 0 0;padding:0}.fm-links li{display:flex;gap:4px;margin:2px 0}.fm-links .fm-play{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-links .u{display:block;opacity:.55;font-size:10px}.fm-links li.cur .fm-play{border-color:rgba(255,184,74,.6)}#fm-dock .note,#fm-stream-set .note{font-size:10px;opacity:.6;margin-top:4px}
+body.fm-docked #fm-panel{left:326px}
+@media (pointer:coarse){body.fm-docked #fm-panel{left:14px;top:auto;bottom:90px;transform:translate(-120%,0)}body.fm-docked #fm-panel.on{transform:none}#fm-dock{top:auto;bottom:auto;top:8px;left:50%;transform:translateX(-50%)}}`;
+    document.head.appendChild(s);
+  }
+  function drawDock(make) {
+    if (station().id !== "stream" || !document.body) return;
+    css(); streamCss();
+    let d = document.getElementById("fm-dock");
+    if (!d) {
+      if (!make) return;
+      d = document.createElement("div"); d.id = "fm-dock"; d.setAttribute("role", "region"); d.setAttribute("aria-label", "Streaming radio");
+      d.innerHTML = `<div class="hd">📻 STREAMING<span class="sp"></span><button class="ghost small" id="fm-prev" aria-label="Previous">⏮</button><button class="ghost small" id="fm-nx" aria-label="Next">⏭</button><button class="ghost small" id="fm-min" aria-label="Show or hide links">–</button></div>
+<div id="fm-media"></div><div class="fm-msg" id="fm-dmsg"></div><div class="body" id="fm-dbody"></div>`;
+      document.body.appendChild(d); document.body.classList.add("fm-docked");
+      d.querySelector("#fm-prev").addEventListener("click", () => SM.skip(-1));
+      d.querySelector("#fm-nx").addEventListener("click", () => SM.skip(1));
+      d.querySelector("#fm-min").addEventListener("click", () => { d.classList.toggle("min"); store.set("dockMin", d.classList.contains("min")); });
+      if (store.get("dockMin", false)) d.classList.add("min");
+    }
+    d.querySelector("#fm-dmsg").textContent = SM.msg || (SM.title ? "♪ " + SM.title : "");
+    const body = d.querySelector("#fm-dbody"), had = body.querySelector("#fm-dk-in"), val = had ? had.value : "", focused = had && document.activeElement === had;
+    body.innerHTML = linksHTML("fm-dk"); bindLinks(body, "fm-dk");
+    const ni = body.querySelector("#fm-dk-in"); ni.value = val; if (focused) ni.focus();
+  }
 
   /* ---------------- touch button ---------------- */
   function touchBtn() {
