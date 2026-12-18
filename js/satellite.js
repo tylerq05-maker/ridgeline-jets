@@ -108,7 +108,7 @@
       SAT.loading = null;
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
-      const r = RJ.world && RJ.world.renderer; tex.anisotropy = r && r.capabilities ? Math.min(16, r.capabilities.getMaxAnisotropy()) : 1;
+      const r = RJ.world && RJ.world.renderer; tex.anisotropy = r && r.capabilities ? Math.min(8, r.capabilities.getMaxAnisotropy()) : 1;
       unload();
       SAT.active = { id, tex, f }; SAT.U.satTex.value = tex; affine(f, M); fadeT = 0;
       SAT.stats.loads++; SAT.stats.ms = Math.round(performance.now() - t0);
