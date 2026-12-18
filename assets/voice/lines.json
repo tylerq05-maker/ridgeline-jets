@@ -1,0 +1,33 @@
+{
+  "_note": "Voice-acted radio lines generated with CellCog (AI voices; CellCog terms allow use in a public game, no attribution required). Dry recordings: the game adds its own radio filter.",
+  "voices": { "arthur": "Arthur, onboard AI co-pilot: calm British male", "v2": "Viper 2: aggressive, cocky American male", "v3": "Viper 3: composed, tactical American female", "v4": "Viper 4: gravelly veteran American male" },
+  "lines": {
+    "arthur_missile_inbound": "Missile inbound, sir! Break, break!",
+    "arthur_bandit_six": "Bandit on your six, sir!",
+    "arthur_two_bandits": "Two bandits, on the nose.",
+    "arthur_splash_one": "Splash one. Nicely done, sir.",
+    "arthur_were_hit": "We're hit, sir! Damage is heavy.",
+    "arthur_lock": "Lock acquired. Take the shot.",
+    "arthur_cleared_land": "Tower clears us to land, sir. Gear down.",
+    "arthur_great_landing": "Lovely landing, sir. Couldn't have done it better myself.",
+    "arthur_beast_sighted": "Sir... something enormous just surfaced.",
+    "v2_copy_forming": "Two, copy. Forming up.",
+    "v2_engaging": "Two, engaging!",
+    "v2_covering_six": "Two, I've got your six.",
+    "v2_splash": "Splash one! Did you see that?",
+    "v2_rejoining": "Two, rejoining.",
+    "v2_race_ready": "Two, ready to race. Try to keep up, lead.",
+    "v2_pulling_ahead": "I'm pulling ahead!",
+    "v2_race_win": "Ha! Drinks are on you tonight.",
+    "v3_copy_forming": "Three, copy. Forming up.",
+    "v3_engaging": "Three, tally. Engaging.",
+    "v3_covering_six": "Three, covering your six.",
+    "v3_splash": "Splash one. Target destroyed.",
+    "v3_clear": "You're clear, lead. Returning to formation.",
+    "v3_race_ready": "Three, ready to race.",
+    "v4_copy_forming": "Four, copy. Forming up.",
+    "v4_engaging": "Four, in. Engaging.",
+    "v4_splash": "Splash one. Still got it.",
+    "v4_cant_keep_up": "Four here. Can't keep up at this speed, lead. I'll rejoin when you slow down."
+  }
+}
