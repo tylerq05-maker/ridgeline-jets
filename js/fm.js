@@ -108,7 +108,7 @@
   function sources(t) {
     if (t.blob) return [{ blob: t.blob }];
     const p = "assets/music/" + t.f + ".mp3";
-    return [{ url: p }, { b64: p }, { url: CDN + p }];
+    return [{ url: p }, { b64: p }].concat(FM.cdnDead ? [] : [{ url: CDN + p, cdn: true }]);
   }
   const getText = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); });
   function b64Blob(p) {
@@ -122,14 +122,16 @@
   function setBlob(b) { if (blobUrl) URL.revokeObjectURL(blobUrl); blobUrl = URL.createObjectURL(b); return blobUrl; }
   function tryNextSource() {
     const c = cur; if (!c) return;
+    const prev = c.srcs[c.si - 1]; if (prev && prev.cdn) FM.cdnDead = true;   // blocked here: don't wait on it again
     const s = c.srcs[c.si++];
     if (!s) { trackFailed(); return; }
-    const go = (u) => { if (cur !== c) return; el.src = u; el.load(); if (wantPlay()) playEl(); };
+    const go = (u) => { if (cur !== c) return; c.at = performance.now(); el.src = u; el.load(); if (wantPlay()) playEl(); };
     if (s.blob) go(setBlob(s.blob));
     else if (s.url) go(s.url);
     else b64Blob(s.b64).then((b) => go(setBlob(b)), () => { if (cur === c) tryNextSource(); });
   }
   function trackFailed() {
+    if (cur && cur.t) cur.t.dead = true;   // not available on this host: skipped from now on
     cur = null; failRun++;
     const st = station(), n = st.id === "mine" ? FM.lib.length : st.tracks.length;
     if (failRun >= Math.max(1, n)) { panel(st, null, "Off the air: no tracks could be loaded here"); return; }
@@ -153,8 +155,11 @@
       o = order[st.id] = { q, i: 0, last: o && o.last };
     }
     if (st.id === "mine" && !FM.shuffle) { o.q = list.map((_, i) => i); }
-    const k = o.q[o.i++ % o.q.length]; o.last = k;
-    return list[k];
+    for (let n = 0; n < o.q.length; n++) {
+      const k = o.q[o.i++ % o.q.length];
+      if (!list[k].dead || n === o.q.length - 1) { o.last = k; return list[k]; }
+    }
+    return list[0];
   }
   function startTrack(t, live) {
     clearTimeout(gap); gap = null;
@@ -256,13 +261,15 @@
     const talking = duckHook || (window.speechSynthesis && speechSynthesis.speaking) || (RJ.audio && RJ.audio.voiceClipPlaying) || (RJ.companion && RJ.companion.channel && !!RJ.companion.channel().current);
     const target = talking ? 0.25 : 1;
     if (duckNow !== target) { const down = target < duckNow; duckNow = target; applyVol(down ? 0.12 : 0.45); }
+    // a source that never answers (blocked host, dead connection) moves on to the next one
+    if (cur && cur.at && el.readyState === 0 && performance.now() - cur.at > 6000) { cur.at = 0; tryNextSource(); return; }
     if (cur && el.src) {
       if (wantPlay()) {
         if (el.paused && !gap) playEl();
         // stall watchdog: a track that stops moving for 8 s (lost connection, a host without range requests) is skipped
         const now = performance.now();
         if (gap || el.paused || el.ended || el.currentTime !== stall.t) { stall.t = el.currentTime; stall.at = now; }
-        else if (now - stall.at > 8000) { stall.at = now; console.warn("radio: track stalled, skipping"); betweenSongs(); }
+        else if (now - stall.at > 8000) { stall.at = now; console.warn("radio: track stalled, skipping"); startTrack(nextTrack(station()), false); }
       } else { stall.at = performance.now(); if (!el.paused) el.pause(); }
     }
   }
