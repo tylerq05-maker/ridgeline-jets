@@ -554,6 +554,12 @@
       h += row("Music", "Cinematic military score on the menus and in the hangar, and each beast's own boss theme in Beast Hunt. Other flying has no music.", range("musicVol", 0, 1, 0.05));
       h += row("Menu soundtrack", RJ.settings.musicTrack ? "Playing your track: " + RJ.settings.musicTrack + " (stored in this browser only)" : "\"Scramble\", Jet City's original score. You can use your own music file (one you have the rights to) instead.",
         `<label class="ghost small" style="cursor:pointer">Use my own track<input type="file" accept="audio/*" id="mus-file" hidden></label>${RJ.settings.musicTrack ? ` <button class="ghost small" id="mus-reset">Back to original score</button>` : ""} <span class="hint" id="mus-out"></span>`);
+      if (RJ.fm) {
+        h += row("Cockpit radio", "Music stations while you fly. Press " + RJ.keyLabel(RJ.settings.keys.radio || ".") + " (or the FM button on touch screens) to change station. Ducks under Arthur and radio calls.",
+          chipCtl("radioStation", RJ.fm.STATIONS.map((s) => [s.id, s.id === "off" ? "Off" : s.name])));
+        h += row("Radio volume", null, range("radioVol", 0, 1, 0.05));
+        h += row("My Music", "Play songs you own on the My Music station: MP3, M4A, OGG, WAV.", `<div id="fm-mylib"></div>`);
+      }
       const scSt = RJ.audio.scStatus ? RJ.audio.scStatus() : "";
       h += row("Play from SoundCloud", scSt === "fail" ? RJ.audio.scWhy() + " The menus use the track above until you save a link that works." :
         RJ.settings.musicSC ? "Plays in SoundCloud's own player in the corner of the menus, and pauses while you fly. Needs internet. If it doesn't start, press play on that player." :
@@ -607,6 +613,7 @@
       const mf = $("mus-file"), mr = $("mus-reset");
       if (mf) mf.addEventListener("change", () => { const f = mf.files && mf.files[0]; if (!f) return; $("mus-out").textContent = "Loading…"; RJ.audio.setMusicTrack(f).then(UI.renderSettings, () => { $("mus-out").textContent = "That file can't be played. Try an MP3, M4A, OGG or WAV."; }); });
       if (mr) mr.addEventListener("click", () => RJ.audio.setMusicTrack(null).then(UI.renderSettings));
+      if (RJ.fm && $("fm-mylib")) RJ.fm.mountLib($("fm-mylib"));
       const su = $("sc-url");
       $("sc-save").addEventListener("click", () => {
         const u = su.value.trim();
