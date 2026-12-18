@@ -247,4 +247,7 @@ window.RJ = window.RJ || {};
   input.touchEdges = new Set();
 
   RJ.isTouch = matchMedia("(pointer: coarse)").matches;
+  /** Anisotropic filtering level for ground, runway and aircraft textures: the GPU's maximum on Ultra, 8x below
+   * (16x measured ~40% slower than 8x on low, flat city views in software rendering; 8x keeps most of the sharpness). */
+  RJ.aniso = (r) => { r = r || (RJ.world && RJ.world.renderer) || RJ.renderer; const mx = r && r.capabilities ? r.capabilities.getMaxAnisotropy() : 4; return Math.max(1, Math.min(RJ.settings.quality === "ultra" ? 16 : 8, mx)); };
 })(window.RJ);

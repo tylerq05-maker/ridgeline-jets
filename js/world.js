@@ -736,7 +736,7 @@
     g.fillStyle = PAINT;
     g.fillRect(1 * mx, 0, 0.9 * mx, H2); g.fillRect(W2 - 1.9 * mx, 0, 0.9 * mx, H2);
     for (const y0 of [0, 60]) g.fillRect(W2 / 2 - 0.45 * mx, y0 * my, 0.9 * mx, 36 * my);
-    const t = new THREE.CanvasTexture(c); t.anisotropy = 16; return t;
+    const t = new THREE.CanvasTexture(c); t.anisotropy = RJ.aniso(); return t;
   }
   // threshold / touchdown section: threshold at the canvas bottom, junction with the middle at the top
   function runwayEndTex(num, len) {
@@ -758,7 +758,7 @@
     for (const sd of [-1, 1]) g.fillRect(W2 / 2 + sd * 9.5 * mx - 5 * mx, Y(400), 10 * mx, 50 * my);
     // centreline: dashes phased from the junction so they continue into the middle tiles
     for (let s = 0; s < len; s += 60) { const top = s, bot = Math.min(s + 36, len - 90); if (bot > top) g.fillRect(W2 / 2 - 0.45 * mx, top * my, 0.9 * mx, (bot - top) * my); }
-    const t = new THREE.CanvasTexture(c); t.anisotropy = 16; return t;
+    const t = new THREE.CanvasTexture(c); t.anisotropy = RJ.aniso(); return t;
   }
   function shoulderTex() {
     const c = document.createElement("canvas"); c.width = 64; c.height = 512; const g = c.getContext("2d");
