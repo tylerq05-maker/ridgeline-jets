@@ -89,6 +89,8 @@
   /** One radio line, spoken on the shared speech channel (squelch + radio voice) and written to the feed. */
   function say(who, text, o) {
     o = o || {};
+    // a line with its own recording (assets/voice) is always voiced, and as an answer rather than droppable chatter
+    if (!o.chatter && RJ.companion && RJ.companion.vpack && RJ.companion.vpack.match(text, who)) o = Object.assign({}, o, { pri: Math.max(o.pri || 2, 2), voice: true });
     if (RJ.radio && RJ.radio.call) RJ.radio.call(who, text, { pri: o.pri || 2, voice: o.voice !== false });
     else if (RJ.ui && RJ.ui.feed) RJ.ui.feed(`📻 ${who}: ${text}`, "b");
   }
@@ -298,7 +300,7 @@
     if (ac.target && ac.target.alive) {
       if (!s.engaged || s.engaged !== ac.target) {
         s.engaged = ac.target;
-        if (ready("eng-" + s.n, 7) && SQ.order !== "form") say(cs(p), pick(["I've got the bandit.", `Engaging ${RJ.AIRCRAFT[ac.target.id] ? RJ.AIRCRAFT[ac.target.id].short : "bandit"}.`, "Tally, engaging.", `${cs(p)}, engaged.`, "He's mine, lead."]), { pri: 1, voice: Math.random() < 0.6 });
+        if (ready("eng-" + s.n, 7) && SQ.order !== "form") say(cs(p), (p.sq.n >= 2 && p.sq.n <= 4 && Math.random() < 0.5 ? ["", "", "Two, engaging!", "Three, tally. Engaging.", "Four, in. Engaging."][p.sq.n] : pick(["I've got the bandit.", `Engaging ${RJ.AIRCRAFT[ac.target.id] ? RJ.AIRCRAFT[ac.target.id].short : "bandit"}.`, "Tally, engaging.", `${cs(p)}, engaged.`, "He's mine, lead."])), { pri: 1, voice: Math.random() < 0.6, chatter: true });
       }
       return false;
     }
@@ -368,10 +370,10 @@
     const top = topSpeed(ac), lspd = L.speed || L.vel.length();
     if (!s.lagging && lspd > top * 1.01 && d > 400 && _err.dot(s.slotVel) > 0) {
       s.lagging = true;
-      say(cs(p), pick([`${cs(p)}, I can't keep up, lead. ${RJ.AIRCRAFT[ac.id].short} is maxed out.`, `Lead, ${cs(p)}, you're too fast for me. Falling behind.`, `${cs(p)}, full power and still losing you. I'll rejoin when you slow down.`]), { pri: 2, voice: true });
+      say(cs(p), p.sq.n === 4 ? "Four here. Can't keep up at this speed, lead. I'll rejoin when you slow down." : pick([`${cs(p)}, I can't keep up, lead. ${RJ.AIRCRAFT[ac.id].short} is maxed out.`, `Lead, ${cs(p)}, you're too fast for me. Falling behind.`, `${cs(p)}, full power and still losing you. I'll rejoin when you slow down.`]), { pri: 2, voice: true });
     } else if (s.lagging && lspd < top * 0.95) {
       s.lagging = false; s.joined = false;
-      say(cs(p), pick([`${cs(p)}, closing now. Rejoining.`, "Thanks for slowing down, lead. Coming back in.", `${cs(p)}, catching up.`]), { pri: 1, voice: true });
+      say(cs(p), p.sq.n === 2 ? "Two, rejoining." : pick([`${cs(p)}, closing now. Rejoining.`, "Thanks for slowing down, lead. Coming back in.", `${cs(p)}, catching up.`]), { pri: 1, voice: true });
     }
     // radio: in position
     if (!s.joined && d < 140) {
@@ -429,7 +431,11 @@
         : [["Negative contact, lead. No hostiles on radar. Holding formation, weapons free."], ["Two, nothing on scope."], ["Three."]],
       attack: [[`Copy, engaging your target.`, `Roger, going for ${pl.target ? shortOf(pl.target) : "him"}.`], ["Two, in on your target."], ["Three, supporting."]]
     }[order];
-    chorus((p, i) => pick(L[Math.min(i, L.length - 1)]));
+    // wingmen 2-4 answer in their own recorded words (assets/voice); others keep the generic lines
+    const REC = { form: { 2: "Two, copy. Forming up.", 3: "Three, copy. Forming up.", 4: "Four, copy. Forming up." },
+      cover: hostiles.length ? { 2: "Two, I've got your six.", 3: "Three, covering your six." } : {},
+      engage: hostiles.length ? { 2: "Two, engaging!", 3: "Three, tally. Engaging.", 4: "Four, in. Engaging." } : {} }[order] || {};
+    chorus((p, i) => REC[p.sq.n] || pick(L[Math.min(i, L.length - 1)]));
     RJ.ui.flash({ form: "FORM UP", cover: "DEFEND ME", engage: "ENGAGE HOSTILES", attack: "ATTACK MY TARGET" }[order], null, 1.4);
     RJ.emit && RJ.emit("wingOrderSq", { order });
     return true;
@@ -687,7 +693,7 @@
       }
       if (r.t > 2.5 && r.okT > 1.2) {
         r.phase = "ready"; r.t = 0;
-        w.forEach((p, i) => later(i * 0.75, () => { if (p.ac.alive) say(cs(p), i % 2 ? pick([`${numWord(p.sq.n)}, holding position.`, `${numWord(p.sq.n)}, set.`]) : pick([`${cs(p)}, ready to race.`, `${cs(p)}, in position. Ready.`]), { pri: 1, voice: i < 3 }); }));
+        w.forEach((p, i) => later(i * 0.75, () => { if (p.ac.alive) say(cs(p), p.sq.n === 2 ? "Two, ready to race. Try to keep up, lead." : p.sq.n === 3 ? "Three, ready to race." : i % 2 ? pick([`${numWord(p.sq.n)}, holding position.`, `${numWord(p.sq.n)}, set.`]) : pick([`${cs(p)}, ready to race.`, `${cs(p)}, in position. Ready.`]), { pri: 1, voice: i < 3 }); }));
         r.readyT = w.length * 0.75 + 0.8;
       }
     } else if (r.phase === "ready") {
@@ -736,7 +742,7 @@
       // overtakes, for the radio
       const order = ranks(r), pi = order.indexOf(pl);
       if (r.lastPi != null && pi !== r.lastPi && r.t > 4) {
-        if (pi > r.lastPi) { const by = w.find((p) => p.ac === order[pi - 1]); if (by && ready("pass-" + by.sq.n, 10)) say(cs(by), pick(["Passing on your left, lead!", "See ya!", "Coming through!", "Excuse me, lead."]), { pri: 1 }); }
+        if (pi > r.lastPi) { const by = w.find((p) => p.ac === order[pi - 1]); if (by && ready("pass-" + by.sq.n, 10)) say(cs(by), pick(["Passing on your left, lead!", "See ya!", "Coming through!", "Excuse me, lead.", "I'm pulling ahead!"]), { pri: 1 }); }
         else { const vic = w.find((p) => p.ac === order[pi + 1]); if (vic && ready("passed-" + vic.sq.n, 10)) say(cs(vic), pick(["Nice move, lead.", "Hey! Where did you come from?", "Okay, okay, I see you."]), { pri: 1, voice: Math.random() < 0.6 }); }
       }
       r.lastPi = pi;
@@ -944,8 +950,8 @@
       SQ.clearT = (SQ.clearT || 0) + 0.5;
       if (SQ.clearT > 5) {
         SQ.contact = false; SQ.seen.clear();
-        const p = w[0];
-        if (SQ.order !== "form") say(cs(p), pick(["You're clear, lead. Returning to formation.", "Scope's clean. Rejoining.", `Area's clear. ${SQ.cfg().call} flight rejoining.`]), { pri: 2 });
+        const p = w.find((q) => q.sq.n === 3) || w[0]; // Three makes the all-clear call when he's flying (recorded line)
+        if (SQ.order !== "form") say(cs(p), p.sq.n === 3 ? "You're clear, lead. Returning to formation." : pick(["You're clear, lead. Returning to formation.", "Scope's clean. Rejoining.", `Area's clear. ${SQ.cfg().call} flight rejoining.`]), { pri: 2 });
         if (SQ.order === "engage" || SQ.order === "attack") SQ.setOrder("cover", true);
       }
     }

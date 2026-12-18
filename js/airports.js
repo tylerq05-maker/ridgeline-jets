@@ -342,6 +342,8 @@
     const ap = AP.cur;
     if (!ap || ap.along < 300 || ap.along > 9000 || Math.abs(ap.lat) > 900) return;
     const k = ap.a.id + ap.e.num;
+    // gear still up on a long final: tower clears you and Arthur relays it with a reminder (recorded line)
+    if (!pl.gearDown && !said["ctl" + k] && ap.along > 4500) { said["ctl" + k] = performance.now(); said["gw" + k] = 0; tower(ap.a, `${ap.a.short} Tower, runway ${ap.e.num}, ${AP.windText()}, cleared to land.`); setTimeout(() => { if (!pl.gearDown && pl.alive) arthur("Tower clears us to land, sir. Gear down."); }, 3500); }
     if (pl.gearDown && !said["ctl" + k]) { said["ctl" + k] = performance.now(); said["gw" + k] = 0; tower(ap.a, `${ap.a.short} Tower, runway ${ap.e.num}, ${AP.windText()}, cleared to land.`); }
     if (!pl.gearDown && ap.along < 4500 && pl.agl < 500 && !said["gw" + k]) { said["gw" + k] = 1; arthur("Check your gear! We're on short final with the wheels up."); }
   }

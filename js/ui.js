@@ -589,6 +589,7 @@
       h += row("Gamepad rumble", "Hits, near misses, blasts and the gun shake your controller", toggle("rumble"));
       h += row("Adaptive enemies", "Dogfight pilots get sharper while you keep winning and ease off when you keep losing", toggle("adaptive"));
       h += row("Radio voices", "Wingmen and bandits speak their radio calls (always written in the feed)", toggle("radioVoice"));
+      h += row("Recorded voices", "Arthur and wingmen Two, Three and Four use voice-acted recordings for their stock calls (radio voices generated with CellCog); off uses the browser voice for everything", toggle("voicePack"));
       h += row("Speed units", "Mach is always shown", chipCtl("units", [["mph", "MPH"], ["kt", "Knots"], ["kmh", "km/h"]]));
       h += row("Show HUD", null, toggle("hud"));
       h += row("Challenge ghosts", `Your best run flown as a translucent jet (${RJ.keyLabel(RJ.settings.keys.ghost)} toggles in flight)`, toggle("ghosts"));

@@ -2401,7 +2401,7 @@
             BB().look(P, Q, from, center().clone().add(V3(0, emerge === "sky" ? 0 : H * 0.15 * k, 0)));
             return 44 - 4 * k;
           } },
-        { dur: 3.6, start: () => { this.setEmerge(1); if (BS()) BS().sting("intro", 1); this.later(() => { if (!this.ended && b.cine) { b.roar(1.8); b.flinch(-0.5); BB().punch(0.6); BB().flash(0.18); if (b.def.clips) b.clip("bite", true); } }, 1300); this.later(() => this.titleCard(), 1700); },
+        { dur: 3.6, start: () => { this.setEmerge(1); if (BS()) BS().sting("intro", 1); if (emerge !== "sky" && RJ.settings.compOn && RJ.companion) RJ.companion.say("Sir... something enormous just surfaced.", 2); this.later(() => { if (!this.ended && b.cine) { b.roar(1.8); b.flinch(-0.5); BB().punch(0.6); BB().flash(0.18); if (b.def.clips) b.clip("bite", true); } }, 1300); this.later(() => this.titleCard(), 1700); },
           focus: () => headP(),
           cam: (k, dt, P, Q) => {
             const hp = headP(), from = tv2.copy(hp).addScaledVector(fwd, L * (0.36 - 0.07 * k)).addScaledVector(right, open.sd * L * 0.12);

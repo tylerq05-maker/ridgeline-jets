@@ -96,6 +96,99 @@
     return (S().compVoice && vs.find((v) => v.name === S().compVoice)) || vs.find((v) => v.name === (C.voiceList()[0] || {}).name) || null;
   }
 
+  /* ---------------- voice-acted lines (assets/voice, generated with CellCog) ----------------
+   * When a line matches a recorded clip for the same speaker (Arthur, or wingmen 2, 3 and 4), the clip plays through
+   * Web Audio (band-limited, a touch of drive, under the squelch/static bed) instead of browser speech. Anything else,
+   * including lines with names, numbers or distances, stays on speechSynthesis exactly as before. */
+  const VP = (C.vpack = { base: "assets/voice/", buf: {}, load: {}, log: [], on: true });
+  const VLINES = {
+    arthur_missile_inbound: "Missile inbound, sir! Break, break!", arthur_bandit_six: "Bandit on your six, sir!", arthur_two_bandits: "Two bandits, on the nose.",
+    arthur_splash_one: "Splash one. Nicely done, sir.", arthur_were_hit: "We're hit, sir! Damage is heavy.", arthur_lock: "Lock acquired. Take the shot.",
+    arthur_cleared_land: "Tower clears us to land, sir. Gear down.", arthur_great_landing: "Lovely landing, sir. Couldn't have done it better myself.",
+    arthur_beast_sighted: "Sir... something enormous just surfaced.",
+    v2_copy_forming: "Two, copy. Forming up.", v2_engaging: "Two, engaging!", v2_covering_six: "Two, I've got your six.", v2_splash: "Splash one! Did you see that?",
+    v2_rejoining: "Two, rejoining.", v2_race_ready: "Two, ready to race. Try to keep up, lead.", v2_pulling_ahead: "I'm pulling ahead!", v2_race_win: "Ha! Drinks are on you tonight.",
+    v3_copy_forming: "Three, copy. Forming up.", v3_engaging: "Three, tally. Engaging.", v3_covering_six: "Three, covering your six.", v3_splash: "Splash one. Target destroyed.",
+    v3_clear: "You're clear, lead. Returning to formation.", v3_race_ready: "Three, ready to race.",
+    v4_copy_forming: "Four, copy. Forming up.", v4_engaging: "Four, in. Engaging.", v4_splash: "Splash one. Still got it.",
+    v4_cant_keep_up: "Four here. Can't keep up at this speed, lead. I'll rejoin when you slow down."
+  };
+  // near-identical game wording that should use the same recording (callsigns are already turned into "two", "three"…)
+  const VALIAS = {
+    arthur_splash_one: ["Splash one!", "Splash one. Very tidy, sir."], arthur_missile_inbound: ["Missile inbound!", "Missile launch!", "Missile inbound, sir!"],
+    arthur_bandit_six: ["Bandit, six o'clock!", "Bandit on your six!"], arthur_lock: ["Lock acquired."], arthur_were_hit: ["We're hit!", "We're hit, sir!"],
+    v2_copy_forming: ["Copy, forming up.", "Roger, forming up.", "Two, copy, forming up."], v3_copy_forming: ["Copy, forming up.", "Roger, forming up.", "Three, copy, forming up."],
+    v4_copy_forming: ["Copy, forming up.", "Roger, forming up.", "Four, copy, forming up."],
+    v2_engaging: ["Two, engaging."], v3_engaging: ["Three, engaging.", "Three, tally, engaging."], v4_engaging: ["Four, engaging.", "Four, in."],
+    v2_covering_six: ["Copy, I've got your six.", "Two, covering your six."], v3_covering_six: ["Three, covering six."],
+    v2_splash: ["Splash one!", "Two, splash one."], v3_splash: ["Splash one!", "Three, splash one."], v4_splash: ["Splash one!", "Four, splash one."],
+    v2_rejoining: ["Two, closing now. Rejoining."], v2_race_ready: ["Two, ready to race."], v2_pulling_ahead: ["I'm pulling ahead."]
+  };
+  const NUMW = ["", "one", "two", "three", "four", "five", "six"];
+  const vnorm = (t) => String(t).toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const VIDX = {};
+  for (const id in VLINES) { const vk = id.split("_")[0]; VIDX[vk + "|" + vnorm(VLINES[id])] = id; }
+  for (const id in VALIAS) { const vk = id.split("_")[0]; for (const t of VALIAS[id]) { const k = vk + "|" + vnorm(t); if (!VIDX[k]) VIDX[k] = id; } }
+  /** Which recorded voice a speaker has: Arthur, or a friendly wingman numbered 2-4 ("Viper 3"). */
+  function vkey(sp) {
+    if (!sp || sp === NAME) return "arthur";
+    if (/bandit|cobra|shadow|red|hostile|ivan|tower|control|departure|approach/i.test(sp)) return null;
+    const m = /^\s*[A-Za-z]+\s+([234])\s*$/.exec(sp); return m ? "v" + m[1] : null;
+  }
+  /** The clip id for a line, or null. The speaker's own callsign in the text reads as his number ("Viper 2, …" → "two …"). */
+  VP.match = function (text, speaker) {
+    const vk = vkey(speaker); if (!vk) return null;
+    let n = vnorm(text);
+    if (vk !== "arthur") { const cs = vnorm(speaker), num = NUMW[+vk.slice(1)]; n = n.split(cs).join(num).replace(/\s+/g, " ").trim(); }
+    return VIDX[vk + "|" + n] || null;
+  };
+  VP.text = (id) => VLINES[id];
+  VP.ids = Object.keys(VLINES);
+  // fetched and decoded on first use (and preloaded once a flight starts); hosts that can't serve .mp3 (the claude.ai
+  // artifact) get the same bytes as base64 text, like the .glb models
+  const b64buf = (t) => { const bin = atob(t.trim()), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8.buffer; };
+  const fetchBuf = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); });
+  VP.get = function (id) {
+    const ctx = RJ.audio && RJ.audio.ctx; if (!ctx || !VLINES[id]) return Promise.reject(new Error("no audio"));
+    if (VP.buf[id]) return Promise.resolve(VP.buf[id]);
+    if (!VP.load[id]) {
+      const dec = (ab) => new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
+      const url = VP.base + id + ".mp3";
+      VP.load[id] = (VP.b64 ? Promise.reject(new Error("b64")) : fetchBuf(url).then(dec))
+        .catch(() => fetch(url + ".b64.txt").then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); }).then((t) => { VP.b64 = true; return dec(b64buf(t)); }))
+        .then((b) => (VP.buf[id] = b))
+        .catch((e) => { delete VP.load[id]; VP.failed = (VP.failed || 0) + 1; throw e; });
+    }
+    return VP.load[id];
+  };
+  /** Decode the whole pack in the background, one clip at a time. */
+  VP.preload = function () {
+    if (VP.pre || !(RJ.audio && RJ.audio.ctx)) return; VP.pre = true;
+    const ids = VP.ids.slice(); const nx = () => { const id = ids.shift(); if (id) VP.get(id).catch(() => {}).then(() => setTimeout(nx, 60)); }; nx();
+  };
+  // credit line (index.html carries it; pages built from another copy of the menu get it here)
+  try { const cr = document.querySelector(".map-credit"); if (cr && !/CellCog/.test(cr.textContent)) cr.appendChild(document.createTextNode(" · Radio voices generated with CellCog")); } catch (e) { /* no menu */ }
+  let shaperCurve = null;
+  /** Play a decoded clip through the radio chain; resolves when it ends (or is stopped). */
+  VP.play = function (buf, radio, gain) {
+    const A = RJ.audio, ctx = A.ctx, t = ctx.currentTime + 0.03;
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = radio ? 300 : 220; hp.Q.value = 0.8;
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = radio ? 3400 : 5200; lp.Q.value = 0.8;
+    const pk = ctx.createBiquadFilter(); pk.type = "peaking"; pk.frequency.value = 1800; pk.gain.value = radio ? 5 : 2; pk.Q.value = 1;
+    if (!shaperCurve) { const n = 1024; shaperCurve = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; shaperCurve[i] = Math.tanh(x * 2.2) / Math.tanh(2.2); } }
+    const drive = ctx.createGain(); drive.gain.value = radio ? 1.6 : 1.1;
+    const sh = ctx.createWaveShaper(); sh.curve = shaperCurve; sh.oversample = "2x";
+    const out = ctx.createGain(); out.gain.value = gain * (radio ? 0.75 : 0.85);
+    src.connect(hp).connect(lp).connect(pk).connect(drive).connect(sh).connect(out).connect(A.voiceBus || A.master);
+    src.start(t);
+    return new Promise((res) => {
+      let fin = false; const end = () => { if (fin) return; fin = true; clearTimeout(guard); try { src.disconnect(); out.disconnect(); } catch (e) { /* gone */ } VP.src = null; res(); };
+      const guard = setTimeout(end, (buf.duration + 1.5) * 1000); // never hang the speech channel
+      src.onended = end; VP.src = { stop: () => { try { src.stop(); } catch (e) { /* not started */ } end(); } };
+    });
+  };
+
   /* ---------------- one speech channel ----------------
    * 3 critical (interrupts anything), 2 important (waits for the current line), 1 event/answer, 0 casual.
    * An item is spoken part by part; a streaming answer keeps adding parts while it is still open. */
@@ -105,10 +198,13 @@
   const split = (t) => (String(t).match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [String(t)]).map((s) => s.trim()).filter(Boolean);
   function speakNow(item) {
     current = item; item.i = item.i || 0;
-    caption(item.text, item.speaker);
+    const actx = RJ.audio && RJ.audio.ctx;
+    const clip = !item.open && VP.on && S().voicePack !== false && actx && actx.state === "running" && !S().muted && S().compVol > 0 ? VP.match(item.text, item.speaker) : null;
+    caption(clip ? VLINES[clip] : item.text, item.speaker);
     const onRadio = !!item.speaker && item.speaker !== NAME;
     if (item.speaker && !onRadio) RJ.audio.beep(1700, 0.05, 0.03);
-    const silent = !canSpeak() || S().muted || !(S().compVol > 0);
+    const silent = (!clip && !canSpeak()) || S().muted || !(S().compVol > 0);
+    const vlog = (via, id) => { VP.log.push({ t: +(performance.now() / 1000).toFixed(2), speaker: item.speaker || NAME, text: item.text, via, clip: id || null }); if (VP.log.length > 300) VP.log.shift(); };
     if (onRadio) { if (RJ.audio.radioBed && !silent) RJ.audio.radioBed(true); else if (RJ.audio.radioStatic) RJ.audio.radioStatic(); }
     if (RJ.audio.duck && !silent) RJ.audio.duck(0.6); // engines dip under his voice, never vanish
     if (C.state !== "error") status("speaking");
@@ -129,6 +225,16 @@
       u.onerror = () => setTimeout(item.next, 30);
       try { speechSynthesis.speak(u); } catch (e) { done(item); }
     };
+    if (clip) {
+      // the recorded line, whole; if it can't be fetched or decoded, the same line goes to speech as before
+      VP.get(clip).then((buf) => {
+        if (current !== item) return;
+        vlog("clip", clip);
+        return VP.play(buf, onRadio, RJ.clamp(S().compVol, 0, 1)).then(() => { if (current === item) setTimeout(() => done(item), onRadio ? 120 : 70); });
+      }).catch((e) => { if (current !== item) return; console.warn("voice clip unavailable, using speech:", clip, e && e.message); caption(item.text, item.speaker); vlog(silent ? "silent" : "tts"); item.next(); });
+      return;
+    }
+    if (!item.open) vlog(silent ? "silent" : "tts");
     item.next();
   }
   function done(item) {
@@ -144,9 +250,12 @@
   }
   function hush() {
     try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { /* none */ }
+    if (VP.src) VP.src.stop();
     current = null;
     if (RJ.audio.unduck) RJ.audio.unduck(0.3);
   }
+  /** Channel state, for tests and debugging. */
+  C.channel = () => ({ current: current && current.text, clip: current && current.clip || null, pending: pending && pending.text, queued: radioQ.length });
   /** Say a line. Returns false when it was dropped (busy, too soon, pilot talking, Arthur off). */
   C.say = function (text, pri = 1, opts = {}) {
     if ((!S().compOn && !opts.speaker) || !text) return false; // radio calls (opts.speaker) play even with Arthur off
@@ -593,7 +702,7 @@
   }
   /** Every flight start. He greets you in Free Flight and dogfights. */
   C.start = function (kind) {
-    C.reset(); bindUI(); status(null);
+    C.reset(); bindUI(); status(null); VP.preload();
     C.last = C._lastChat = performance.now() / 1000; C._lastAI = C._lastAI || performance.now() / 1000; // no chatter the moment a flight starts
     C._greet = (C._greet || 0) + 1;
     const id = C._greet;
@@ -618,7 +727,7 @@
   RJ.on("damage", (e) => {
     if (!e.ac.isPlayer || !e.ac.alive) return;
     const hp = Math.round(Math.max(0, e.ac.hp) / e.ac.maxHp * 100);
-    event("damage", 7, 2, () => (hp < 30 ? pick([`We're badly hurt, sir. ${hp} percent. I'd recommend leaving.`, `Airframe at ${hp} percent. One more of those and I'm writing a strongly worded letter.`, `${hp} percent, sir. Disengage and extend.`]) : pick([`We're hit. Airframe at ${hp} percent.`, `Took a hit, sir. ${hp} percent integrity.`, `Minor damage. ${hp} percent. Nothing I can't patch over.`])), `took damage (${hp}%)`);
+    event("damage", 7, 2, () => (hp < 30 ? pick([`We're badly hurt, sir. ${hp} percent. I'd recommend leaving.`, `Airframe at ${hp} percent. One more of those and I'm writing a strongly worded letter.`, `${hp} percent, sir. Disengage and extend.`]) : hp < 60 ? "We're hit, sir! Damage is heavy." : pick([`We're hit. Airframe at ${hp} percent.`, `Took a hit, sir. ${hp} percent integrity.`, `Minor damage. ${hp} percent. Nothing I can't patch over.`])), `took damage (${hp}%)`);
   });
   RJ.on("sonicboom", (ac) => {
     if (!ac.isPlayer) return;
@@ -631,7 +740,7 @@
   });
   RJ.on("destroyed", (d) => {
     if (!d.ac.isPlayer) {
-      if (d.by && d.by.isPlayer) { MEM.kills++; saveMem(); event("kill", 15, 1, ["Splash one. Very tidy, sir.", "Target destroyed. Lovely shooting.", "He's going down. I'll mark it in the log.", "Good kill, sir. Textbook."], "kill"); }
+      if (d.by && d.by.isPlayer) { MEM.kills++; saveMem(); event("kill", 15, 1, ["Splash one. Nicely done, sir.", "Target destroyed. Lovely shooting.", "He's going down. I'll mark it in the log.", "Good kill, sir. Textbook."], "kill"); }
       return;
     }
     C.say(pick(["Well. That was suboptimal, sir. Shall we try again?", "We've lost the aircraft, sir. Fortunately, I'm backed up.", "Ejection would have been the sensible option. Again?"]), 2);
@@ -649,27 +758,29 @@
     if (pl.incoming.length > p.inc) {
       const m = pl.incoming[pl.incoming.length - 1], h = clock(pl, m.pos);
       const rad = m.seeker === "radar" || m.seeker === "heavy";
-      C.say(rad ? pick([`Radar missile, ${h} o'clock! Chaff, and put it on your beam!`, `Launch, ${h} o'clock, radar guided! Turn ninety degrees to it and chaff!`, `Missile, ${h} o'clock! It's radar: chaff and notch it, sir!`])
-        : pick([`Missile, ${h} o'clock! Flares and break ${h <= 6 ? "right" : "left"}!`, `Heat seeker, ${h} o'clock. Flares, now, sir!`, `Launch, ${h} o'clock! Break hard and pop flares!`]), 3);
+      C.say(rad ? pick([`Radar missile, ${h} o'clock! Chaff, and put it on your beam!`, `Launch, ${h} o'clock, radar guided! Turn ninety degrees to it and chaff!`, `Missile, ${h} o'clock! It's radar: chaff and notch it, sir!`, "Missile inbound, sir! Break, break!"])
+        : pick([`Missile, ${h} o'clock! Flares and break ${h <= 6 ? "right" : "left"}!`, `Heat seeker, ${h} o'clock. Flares, now, sir!`, `Launch, ${h} o'clock! Break hard and pop flares!`, "Missile inbound, sir! Break, break!"]), 3);
       note1("missile inbound"); C.cool.missileClear = 0;
     }
     if (p.inc > 0 && pl.incoming.length === 0) event("missileClear", 20, 2, ["Missile defeated. You may breathe, sir.", "It's gone wide. Nicely done.", "Clear. That was closer than I'd like."], "evaded a missile");
     if (p.state === "ground" && pl.state === "flying" && pl.agl > 3) event("takeoff", 30, 1, () => pick(["Wheels up. Gear when you're ready, sir.", `Airborne. The ${pl.spec.short} handles beautifully today.`, "And we're off. Do try to bring it back in one piece."]), "took off");
     if (p.state === "flying" && pl.state === "ground") {
       const sink = Math.abs(p.vy || 0);
-      event("landing", 20, 1, () => (sink < 2 ? pick(["Touchdown. Like a feather, sir. I'm impressed.", "Beautiful landing.", "I barely felt that one. Well done."]) : sink < 4 ? pick(["Slightly firm, sir, but we're down.", "Touchdown. Serviceable."]) : pick(["That one loosened a few of my circuits, sir.", "We're down. The landing gear would like a word."])), "landed");
+      event("landing", 20, 1, () => (sink < 2 ? pick(["Touchdown. Like a feather, sir. I'm impressed.", "Lovely landing, sir. Couldn't have done it better myself.", "I barely felt that one. Well done."]) : sink < 4 ? pick(["Slightly firm, sir, but we're down.", "Touchdown. Serviceable."]) : pick(["That one loosened a few of my circuits, sir.", "We're down. The landing gear would like a word."])), "landed");
     }
     if (RJ.combat.enemiesOf && C.t > 4) for (const e of RJ.combat.enemiesOf(pl)) {
       if (C.contacts.has(e) || e.beastPart) continue;
       const d = e.pos.distanceTo(pl.pos);
-      if (d < 12000) { C.contacts.add(e); event("contact", 12, 2, () => pick([`Contact, ${clock(pl, e.pos)} o'clock, ${dist(d)}.`, `Bandit, ${clock(pl, e.pos)} o'clock, ${dist(d)} out. I'd lock him with ${RJ.keyLabel(S().keys.target || "t")}.`, `Hostile at ${clock(pl, e.pos)} o'clock, sir.`]), "enemy contact"); }
+      if (d < 12000) { C.contacts.add(e); const pair = RJ.combat.enemiesOf(pl).filter((q) => q.alive !== false && !q.beastPart && q.pos.distanceTo(pl.pos) < 14000); const nose = pair.length === 2 && pair.every((q) => { const c = clock(pl, q.pos); return c >= 11 || c <= 1; }); event("contact", 12, 2, () => nose ? "Two bandits, on the nose." : pick([`Contact, ${clock(pl, e.pos)} o'clock, ${dist(d)}.`, `Bandit, ${clock(pl, e.pos)} o'clock, ${dist(d)} out. I'd lock him with ${RJ.keyLabel(S().keys.target || "t")}.`, `Hostile at ${clock(pl, e.pos)} o'clock, sir.`]), "enemy contact"); }
     }
+    // first lock on a target: the recorded call
+    if (pl.locked && !p.locked && pl.target && pl.target.alive !== false) event("lock", 20, 1, ["Lock acquired. Take the shot."], "missile lock");
     // tactical coaching: someone on your tail
     if (RJ.combat.enemiesOf && C.t > 4) {
       for (const e of RJ.combat.enemiesOf(pl)) {
         if (e.alive === false) continue;
         const d = e.pos.distanceTo(pl.pos), h = clock(pl, e.pos);
-        if (d < 1500 && (h >= 5 && h <= 7)) { event("six", 14, 2, [`Bandit on your six, sir! Break ${Math.random() < 0.5 ? "left" : "right"} and get the nose round.`, "He's behind us! Hard turn, then go vertical.", "On your six, sir. Break now, I'll call the reversal."], "bandit on six"); break; }
+        if (d < 1500 && (h >= 5 && h <= 7)) { event("six", 14, 2, ["Bandit on your six, sir!", "He's behind us! Hard turn, then go vertical.", "On your six, sir. Break now, I'll call the reversal."], "bandit on six"); break; }
         if (d < 2200 && h === 12 && pl.speed > 120) { event("shot", 18, 1, ["He's right in front of you, sir. Guns, guns.", "Nose on him. Take the shot.", `In range. Missile, ${RJ.keyLabel(S().keys.missile || "x")}, if you please.`], "shot opportunity"); break; }
       }
       if ((RJ.combat.enemiesOf(pl).length) && pl.speed < (pl.spec.flight.vstall || 60) * 1.45 && pl.state === "flying") event("slowfight", 30, 1, ["You're slow, sir. Speed is life in a knife fight. More throttle.", "We're energy-starved. Unload, extend, then come back."], "slow in combat");
@@ -720,7 +831,7 @@
         C.say(line, 0, { reply: true });
       }
     }
-    C.prev = { state: pl.state, alt: pl.pos.y, inc: pl.incoming.length, vy: pl.vel.y };
+    C.prev = { state: pl.state, alt: pl.pos.y, inc: pl.incoming.length, vy: pl.vel.y, locked: !!pl.locked };
   };
   // the radio and nav modules still call say(); keep the waypoint announcement quiet when Arthur set it himself
   const say0 = C.say;
