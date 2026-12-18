@@ -19,7 +19,7 @@
   let started = false;
   T.load = function () {
     if (started) return; started = true;
-    const L = new THREE.TextureLoader(), aniso = RJ.world && RJ.world.renderer ? Math.min(8, RJ.world.renderer.capabilities.getMaxAnisotropy()) : 4;
+    const L = new THREE.TextureLoader(), aniso = RJ.world && RJ.world.renderer ? Math.min(16, RJ.world.renderer.capabilities.getMaxAnisotropy()) : 4;
     let left = NAMES.length;
     for (const n of NAMES) L.load(DIR + n + ".jpg", (t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.needsUpdate = true;

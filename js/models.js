@@ -66,7 +66,13 @@
       for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       return new Promise((res, rej) => ld.parse(u8.buffer, url.replace(/[^/]*$/, ""), (gl) => { gl.scene.animations = gl.animations || []; res(gl.scene); }, rej));
     });
-    if (!cache[url]) cache[url] = loader().then((ld) => new Promise((res, rej) => ld.load(url, (gl) => { gl.scene.animations = gl.animations || []; res(gl.scene); }, undefined, rej)).catch(() => viaText(ld)));
+    // full anisotropic filtering on the model's textures: panel lines and markings stay sharp at glancing angles
+    const aniso = (sc) => {
+      const r = RJ.world && RJ.world.renderer, n = r && r.capabilities ? Math.min(16, r.capabilities.getMaxAnisotropy()) : 4;
+      sc.traverse((m) => { if (!m.isMesh) return; for (const mt of Array.isArray(m.material) ? m.material : [m.material]) if (mt) for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "aoMap"]) if (mt[k]) mt[k].anisotropy = n; });
+      return sc;
+    };
+    if (!cache[url]) cache[url] = loader().then((ld) => new Promise((res, rej) => ld.load(url, (gl) => { gl.scene.animations = gl.animations || []; res(gl.scene); }, undefined, rej)).catch(() => viaText(ld))).then(aniso);
     return cache[url];
   }
 

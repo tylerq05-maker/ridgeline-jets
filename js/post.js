@@ -8,6 +8,7 @@
   const P = { enabled: false, ok: false, cinematic: false, _cine: 0 };
   RJ.post = P;
 
+  const PB = (n) => { if (RJ.prof && RJ.prof.on) RJ.prof.begin(n); }, PE = () => { if (RJ.prof && RJ.prof.on) RJ.prof.end(); };
   const VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
   const mk = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false });
 
@@ -43,7 +44,7 @@
         "  float k = max(l - threshold, 0.0); k = k * k / (k + 0.25);",
         "  gl_FragColor = vec4(c * (k / max(l, 0.0001)), 1.0);",
         "}"
-      ].join("\n"), { tDiffuse: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 0.82 } });
+      ].join("\n"), { tDiffuse: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 0.9 } });
       P.copy = mk([
         "uniform sampler2D tDiffuse; uniform vec2 texel; varying vec2 vUv;",
         "void main(){ vec3 c = texture2D(tDiffuse, vUv + texel * vec2(-0.5, -0.5)).rgb + texture2D(tDiffuse, vUv + texel * vec2(0.5, -0.5)).rgb",
@@ -174,7 +175,7 @@
         tScene: { value: null }, tDepth: { value: null }, tBloom1: { value: null }, tBloom2: { value: null }, tBlur: { value: null },
         resolution: { value: new THREE.Vector2() }, time: { value: 0 }, aspect: { value: 1 },
         exposure: { value: 1 }, bloomStrength: { value: 0.6 }, saturation: { value: 1.06 }, contrast: { value: 1.05 }, tint: { value: new THREE.Vector3(1, 1, 1) },
-        vignette: { value: 0.32 }, grain: { value: 0.012 }, flash: { value: 0 }, flashCol: { value: new THREE.Vector3(1, 1, 1) },
+        vignette: { value: 0.32 }, grain: { value: 0.006 }, flash: { value: 0 }, flashCol: { value: new THREE.Vector3(1, 1, 1) },
         motion: { value: 0 }, roll: { value: 0 }, motionCenter: { value: new THREE.Vector2(0.5, 0.5) }, chroma: { value: 0 },
         heat: { value: heat }, shock: { value: shock }, shockWidth: { value: 0.035 },
         useDepth: { value: 0 }, dof: { value: new THREE.Vector3(100, 200, 0) }, camNear: { value: 0.5 }, camFar: { value: 20000 },
@@ -255,6 +256,22 @@
           texel: { value: new THREE.Vector2() }, hasHist: { value: 0 }, camNear: { value: 0.5 }, camFar: { value: 20000 } });
         P.taaI = 0; P.taaPrevView = new THREE.Matrix4(); P.taaPrevProj = new THREE.Matrix4(); P.taaHas = false;
       }
+      // Contrast-adaptive sharpening (after AMD FidelityFX CAS): a 5-tap cross whose sharpening weight backs off where
+      // local contrast is already high, so edges get crisper without halos and flat areas don't turn grainy.
+      P.rtAA = new THREE.WebGLRenderTarget(4, 4, opt(THREE.UnsignedByteType)); P.rtAA.texture.generateMipmaps = false;
+      P.cas = mk([
+        "uniform sampler2D tDiffuse; uniform vec2 texel; uniform float sharp; varying vec2 vUv;",
+        "void main(){",
+        "  vec3 e = texture2D(tDiffuse, vUv).rgb;",
+        "  vec3 b = texture2D(tDiffuse, vUv + vec2(0.0, -texel.y)).rgb, d = texture2D(tDiffuse, vUv + vec2(-texel.x, 0.0)).rgb;",
+        "  vec3 f = texture2D(tDiffuse, vUv + vec2(texel.x, 0.0)).rgb, h = texture2D(tDiffuse, vUv + vec2(0.0, texel.y)).rgb;",
+        "  vec3 mn = min(e, min(min(b, d), min(f, h))), mx = max(e, max(max(b, d), max(f, h)));",
+        "  vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-4), 0.0, 1.0));",
+        "  vec3 w = amp * (-1.0 / mix(8.0, 4.5, sharp));",
+        "  vec3 c = (e + (b + d + f + h) * w) / (1.0 + 4.0 * w);",
+        "  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);",
+        "}"
+      ].join("\n"), { tDiffuse: { value: null }, texel: { value: new THREE.Vector2() }, sharp: { value: 0.45 } });
       P.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), P.copy);
       P.quad.frustumCulled = false;
       P.qScene = new THREE.Scene(); P.qScene.add(P.quad);
@@ -276,6 +293,7 @@
     P.rtE1.setSize(Math.max(1, w >> 3), Math.max(1, h >> 3)); P.rtE2.setSize(Math.max(1, w >> 3), Math.max(1, h >> 3));
     P.rtD1.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); P.rtD2.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
     P.rtComp.setSize(w, h);
+    if (P.rtAA) P.rtAA.setSize(w, h);
     if (P.rtHist) { P.rtHist[0].setSize(w, h); P.rtHist[1].setSize(w, h); P.taaHas = false; }
     if (P.smEdges) {
       P.smEdges.setSize(w, h); P.smWeights.setSize(w, h);
@@ -316,22 +334,24 @@
         // opaque world → volumetric clouds → transparent effects (flames, vapor, smoke) on top with depth
         const mask = camera.layers.mask;
         camera.layers.disable(RJ.LATE);
-        r.render(scene, camera);
+        PB("World (terrain, city, trees)"); r.render(scene, camera); PE();
         RJ.clouds.render(r, camera, P.rtScene, dt);
         camera.layers.set(RJ.LATE);
         const sm = r.shadowMap.autoUpdate;
         r.autoClear = false; r.shadowMap.autoUpdate = false;
         r.setRenderTarget(P.rtScene);
-        r.render(scene, camera);
+        PB("Effects & particles"); r.render(scene, camera); PE();
         r.shadowMap.autoUpdate = sm;
         camera.layers.mask = mask;
-      } else r.render(scene, camera);
+      } else { PB("World (terrain, city, trees)"); r.render(scene, camera); PE(); }
       r.autoClear = ac;
     };
     if (!P.enabled || !P.ok) {
       r.setRenderTarget(null);
       drawWorld();
+      PB("Cockpit");
       if (overlays) for (const o of overlays) { r.autoClear = false; r.clearDepth(); r.render(o.scene, o.camera); r.autoClear = true; }
+      PE();
       return;
     }
     const S = RJ.settings, fx = P.fx;
@@ -348,7 +368,10 @@
     r.setRenderTarget(P.rtScene);
     drawWorld();
     if (pm) { camera.projectionMatrix.copy(pm); if (camera.projectionMatrixInverse) camera.projectionMatrixInverse.copy(pm).invert(); }
+    PB("Cockpit");
     if (overlays) for (const o of overlays) { r.autoClear = false; r.clearDepth(); r.render(o.scene, o.camera); r.autoClear = true; }
+    PE();
+    PB("Post-processing");
     // bloom chain
     const bloomOn = S.bloom !== false;
     if (bloomOn) {
@@ -383,7 +406,7 @@
     P._cine += ((P.cinematic ? 1 : 0) - P._cine) * Math.min(1, (dt || 0.016) * 2.5);
     if (P._cine < 0.002 && !P.cinematic) P._cine = 0;
     U.cine.value = P._cine;
-    U.bloomStrength.value = bloomOn ? (g.bloom != null ? g.bloom : 0.6) * (1 + P._cine * 0.12) : 0;
+    U.bloomStrength.value = bloomOn ? (g.bloom != null ? g.bloom : 0.6) * (world ? 0.8 : 1) * (1 + P._cine * 0.12) : 0;
     U.saturation.value = g.sat || 1.05; U.contrast.value = g.contrast || 1.04;
     const tn = g.tint || [1, 1, 1]; U.tint.value.set(tn[0], tn[1], tn[2]);
     U.motion.value = S.motionBlur !== false ? fx.motion : 0;
@@ -395,7 +418,7 @@
     for (let i = 0; i < 3; i++) { const s = fx.shocks[i]; if (s) U.shock.value[i].set(s[0], s[1], s[2], s[3]); else U.shock.value[i].set(0, 0, 0, 0); }
     const sunOn = S.sunFx !== false && fx.sun && P.depthOK;
     // ambient occlusion: an Ultra-quality extra (or forced with settings.ao = true); needs the depth texture
-    const aoOn = P.depthOK && S.ao !== false && (S.ao === true || S.quality === "ultra" || S.quality === "high") && !(opts && opts.noAO);
+    const aoOn = P.depthOK && S.ao !== false && (S.ao === true || S.quality === "ultra" || S.quality === "high") && !(opts && opts.noAO) && !P.aoShed;
     U.ao.value = aoOn ? 0.6 : 0;
     U.useDepth.value = dofOn || sunOn || aoOn ? 1 : 0;
     if (!dofOn) U.dof.value.set(0, 1, 0);
@@ -420,17 +443,28 @@
       P.taaPrevProj.copy(camera.projectionMatrix); P.taaPrevView.copy(camera.matrixWorldInverse); P.taaHas = true;
       src = out;
     }
+    // contrast-adaptive sharpening last (Settings ▸ Sharpness); 0 skips the pass
+    const sharp = P.cas ? RJ.clamp(S.sharpen != null ? +S.sharpen : 0.45, 0, 1) : 0;
+    const casOn = sharp > 0.01 && aa !== "off";
+    const finalRT = casOn ? P.rtAA : null;
     if (aa === "smaa") {
       P.smaaE.uniforms.tDiffuse.value = src.texture;
       pass(P.smaaE, P.smEdges);
       pass(P.smaaW, P.smWeights);
       P.smaaB.uniforms.tColor.value = src.texture;
-      pass(P.smaaB, null);
+      pass(P.smaaB, finalRT);
     }
     if (fxaaOn) {
       P.fxaa.uniforms.tDiffuse.value = src.texture;
       P.fxaa.uniforms.resolution.value.set(P.w, P.h);
-      pass(P.fxaa, null);
+      pass(P.fxaa, finalRT);
     }
+    if (casOn) {
+      P.cas.uniforms.tDiffuse.value = P.rtAA.texture;
+      P.cas.uniforms.texel.value.set(1 / P.w, 1 / P.h);
+      P.cas.uniforms.sharp.value = sharp;
+      pass(P.cas, null);
+    }
+    PE();
   };
 })(window.RJ);

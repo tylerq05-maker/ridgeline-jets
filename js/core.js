@@ -52,10 +52,11 @@ window.RJ = window.RJ || {};
   RJ.DEFAULT_KEYS = {
     pitchUp: "w", pitchDown: "s", rollLeft: "a", rollRight: "d", yawLeft: "q", yawRight: "e",
     throttleUp: "r", throttleDown: "f", afterburner: "shift", airbrake: "b",
-    guns: "space", missile: "x", flares: "c", target: "t", camera: "v", hud: "u", pause: "p", mute: "n", map: "m", hyper: "h", autopilot: "l", gear: "g", retry: "backspace", replay: "k", photo: "o", ghost: "j", wingAttack: "1", wingCover: "2", wingForm: "3", wingDefend: "4", talk: "y", timeflow: "i", weapon: "z", dodge: "alt", cobra: "5", kulbit: "6", psm: "7", mslcam: "8", chaff: "tab", glimit: "0", squad: "9"
+    guns: "space", missile: "x", perf: "f3", flares: "c", target: "t", camera: "v", hud: "u", pause: "p", mute: "n", map: "m", hyper: "h", autopilot: "l", gear: "g", retry: "backspace", replay: "k", photo: "o", ghost: "j", wingAttack: "1", wingCover: "2", wingForm: "3", wingDefend: "4", talk: "y", timeflow: "i", weapon: "z", dodge: "alt", cobra: "5", kulbit: "6", psm: "7", mslcam: "8", chaff: "tab", glimit: "0", squad: "9"
   };
   RJ.KEY_ALTS = { pitchUp: "arrowup", pitchDown: "arrowdown", rollLeft: "arrowleft", rollRight: "arrowright", pause: "escape", throttleUp: "pageup", throttleDown: "pagedown" };
   RJ.ACTION_NAMES = {
+    perf: "Performance overlay (FPS and the cost of each render pass)",
     squad: "Squadron radio menu (wingmen orders)",
     pitchUp: "Pitch up (climb)", pitchDown: "Pitch down (dive)", rollLeft: "Roll left", rollRight: "Roll right",
     yawLeft: "Rudder left", yawRight: "Rudder right", throttleUp: "Throttle up", throttleDown: "Throttle down",
@@ -64,7 +65,7 @@ window.RJ = window.RJ || {};
   };
   const DEFAULTS = {
     quality: "high", shadows: true, viewDist: 1, clouds: 1,
-    bloom: true, motionBlur: true, heatHaze: true, dof: true, fxaa: true, aa: "smaa", taa: true, nearDetail: true, realSky: false, waterReflect: true, cloudShadows: true, volClouds: true, exposure: 1,
+    bloom: true, motionBlur: false, heatHaze: true, dof: true, fxaa: true, aa: "smaa", taa: false, sharpen: 0.45, gfxAuto: true, perfOverlay: false, nearDetail: true, realSky: false, waterReflect: true, cloudShadows: true, volClouds: true, exposure: 1,
     master: 0.8, engineVol: 0.8, envVol: 0.7, sfxVol: 0.85, voiceVol: 0.9, voiceName: "", voiceRate: 0.95, voicePitch: 0.96, compOn: true, compChat: "normal", compVol: 0.9, compVoice: "", compMic: true, compFollow: true, novaServer: "", muted: false, controls: "simple", rumble: true, adaptive: true, radioVoice: true, voicePack: true,
     invert: false, sens: 1, touchSens: 1, assist: true,
     cam: "chase", fov: 68, shake: true, boomCam: "inset", killCam: true, autoCam: false,
@@ -72,7 +73,18 @@ window.RJ = window.RJ || {};
     unlockAll: true,
     aircraft: "f22", keys: { ...RJ.DEFAULT_KEYS }
   };
-  RJ.settings = Object.assign({}, DEFAULTS, RJ.store.get("settings", {}));
+  const saved = RJ.store.get("settings", null);
+  RJ.settings = Object.assign({}, DEFAULTS, saved || {});
+  // graphics v3 (clarity pass): frame blending (temporal smoothing) and motion blur smeared the in-flight view, so
+  // they're now off by default; existing players get the new defaults once. Their chosen quality preset is kept
+  // (new players start on Auto). Depth of field stays on: it only ever applies to the cinematic/replay cameras.
+  if ((RJ.settings.gfxV || 0) < 3) {
+    RJ.settings.taa = false; RJ.settings.motionBlur = false;
+    if (saved && saved.gfxAuto == null) RJ.settings.gfxAuto = false;
+    if (!saved && matchMedia("(pointer: coarse)").matches) RJ.settings.quality = "medium"; // Auto's first guess on phones and tablets
+    RJ.settings.gfxV = 3;
+    RJ.store.set("settings", RJ.settings);
+  }
   RJ.settings.keys = Object.assign({}, RJ.DEFAULT_KEYS, RJ.settings.keys || {});
   // v2 keys: H is now HYPERSONIC and M the map, so the HUD and mute toggles moved to U and N
   if (!RJ.settings.keysV2) { const K = RJ.settings.keys; if (K.hud === "h") K.hud = "u"; if (K.mute === "m") K.mute = "n"; RJ.settings.keysV2 = true; }
@@ -86,7 +98,7 @@ window.RJ = window.RJ || {};
   if (document.readyState === "loading") addEventListener("DOMContentLoaded", simpleClass); else simpleClass();
   RJ.saveSettings = () => { simpleClass(); RJ.store.set("settings", RJ.settings); RJ.emit("settings"); };
   RJ.resetKeys = () => { RJ.settings.keys = { ...RJ.DEFAULT_KEYS }; RJ.saveSettings(); };
-  RJ.keyLabel = (k) => ({ space: "Space", shift: "Shift", escape: "Esc", arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", pageup: "PgUp", pagedown: "PgDn", backspace: "Backspace", control: "Ctrl", alt: "Alt", enter: "Enter", tab: "Tab" }[k] || (k.length === 1 ? k.toUpperCase() : k));
+  RJ.keyLabel = (k) => ({ space: "Space", shift: "Shift", escape: "Esc", arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", pageup: "PgUp", pagedown: "PgDn", backspace: "Backspace", control: "Ctrl", alt: "Alt", enter: "Enter", tab: "Tab" }[k] || (k.length === 1 || /^f\d+$/.test(k) ? k.toUpperCase() : k));
 
   /* ---------------- Progression ---------------- */
   RJ.RANKS = [
@@ -165,6 +177,7 @@ window.RJ = window.RJ || {};
   addEventListener("keydown", (e) => {
     const k = norm(e);
     if (input.capture) { e.preventDefault(); const fn = input.capture; input.capture = null; fn(k); return; }
+    if (/^f\d+$/.test(k) && Object.values(RJ.settings.keys).includes(k)) e.preventDefault(); // F3: performance overlay, not "find"
     if (RJ.state && RJ.state.mode === "playing" && (k.startsWith("arrow") || k === "space" || k === "pageup" || k === "pagedown" || k === "backspace" || k === "tab")) e.preventDefault();
     if (!e.repeat) input.edges.add(k);
     input.keys.add(k);

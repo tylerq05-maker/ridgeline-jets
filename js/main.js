@@ -12,12 +12,13 @@
   /* ======================= GRAPHICS ======================= */
   RJ.applyGraphics = function () {
     const Q = RJ.world.QUALITY[RJ.settings.quality] || RJ.world.QUALITY.high;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pixel) * (RJ.perf ? RJ.perf.scale : 1));
+    renderer.setPixelRatio(RJ.pixelCap(RJ.settings.quality) * (RJ.perf ? RJ.perf.scale : 1));
     RJ.post.enabled = !!Q.post && RJ.post.ok;
     RJ.world.setQuality(RJ.settings.quality);
     camera.far = RJ.world.viewRange * 1.05 + 2000;
     camera.updateProjectionMatrix();
     resize();
+    if (RJ.perf && RJ.perf.applyShed) RJ.perf.applyShed(); // re-apply any shed effects over the preset's own settings
   };
   function resize() {
     const w = innerWidth, h = innerHeight;
@@ -1007,7 +1008,7 @@
     if (steps === SIM_MAX) simAcc = Math.min(simAcc, SIM_DT); // too slow to keep up: drop time rather than spiral
     applyInterp(simAcc / SIM_DT);
     if (RJ.wreck) RJ.wreck.sync();
-    if (RJ.combat.crowd) RJ.combat.drawCrowd(camera);
+    RJ.combat.drawCrowd(camera); // distant jets as one instanced silhouette draw (all fights; nearer in big battles)
     if (RJ.airspace && RJ.airspace.on) RJ.airspace.draw(camera);
     const player = RJ.game.mode.player;
     const focus = spect ? (mode.focus && mode.focus.alive ? mode.focus : player.alive ? player : mode.B || player) : !player.alive && mode.spectate && mode.spectate.alive ? mode.spectate : player;
@@ -1156,44 +1157,195 @@
 
   /* ======================= LOOP ======================= */
   /* Frame pacing: requestAnimationFrame already runs at the display's refresh rate (60/120/144/240 Hz);
-   * the optional limit skips frames to hold a lower rate. Dynamic resolution trims the render scale when the
-   * frame rate falls well below target and restores it when there is headroom. */
-  const PERF = { last: 0, n: 0, t0: 0, fps: 0, ms: 0, scale: 1, lowT: 0, highT: 0, vsync: 1000 / 60, el: null, tier: 0, tierT: 0 };
+   * the optional limit skips frames to hold a lower rate.
+   * Adaptive performance (Settings ▸ Graphics) aims for about 60 fps (or the limit / display rate if lower) and keeps the
+   * picture sharp: when frames are slow it sheds the costliest effects first, one step at a time, and only drops the
+   * render resolution as a last resort (never below 85% on desktop, 75% on phones):
+   *   1 water reflections · 2 lighter volumetric clouds · 3 smaller shadow map · 4 ambient shading (SSAO)
+   *   5 fewer particles, ships and birds · 6+ resolution 95% → 90% → 85%
+   * With the Auto preset a short benchmark at the start of the first flight picks the quality tier, and the tier itself
+   * can step down if the ladder runs out. Steps come back one by one when there's headroom. */
+  const PERF = { last: 0, n: 0, t0: 0, fps: 0, ms: 0, scale: 1, lowT: 0, highT: 0, vsync: 1000 / 60, el: null, tier: 0, tierT: 0, shed: 0, bench: null };
   RJ.perf = PERF;
+  const SHED_FX = 5; // ladder steps that remove effects; steps past this lower the resolution
+  const resFloor = () => (RJ.isTouch ? 0.75 : 0.85);
+  const SHED_MAX = () => SHED_FX + Math.round((1 - resFloor()) / 0.05);
+  /** Pixel ratio per preset: Medium and up render at the screen's real resolution (capped at 2x; 1.5x for Medium on phones). */
+  RJ.pixelCap = function (q) {
+    const dpr = window.devicePixelRatio || 1;
+    const cap = q === "low" ? 1 : q === "medium" ? (RJ.isTouch ? 1.5 : 2) : 2;
+    return Math.min(dpr, cap);
+  };
+  function perfTarget() {
+    const lim = +RJ.settings.fpsLimit || 0;
+    return Math.min(lim || 1000, 1000 / PERF.vsync, 60);
+  }
+  function applyShed() {
+    const L = PERF.shed;
+    const W = RJ.world;
+    W.reflShed = L >= 1;
+    if (RJ.clouds && RJ.clouds.setQuality) { const q = RJ.settings.quality; RJ.clouds.setQuality(L >= 2 || PERF.tier >= 2 ? ({ ultra: "high", high: "medium" }[q] || q) : q); }
+    if (W.setShadowShed) W.setShadowShed(L >= 3);
+    RJ.post.aoShed = L >= 4;
+    if (RJ.fx) RJ.fx.thin = L >= 5 ? 0.45 : 0;
+    const t = Math.max(PERF.tier, L >= 5 ? 1 : 0);
+    if (RJ.ships) { RJ.ships.on = t < 3; if (t >= 3) RJ.ships.clear(); }
+    if (RJ.life) RJ.life.tier = t;
+    const sc = L > SHED_FX ? Math.max(resFloor(), 1 - (L - SHED_FX) * 0.05) : 1;
+    if (Math.abs(sc - PERF.scale) > 0.001) { PERF.scale = sc; applyPixelRatio(); }
+  }
+  function setAutoTier(q) {
+    if (q === RJ.settings.quality) return;
+    RJ.settings.quality = q; RJ.settings.autoQ = q; RJ.saveSettings();
+    RJ.applyGraphics(); applyShed();
+    if (RJ.settings.perfOverlay || RJ.settings.showFps) RJ.ui.toast("Auto graphics: " + q[0].toUpperCase() + q.slice(1), 2500);
+  }
+  const TIERS = ["low", "medium", "high", "ultra"];
   function perfTick(now, frameMs) {
     PERF.n++;
     if (frameMs > 2 && frameMs < PERF.vsync * 0.97) PERF.vsync = PERF.vsync * 0.9 + frameMs * 0.1; // learn the display interval
     if (now - PERF.t0 < 500) return;
     PERF.fps = (PERF.n * 1000) / (now - PERF.t0); PERF.ms = (now - PERF.t0) / PERF.n; PERF.n = 0; PERF.t0 = now;
-    const lim = +RJ.settings.fpsLimit || 0;
-    const target = Math.min(lim || 1000, 1000 / PERF.vsync);
-    if (RJ.settings.dynRes !== false && RJ.state.mode === "playing") {
-      if (PERF.fps < target * 0.85) { PERF.lowT += 0.5; PERF.highT = 0; } else if (PERF.fps > target * 0.96) { PERF.highT += 0.5; PERF.lowT = 0; } else { PERF.lowT = PERF.highT = 0; }
-      if (PERF.lowT >= 1.5 && PERF.scale > 0.6) { PERF.scale = Math.max(0.6, PERF.scale - 0.1); PERF.lowT = 0; applyPixelRatio(); }
-      else if (PERF.highT >= 4 && PERF.scale < 1) { PERF.scale = Math.min(1, PERF.scale + 0.1); PERF.highT = 0; applyPixelRatio(); }
-      // automatic quality: once resolution is at its floor and frames are still slow, shed load in steps
-      // (1: fewer ships/birds · 2: lighter volumetric clouds · 3: no ships, birds or whales); back up when there's headroom
-      const slow = PERF.fps < target * 0.8, fast = PERF.fps > target * 0.97;
-      PERF.tierT = (PERF.scale <= 0.6 && slow) ? Math.max(0, PERF.tierT) + 0.5 : (PERF.scale >= 1 && fast) ? Math.min(0, PERF.tierT) - 0.5 : 0;
-      if (PERF.tierT >= 6 && PERF.tier < 3) { PERF.tier++; PERF.tierT = 0; applyTier(); }
-      else if (PERF.tierT <= -20 && PERF.tier > 0) { PERF.tier--; PERF.tierT = 0; applyTier(); }
-    } else if (PERF.scale !== 1 && RJ.settings.dynRes === false) { PERF.scale = 1; applyPixelRatio(); }
-    if (!PERF.el) { PERF.el = document.createElement("div"); PERF.el.id = "fps"; document.body.appendChild(PERF.el); }
-    PERF.el.hidden = !RJ.settings.showFps;
-    if (RJ.settings.showFps) PERF.el.textContent = `${Math.round(PERF.fps)} FPS · ${PERF.ms.toFixed(1)} ms${PERF.scale < 1 ? ` · res ${Math.round(PERF.scale * 100)}%` : ""}`;
+    const target = perfTarget(), S = RJ.settings;
+    const flying = RJ.state.mode === "playing";
+    // Auto: a short benchmark over the first seconds of the first flight of the session
+    if (S.gfxAuto && flying && PERF.bench !== "done") {
+      const B = PERF.bench || (PERF.bench = { t: 0, f: [] });
+      B.t += 0.5;
+      if (B.t > 2) B.f.push(PERF.fps); // skip the first 2 s (shader compiles, streaming)
+      if (B.f.length >= 6) {
+        const fps = B.f.slice().sort((x, y) => x - y)[B.f.length >> 1];
+        const i = TIERS.indexOf(S.quality);
+        const gpu = RJ.prof && RJ.prof.gpuTotal;
+        if (fps < target * 0.7 && i > 0) { setAutoTier(TIERS[i - 1]); B.t = 0; B.f = []; }
+        else if (fps < target * 0.88 && i > 0) { setAutoTier(TIERS[i - 1]); PERF.bench = "done"; }
+        else {
+          // only step up when a GPU timer says there's lots of headroom (a vsync-capped frame rate can't tell)
+          const home = RJ.isTouch ? 1 : 2; // with no GPU timer, smooth frames only earn the way back up to the usual preset
+          if (fps >= target * 0.97 && i < 3 && ((gpu && gpu < 1000 / target * 0.4) || (!gpu && i < home))) setAutoTier(TIERS[i + 1]);
+          PERF.bench = "done";
+        }
+      }
+    }
+    if (S.dynRes !== false && flying) {
+      if (PERF.fps < target * 0.88) { PERF.lowT += 0.5; PERF.highT = 0; } else if (PERF.fps > target * 0.96) { PERF.highT += 0.5; PERF.lowT = 0; } else { PERF.lowT = PERF.highT = 0; }
+      if (PERF.lowT >= 1.5 && PERF.shed < SHED_MAX()) { PERF.shed++; PERF.lowT = 0; applyShed(); }
+      else if (PERF.lowT >= 3 && S.gfxAuto && PERF.bench === "done" && TIERS.indexOf(S.quality) > 0) { PERF.lowT = 0; PERF.shed = SHED_FX - 1; setAutoTier(TIERS[TIERS.indexOf(S.quality) - 1]); }
+      else if (PERF.highT >= 4 && PERF.shed > 0) { PERF.shed--; PERF.highT = 0; applyShed(); }
+    } else if (PERF.shed && S.dynRes === false) { PERF.shed = 0; applyShed(); }
+    if (!PERF.el) {
+      PERF.el = document.createElement("div"); PERF.el.id = "fps"; document.body.appendChild(PERF.el);
+      const st = document.createElement("style");
+      st.textContent = "#fps.perf-ov{font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;text-align:left;background:rgba(8,12,18,.82);color:#e8eef5;padding:8px 10px;border-radius:6px;pointer-events:none;max-width:calc(100vw - 32px)}#fps.perf-ov table{border-collapse:collapse;margin:4px 0}#fps.perf-ov td,#fps.perf-ov th{padding:0 6px;text-align:right;font-weight:400}#fps.perf-ov td:first-child{text-align:left;padding-left:0}#fps.perf-ov th{opacity:.6}#fps.perf-ov small{opacity:.7}";
+      document.head.appendChild(st);
+    }
+    const showO = !!S.perfOverlay;
+    PERF.el.hidden = !S.showFps && !showO;
+    PERF.el.classList.toggle("perf-ov", showO);
+    if (showO) PERF.el.innerHTML = RJ.prof.report();
+    else if (S.showFps) PERF.el.textContent = `${Math.round(PERF.fps)} FPS · ${PERF.ms.toFixed(1)} ms${PERF.scale < 1 ? ` · res ${Math.round(PERF.scale * 100)}%` : ""}`;
   }
-  function applyTier() {
-    const t = PERF.tier, q = RJ.settings.quality;
-    if (RJ.ships) { RJ.ships.on = t < 3; if (t >= 3) RJ.ships.clear(); }
-    if (RJ.life) RJ.life.tier = t;
-    if (RJ.clouds && RJ.clouds.setQuality) RJ.clouds.setQuality(t >= 2 ? ({ ultra: "high", high: "medium" }[q] || q) : q);
-  }
+  function applyTier() { applyShed(); }
   RJ.perf.applyTier = applyTier;
+  RJ.perf.applyShed = applyShed;
   function applyPixelRatio() {
-    const Q = RJ.world.QUALITY[RJ.settings.quality] || RJ.world.QUALITY.high;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pixel) * PERF.scale);
+    renderer.setPixelRatio(RJ.pixelCap(RJ.settings.quality) * PERF.scale);
     resize();
   }
+
+  /* ---------- performance overlay: per-pass cost, GPU timer queries where the browser has them, CPU otherwise ----------
+   * Passes nest (the shadow map renders inside the world pass, jets inside both): time is charged to the innermost
+   * open pass, so the numbers add up to the frame. Jets and beasts are timed draw by draw while the overlay is open. */
+  const PROF = { on: false, stack: [], sum: {}, gsum: {}, frames: 0, view: null, gview: null, t0: 0, pend: [], pool: [], q: null, gpuTotal: 0 };
+  RJ.prof = PROF;
+  PROF.init = function (r) {
+    const gl = r.getContext(); PROF.gl = gl;
+    const gl2 = typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext;
+    try { PROF.ext = gl2 ? gl.getExtension("EXT_disjoint_timer_query_webgl2") : null; } catch (e) { PROF.ext = null; }
+    const wrap = (obj, fn, name) => { if (!obj || typeof obj[fn] !== "function") return; const f = obj[fn]; obj[fn] = function () { if (!PROF.on) return f.apply(this, arguments); PROF.begin(name); try { return f.apply(this, arguments); } finally { PROF.end(); } }; };
+    wrap(r.shadowMap, "render", "Shadows");
+    wrap(RJ.world, "renderBackdrop", "Sky & horizon");
+    wrap(RJ.world, "renderReflection", "Water reflection");
+    wrap(RJ.world, "renderCloudShadow", "Cloud shadows");
+    wrap(RJ.clouds, "render", "Volumetric clouds");
+    wrap(RJ.fx, "update", "Particles (sim)");
+  };
+  function segStart(name) {
+    PROF.segT = performance.now();
+    if (PROF.ext) { const q = PROF.pool.pop() || PROF.gl.createQuery(); PROF.gl.beginQuery(PROF.ext.TIME_ELAPSED_EXT, q); PROF.q = q; PROF.qn = name; }
+  }
+  function segEnd() {
+    const name = PROF.stack[PROF.stack.length - 1];
+    PROF.sum[name] = (PROF.sum[name] || 0) + performance.now() - PROF.segT;
+    if (PROF.q) { PROF.gl.endQuery(PROF.ext.TIME_ELAPSED_EXT); PROF.pend.push([PROF.q, name]); PROF.q = null; }
+  }
+  PROF.begin = function (name) { if (!PROF.on) return; if (PROF.stack.length) segEnd(); PROF.stack.push(name); segStart(name); };
+  PROF.end = function () { if (!PROF.on || !PROF.stack.length) return; segEnd(); PROF.stack.pop(); if (PROF.stack.length) segStart(PROF.stack[PROF.stack.length - 1]); };
+  function hookActors() {
+    // time each jet / beast draw (main pass and shadow pass) while the overlay is open
+    const roots = [];
+    if (RJ.combat && RJ.combat.aircraft) for (const a of RJ.combat.aircraft) if (a && a.mesh) roots.push(a.mesh);
+    const gm = RJ.game.mode;
+    if (gm && gm.beast && gm.beast.root) roots.push(gm.beast.root);
+    for (const r of roots) r.traverse((o) => {
+      if (!o.isMesh || o.userData._profHook) return;
+      const b = o.onBeforeRender, a = o.onAfterRender;
+      o.onBeforeRender = function () { PROF.begin("Jets & beasts"); return b.apply(this, arguments); };
+      o.onAfterRender = function () { const r2 = a.apply(this, arguments); if (PROF.stack[PROF.stack.length - 1] === "Jets & beasts") PROF.end(); return r2; };
+      o.userData._profHook = true;
+    });
+  }
+  PROF.frameStart = function () {
+    // on for the overlay, and during Auto's benchmark (its GPU timings tell whether there's headroom for a higher preset)
+    PROF.on = !!RJ.settings.perfOverlay || (RJ.settings.gfxAuto && PERF.bench !== "done" && RJ.state.mode === "playing" && !!PROF.ext);
+    if (!PROF.on) { PROF.stack.length = 0; if (renderer.info.autoReset === false) renderer.info.autoReset = true; return; }
+    renderer.info.autoReset = false; renderer.info.reset(); // count every draw of the frame, not just the last pass
+    if (!PROF.view) PROF.t0 = performance.now();
+    PROF.frames++;
+    PROF.frameT = performance.now();
+    PROF.begin("Game logic & HUD");
+  };
+  PROF.frameEnd = function () {
+    if (!PROF.on) return;
+    while (PROF.stack.length) PROF.end();
+    // collect finished GPU timings
+    const gl = PROF.gl, ext = PROF.ext;
+    if (ext) {
+      const disjoint = gl.getParameter(ext.GPU_DISJOINT_EXT);
+      while (PROF.pend.length) {
+        const [q, name] = PROF.pend[0];
+        if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+        PROF.pend.shift();
+        if (!disjoint) PROF.gsum[name] = (PROF.gsum[name] || 0) + gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+        PROF.pool.push(q);
+      }
+      if (PROF.pend.length > 4000) { PROF.pend.forEach(([q]) => PROF.pool.push(q)); PROF.pend.length = 0; }
+    }
+    const now = performance.now();
+    if (now - PROF.t0 > 1000) {
+      const n = Math.max(1, PROF.frames);
+      PROF.view = {}; for (const k in PROF.sum) PROF.view[k] = PROF.sum[k] / n;
+      PROF.gview = null;
+      if (ext) { PROF.gview = {}; let t = 0; for (const k in PROF.gsum) { PROF.gview[k] = PROF.gsum[k] / n; t += PROF.gview[k]; } PROF.gpuTotal = t; }
+      const info = renderer.info.render; PROF.calls = info.calls; PROF.tris = info.triangles;
+      PROF.sum = {}; PROF.gsum = {}; PROF.frames = 0; PROF.t0 = now;
+      hookActors();
+    }
+  };
+  const ORDER = ["Sky & horizon", "World (terrain, city, trees)", "Shadows", "Water reflection", "Cloud shadows", "Volumetric clouds", "Effects & particles", "Particles (sim)", "Jets & beasts", "Cockpit", "Post-processing", "Game logic & HUD"];
+  PROF.report = function () {
+    const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    const g = PROF.gview, c = PROF.view || {};
+    const keys = ORDER.filter((k) => (g && g[k] != null) || c[k] != null);
+    for (const k in c) if (!keys.includes(k)) keys.push(k);
+    const tier = RJ.settings.gfxAuto ? `Auto · ${RJ.settings.quality}` : RJ.settings.quality;
+    let h = `<b>${Math.round(PERF.fps)} FPS</b> · ${PERF.ms.toFixed(1)} ms · ${esc(tier)} · res ${Math.round(renderer.getPixelRatio() * 100)}%${PERF.shed ? ` · shed ${PERF.shed}` : ""}`;
+    h += `<table><tr><th></th><th>${g ? "GPU ms" : ""}</th><th>CPU ms</th></tr>`;
+    for (const k of keys) if (Math.max(g && g[k] || 0, c[k] || 0) >= 0.01) h += `<tr><td>${esc(k)}</td><td>${g && g[k] != null ? g[k].toFixed(2) : g ? "–" : ""}</td><td>${c[k] != null ? c[k].toFixed(2) : "–"}</td></tr>`;
+    if (g) h += `<tr><td><b>GPU total</b></td><td><b>${PROF.gpuTotal.toFixed(2)}</b></td><td></td></tr>`;
+    h += `</table><small>${g ? "GPU: timer queries" : "No GPU timer in this browser: CPU submit times shown"} · ${RJ.fmtInt(PROF.calls || 0)} draws · ${RJ.fmtInt(PROF.tris || 0)} tris · ${esc(RJ.keyLabel(RJ.settings.keys.perf || "f3"))} to close</small>`;
+    return h;
+  };
   function frame(now) {
     requestAnimationFrame(frame);
     now = now || performance.now();
@@ -1206,6 +1358,7 @@
     } else PERF.last = now;
     const frameMs = clock.getDelta() * 1000;
     perfTick(now, frameMs);
+    PROF.frameStart();
     const dt = Math.min(frameMs / 1000, 0.05);
     try { RJ.input.pollGamepad(); } catch (e) { /* ignore */ }
     const st = RJ.state.mode;
@@ -1226,6 +1379,8 @@
     const musKey = st + (RJ.audio.ctx ? "+" : "") + (RJ.settings.muted ? "m" : "") + RJ.settings.musicVol + "|" + RJ.settings.master + "|" + (RJ.settings.musicSC || "");
     if (RJ.audio.music && musKey !== RJ._lastSt) { RJ.audio.music(st === "menu" || st === "hangar"); RJ._lastSt = musKey; }
     RJ.ui.tick(dt);
+    if (RJ.input.action("perf")) { RJ.settings.perfOverlay = !RJ.settings.perfOverlay; RJ.saveSettings(); }
+    PROF.frameEnd();
     RJ.input.endFrame();
   }
 
@@ -1308,6 +1463,7 @@
     RJ.post.init(renderer);
     RJ.clouds.init(renderer);
     RJ.fx.init(scene);
+    RJ.prof.init(renderer);
     RJ.sonic.init(scene);
     RJ.combat.init(scene);
     RJ.hud.init($("hud"));

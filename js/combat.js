@@ -1257,9 +1257,11 @@
     let n = 0;
     for (const a of C.aircraft) {
       if (a.state === "dead") { a.lodFar = false; a.simFar = false; continue; }
+      if (a.beastPart || !a.vis || !a.vis.dims) continue; // beast hit spheres and anything without an airframe keep their own drawing
       const d = a.pos.distanceTo(cp);
-      const far = a !== focus && !a.isPlayer && (a.lodFar ? d > 2200 : d > 2600);
-      a.simFar = far && d > 6000 && a.state === "flying" && a.agl > 1500;
+      // big battles swap to the silhouette from ~2.5 km; smaller fights from ~4 km, where a jet is a few pixels long
+      const far = a !== focus && !a.isPlayer && (C.crowd ? (a.lodFar ? d > 2200 : d > 2600) : (a.lodFar ? d > 3600 : d > 4000));
+      a.simFar = C.crowd && far && d > 6000 && a.state === "flying" && a.agl > 1500;
       if (far !== !!a.lodFar) { a.lodFar = far; a.mesh.visible = !far; if (!far) a.syncMesh(); }
       if (!far || n >= 160) continue;
       // grow slowly with range so distant jets stay readable as specks instead of vanishing

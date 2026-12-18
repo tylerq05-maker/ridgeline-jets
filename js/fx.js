@@ -88,6 +88,7 @@
       scene.add(this.pts);
     }
     spawn(x, y, z, vx, vy, vz, life, s0, s1, r, g, b, alpha, accel = 0, drag = 0, delay = 0) {
+      if (FX.thin > 0 && Math.random() < FX.thin) return; // adaptive performance: fewer smoke / spark / debris particles
       const k = this.i;
       this.i = (this.i + 1) % this.max;
       if (this.i === 0) this.wrapped = true;

@@ -527,19 +527,23 @@
     let h = "";
     const t = UI.setTab;
     if (t === "graphics") {
-      h += row("Quality preset", "Low skips post-processing. Ultra raises terrain detail, view distance and shadow resolution.", chipCtl("quality", [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]]));
+      const qa = RJ.settings.gfxAuto;
+      h += row("Quality preset", qa ? `Auto: a short test at the start of your first flight picks the best preset that holds about 60 fps (now ${RJ.settings.quality[0].toUpperCase() + RJ.settings.quality.slice(1)}).` : "Low skips post-processing. Ultra raises terrain detail, view distance and shadow resolution.",
+        `<div class="chips"><button class="chip" data-gfx="auto" aria-pressed="${!!qa}">Auto</button>${[["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]].map(([v, n]) => `<button class="chip" data-set="quality" data-val="${v}" aria-pressed="${!qa && RJ.settings.quality === v}">${n}</button>`).join("")}</div>`);
       h += row("Frame rate limit", "Unlimited runs at your monitor's refresh rate (60/120/144/240 Hz)", chipCtl("fpsLimit", [["60", "60"], ["120", "120"], ["144", "144"], ["0", "Unlimited"]]));
       h += row("FPS counter", "Frame rate and frame time, top of the screen", toggle("showFps"));
-      h += row("Dynamic resolution", "Lowers the render resolution a little when the frame rate drops, restores it when there's headroom", toggle("dynRes"));
+      h += row("Performance overlay", "Frame rate and the cost of each render pass (terrain, clouds, water, shadows, post, particles, jets). Key: " + RJ.keyLabel(RJ.settings.keys.perf || "f3"), toggle("perfOverlay"));
+      h += row("Adaptive performance", "When frames are slow, switches off the costliest effects first (water reflections, cloud detail, shadow size, ambient shading, particles). Resolution drops only as a last resort, and never below 85%", toggle("dynRes"));
       h += row("Shadows", "Real-time aircraft and airbase shadows (mountain shadows are always on)", toggle("shadows"));
       h += row("Bloom", "Glow from the sun, afterburners and runway lights", toggle("bloom"));
       h += row("Sun shafts & lens flare", "God rays through clouds and terrain edges, camera lens flare (Medium and up)", toggle("sunFx"));
-      h += row("Motion blur", "Subtle radial blur at very high speed", toggle("motionBlur"));
+      h += row("Motion blur", "Radial and rolling blur at very high speed. Off keeps the view sharpest", toggle("motionBlur"));
       h += row("Heat haze", "Exhaust distortion behind the engines", toggle("heatHaze"));
       h += row("Depth of field", "Cinematic camera and hangar only", toggle("dof"));
       h += row("Realistic sky (experimental)", "Physically based multiple-scattering sky (Bruneton). Still being tuned: colours can look flat at sunset", toggle("realSky"));
       h += row("Anti-aliasing", "SMAA: sharpest edges · FXAA: lighter on old computers", chipCtl("aa", [["smaa", "SMAA"], ["fxaa", "FXAA"], ["off", "Off"]]));
-      h += row("Temporal smoothing", "Blends frames to stop thin edges shimmering (wingtips, cables, distant buildings)", chipCtl("taa", [[true, "On"], [false, "Off"]]));
+      h += row("Sharpness", "Contrast-adaptive sharpening after anti-aliasing. 0 turns it off", range("sharpen", 0, 1, 0.05));
+      h += row("Temporal smoothing", "Blends frames to calm shimmering on thin edges, but softens the picture in motion. Off is sharpest", chipCtl("taa", [[true, "On"], [false, "Off"]]));
       h += row("Close-up ground detail", "Grass, boulders and sea spray near your jet when flying low", chipCtl("nearDetail", [[true, "On"], [false, "Off"]]));
       h += row("Water reflections", "Mirror reflections on the sea (High and Ultra)", toggle("waterReflect"));
       h += row("Volumetric clouds", "Raymarched 3D clouds you can fly through (Medium and up, needs WebGL2)", toggle("volClouds"));
@@ -626,6 +630,7 @@
   };
   function applySetting(key) {
     RJ.saveSettings();
+    if (key === "quality") RJ.settings.gfxAuto = false, RJ.saveSettings();
     if (["quality", "viewDist", "shadows", "clouds", "waterReflect", "cloudShadows", "volClouds"].includes(key)) RJ.applyGraphics();
     if (key === "fov") RJ.camera.fov = RJ.settings.fov;
     if (key === "assist" && RJ.game && RJ.game.mode && RJ.game.mode.player) RJ.game.mode.player.assist = RJ.settings.assist;
@@ -821,6 +826,8 @@
     // settings
     $("set-tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (!b) return; UI.click(); UI.setTab = b.dataset.tab; UI._confirmReset = false; UI.renderSettings(); };
     $("set-body").addEventListener("click", (e) => {
+      const ga = e.target.closest("[data-gfx]");
+      if (ga) { RJ.settings.gfxAuto = true; if (RJ.perf) RJ.perf.bench = null; UI.click(); RJ.saveSettings(); UI.renderSettings(); return; }
       const c = e.target.closest("[data-set]");
       if (c) {
         const key = c.dataset.set, raw = c.dataset.val;

@@ -65,7 +65,9 @@
       "  float rjK = abs(rjD.y) > 1.0 ? (rjE0 - rjE1) * rjHs / rjD.y : rjE0;",
       // aerial perspective: Rayleigh scattering is wavelength dependent, so blue hazes in first and distant
       // terrain and skylines recede through blue-grey to the horizon colour
-      "  vec3 rjF = 1.0 - exp(-fogParams.x * rjL * max(rjK, 0.0) * RJ_AP);",
+      // the first kilometre or so stays crisp (fogParams.w: clear radius, 0 in real fog), far terrain still recedes
+      "  float rjLe = rjL * rjL / (rjL + fogParams.w + 0.001);",
+      "  vec3 rjF = 1.0 - exp(-fogParams.x * rjLe * max(rjK, 0.0) * RJ_AP);",
       "  rjF = max(rjF, vec3(smoothstep(fogNear, fogFar, vFogDist)));",
       "  float rjS = pow(max(dot(rjN, fogSunDir), 0.0), 8.0) * fogParams.z;",
       "  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor + fogSunCol * rjS, clamp(rjF, 0.0, 1.0));",
@@ -160,8 +162,18 @@
     setupReflection();
     setupCloudShadow();
     if (RJ.clouds) RJ.clouds.setQuality(q);
+    W.shadowShedOn = false;
     W.clusters = null;
     if (W.env) W.setEnvironment(W.env);
+  };
+
+  /** Adaptive performance: halve the sun's shadow map under load (it's a single map fitted tightly round the jet). */
+  W.setShadowShed = function (on) {
+    if (!!on === !!W.shadowShedOn || !W.sun.castShadow || !W.Q.shadow) return;
+    W.shadowShedOn = !!on;
+    const n = on ? Math.max(1024, W.Q.shadow >> 1) : W.Q.shadow;
+    W.sun.shadow.mapSize.set(n, n);
+    if (W.sun.shadow.map) { W.sun.shadow.map.dispose(); W.sun.shadow.map = null; }
   };
 
   /* ======================= GIANT SHADOW CASTERS ======================= */
@@ -527,8 +539,17 @@
     for (const [k, ch] of W.chunks) {
       if (Math.max(Math.abs(ch.cx - cx0), Math.abs(ch.cz - cz0)) > R + 1) { disposeChunk(ch); W.chunks.delete(k); }
     }
+    // finished chunks are turned into meshes under a time budget (spread over frames to avoid hitches); the ring
+    // around the jet is never held back, and at least one chunk is made each frame
     let made = 0;
-    while (W.ready.length && made < 6) { const d = W.ready.shift(); if (Math.max(Math.abs(d.cx - cx0), Math.abs(d.cz - cz0)) <= R + 1) createChunk(d); made++; }
+    const tb = performance.now(), bud = budgetMs >= 20 ? 1e9 : 3.5;
+    while (W.ready.length && made < 6) {
+      const near = W.ready.findIndex((q) => Math.max(Math.abs(q.cx - cx0), Math.abs(q.cz - cz0)) <= 1);
+      if (made > 0 && near < 0 && performance.now() - tb > bud) break;
+      const d = near >= 0 ? W.ready.splice(near, 1)[0] : W.ready.shift();
+      if (Math.max(Math.abs(d.cx - cx0), Math.abs(d.cz - cz0)) <= R + 1) createChunk(d);
+      made++;
+    }
     const need = [];
     let sea = false;
     for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
@@ -715,7 +736,7 @@
     g.fillStyle = PAINT;
     g.fillRect(1 * mx, 0, 0.9 * mx, H2); g.fillRect(W2 - 1.9 * mx, 0, 0.9 * mx, H2);
     for (const y0 of [0, 60]) g.fillRect(W2 / 2 - 0.45 * mx, y0 * my, 0.9 * mx, 36 * my);
-    const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 16; return t;
   }
   // threshold / touchdown section: threshold at the canvas bottom, junction with the middle at the top
   function runwayEndTex(num, len) {
@@ -737,7 +758,7 @@
     for (const sd of [-1, 1]) g.fillRect(W2 / 2 + sd * 9.5 * mx - 5 * mx, Y(400), 10 * mx, 50 * my);
     // centreline: dashes phased from the junction so they continue into the middle tiles
     for (let s = 0; s < len; s += 60) { const top = s, bot = Math.min(s + 36, len - 90); if (bot > top) g.fillRect(W2 / 2 - 0.45 * mx, top * my, 0.9 * mx, (bot - top) * my); }
-    const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 16; return t;
   }
   function shoulderTex() {
     const c = document.createElement("canvas"); c.width = 64; c.height = 512; const g = c.getContext("2d");
@@ -1422,6 +1443,7 @@
     const glow = (0.35 + 0.65 * RJ.smooth(40, 3, W.sunElev)) * (1 - wx.haze * 0.7) * RJ.smooth(-6, 2, W.sunElev);
     ATMO.sunCol.x = t.sun[0] * 0.55; ATMO.sunCol.y = t.sun[1] * 0.5; ATMO.sunCol.z = t.sun[2] * 0.42;
     ATMO.params.x = wx.density * (T.haze || 1); ATMO.params.y = 2300; ATMO.params.z = glow; W.baseGlow = glow;
+    ATMO.params.w = RJ.lerp(1400, 0, RJ.smooth(2.5e-4, 8e-4, ATMO.params.x));
     W.baseDensity = ATMO.params.x;
     // lights
     W.sun.color.setRGB(...t.sun);
@@ -1608,6 +1630,7 @@
   W.renderReflection = function (renderer, camera) {
     const R = W.refl;
     if (!R) return;
+    if (W.reflShed) { W.waterMat.uniforms.useRefl.value = 0; return; } // adaptive performance: sky/environment reflection only
     const lvl = W.reflLevel;
     const on = lvl != null && camera.position.y - lvl < 9000 && camera.position.y > lvl + 1;
     W.waterMat.uniforms.useRefl.value = on ? 1 : 0;
