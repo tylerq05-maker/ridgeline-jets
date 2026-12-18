@@ -27,6 +27,7 @@ What changed for clarity:
 - Bloom threshold 0.82 → 0.90 and 20% less strength in the world; film grain halved.
 - Anisotropic filtering: the GPU's maximum on Ultra; 8× on High and below for terrain detail, runway, aircraft (was 1×)
   and city satellite imagery (was 4×). 16× measured about 40% slower than 8× over New York in software rendering.
+- Depth of field: unchanged, still only the cinematic / replay / kill cameras, never normal flight.
 
 Frame cost (software rendering, ms per frame, both builds measured side by side under the same load):
 
@@ -38,4 +39,3 @@ Frame cost (software rendering, ms per frame, both builds measured side by side 
 So the sharper picture costs nothing extra at fixed settings; the speed gains come from the adaptive ladder
 (effects shed before resolution) and steadier streaming, which a fixed-settings headless run doesn't exercise.
 Real-device frame rates were not measured.
-- Depth of field: unchanged, still only the cinematic / replay / kill cameras, never normal flight.
