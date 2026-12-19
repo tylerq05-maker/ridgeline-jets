@@ -845,9 +845,9 @@
     RJ.state.mode = "loading";
     RJ.ui.gameChrome(false);
     RJ.ui.show("scr-loading");
-    setLoad(0, kind === "mp" ? "Joining your squad…" : kind === "beast" ? "Something enormous is waking up…" : kind === "fight" || kind === "ace" || kind === "school" ? "Briefing pilots and generating the arena…" : kind === "combatsim" ? "Fuelling both jets and clearing the airspace…" : kind === "drag" ? "Preparing the strip…" : kind === "challenge" ? "Laying out the course…" : "Generating terrain…");
+    setLoad(0, kind === "mp" ? "Joining your squad…" : kind === "beast" ? "Something enormous is waking up…" : kind === "fight" || kind === "ace" || kind === "school" ? "Briefing pilots and generating the arena…" : kind === "combatsim" ? "Fuelling both jets and clearing the airspace…" : kind === "challenge" ? "Laying out the course…" : "Generating terrain…");
     RJ.fx.clear();
-    const mode = kind === "beast" ? new RJ.beasts.BeastHunt(opts) : kind === "ace" ? new RJ.campaign.AceFight(opts) : kind === "school" ? new RJ.campaign.Lesson(opts) : kind === "combatsim" ? new RJ.combatsim.CombatSim(opts) : kind === "drag" ? new RJ.drag.DragRace(opts) : kind === "mp" ? new RJ.mp.Multi(opts) : kind === "free" ? new RJ.modes.FreeFlight(opts) : kind === "challenge" ? new RJ.challenges.Challenge(opts) : RJ.modes.isMission(opts.match) ? new RJ.modes.Mission(opts) : opts.match === "war" && RJ.modes.AirWar ? new RJ.modes.AirWar(opts) : new RJ.modes.Dogfight(opts);
+    const mode = kind === "beast" ? new RJ.beasts.BeastHunt(opts) : kind === "ace" ? new RJ.campaign.AceFight(opts) : kind === "school" ? new RJ.campaign.Lesson(opts) : kind === "combatsim" ? new RJ.combatsim.CombatSim(opts) : kind === "mp" ? new RJ.mp.Multi(opts) : kind === "free" ? new RJ.modes.FreeFlight(opts) : kind === "challenge" ? new RJ.challenges.Challenge(opts) : RJ.modes.isMission(opts.match) ? new RJ.modes.Mission(opts) : opts.match === "war" && RJ.modes.AirWar ? new RJ.modes.AirWar(opts) : new RJ.modes.Dogfight(opts);
     RJ.game.mode = mode;
     try { await mode.setup((p) => setLoad(p)); }
     catch (e) { console.error(e); RJ.ui.toast("Couldn't start the flight: " + e.message); RJ.quitToMenu(); return; }
@@ -885,7 +885,6 @@
     const back = RJ.ui.returnTo; RJ.ui.returnTo = null;
     if (back === "scr-chal") { RJ.ui.renderChal(); RJ.ui.show("scr-chal"); }
     else if (back === "scr-mp" || RJ.mp.inLobby()) { RJ.ui.renderMP(); RJ.ui.show("scr-mp"); }
-    else if (back === "scr-drag" && RJ.drag) RJ.drag.open();
     else if (back === "scr-csim" && RJ.combatsim) RJ.combatsim.open();
     else RJ.ui.show("scr-main");
   };
@@ -895,7 +894,7 @@
     RJ.audio.setGun(false); RJ.audio.tone(null); RJ.audio.warn(null);
     if (RJ.audio.ctx) RJ.audio.ctx.suspend();
     const m = RJ.game.mode;
-    $("pz-info").textContent = m ? (m.kind === "combatsim" ? "Jet Combat Simulator · " + m.A.spec.short + " vs " + m.B.spec.short : m.kind === "drag" ? "Drag Race Simulator" : (m.kind === "free" ? "Free Flight" : m.kind === "challenge" ? m.def.name : "Dogfight") + " · " + m.player.spec.name) : "";
+    $("pz-info").textContent = m ? (m.kind === "combatsim" ? "Jet Combat Simulator · " + m.A.spec.short + " vs " + m.B.spec.short : (m.kind === "free" ? "Free Flight" : m.kind === "challenge" ? m.def.name : "Dogfight") + " · " + m.player.spec.name) : "";
     RJ.ui.show("scr-pause");
   };
   RJ.resume = function () {
@@ -937,7 +936,7 @@
     restoreSim();
     const mode = RJ.game.mode, pl = mode.player, I = RJ.input;
     if (I.action("pause")) { RJ.pause(); return; }
-    if (mode.customFrame) { mode.frame(dt); return; } // the drag race runs its own simulation, camera and render
+    if (mode.customFrame) { mode.frame(dt); return; }
     const spect = !!mode.spectator;
     if (spect) mode.input(I);
     if (I.action("retry") && mode.kind === "challenge") { RJ.restartGame(); return; }

@@ -599,7 +599,7 @@
     return {
       im, lm,
       update(dt, cam, near) {
-        im.visible = lm.visible = near && !K.quiet; // quiet: a road closed for an event (the drag race)
+        im.visible = lm.visible = near && !K.quiet; // quiet: a road closed for an event
         if (!near || K.quiet) return;
         t += dt;
         const k = 0.25 + NIGHT.value * 2.2; lightMat.color.setRGB(k, k, k);

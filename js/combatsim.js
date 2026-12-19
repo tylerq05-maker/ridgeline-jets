@@ -409,14 +409,13 @@
   const tv = V3(), tv2 = V3(), tv3 = V3(), tp = V3(), tl = V3(), tp2 = V3(), tl2 = V3(), tz = V3(), tvR = V3();
   RJ.modes = RJ.modes || {};
   CS.CombatSim = CombatSim;
-  /** Main menu entries for the two spectator modes (the drag race adds its own handler when loaded). */
+  /** Main menu entry for the spectator mode. */
   CS.menu = function () {
     const modes = document.querySelector("#scr-main .modes"); if (!modes || $("btn-csim")) return;
     const box = document.createElement("div"); box.className = "spec-row"; modes.appendChild(box);
-    const st = document.createElement("style"); st.textContent = ".spec-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.spec-row .mode{padding:10px 14px}.spec-row .mode .nm{font-size:clamp(17px,2.2vw,22px)}.spec-row .mode .ds{font-size:12px}"; document.head.appendChild(st);
+    const st = document.createElement("style"); st.textContent = ".spec-row{display:grid;grid-template-columns:1fr;gap:10px}.spec-row .mode{padding:10px 14px}.spec-row .mode .nm{font-size:clamp(17px,2.2vw,22px)}.spec-row .mode .ds{font-size:12px}"; document.head.appendChild(st);
     const mk = (id, k, nm, ds) => { const b = document.createElement("button"); b.className = "mode"; b.id = id; b.innerHTML = `<span class="k">${k}</span><span class="nm">${nm}</span><span class="ds">${ds}</span>`; box.appendChild(b); return b; };
     mk("btn-csim", "SPECTATOR · AI VS AI", "JET COMBAT SIMULATOR", "Pick two jets and watch them fight it out, filmed by a cinematic camera director.").onclick = () => { RJ.ui.click(); CS.open(); };
-    mk("btn-drag", "SPECTATOR · CARS", "DRAG RACE SIMULATOR", "Pick two cars, light the tree and watch a simulated quarter-mile from broadcast cameras.").onclick = () => { RJ.ui.click(); if (RJ.drag) RJ.drag.open(); };
   };
   if (document.readyState === "loading") addEventListener("DOMContentLoaded", CS.menu); else CS.menu();
   RJ.on("missile", (e) => { const m = RJ.game && RJ.game.mode; if (m && m.onMissile) m.onMissile(e); });
