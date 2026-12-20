@@ -900,7 +900,7 @@
     RJ.audio.setGun(false); RJ.audio.tone(null); RJ.audio.warn(null);
     if (RJ.audio.ctx) RJ.audio.ctx.suspend();
     const m = RJ.game.mode;
-    $("pz-info").textContent = m ? (m.kind === "combatsim" ? "Jet Combat Simulator · " + m.A.spec.short + " vs " + m.B.spec.short : (m.kind === "free" ? "Free Flight" : m.kind === "challenge" ? m.def.name : "Dogfight") + " · " + m.player.spec.name) : "";
+    $("pz-info").textContent = m ? (m.kind === "combatsim" ? "Jet Combat Simulator · " + m.A.spec.short + " vs " + m.B.spec.short : (m.isBeast ? "Beast Hunt · " + m.def.name : m.isAce ? "Ace Campaign · " + m.ace.call : m.isLesson ? "Ace Campaign · " + m.L.name : m.kind === "mp" || (RJ.game.config && RJ.game.config.kind === "mp") ? "Multiplayer" : m.kind === "free" ? "Free Flight" : m.kind === "challenge" ? m.def.name : "Dogfight") + " · " + m.player.spec.name) : "";
     RJ.ui.show("scr-pause");
   };
   RJ.resume = function () {
@@ -1471,8 +1471,8 @@
   addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || RJ.input.capture) return;
     const cur = RJ.ui.current;
-    const back = { "scr-free": "free-back", "scr-fight": "fight-back", "scr-hangar": "hg-back", "scr-settings": "set-back", "scr-career": "car-back", "scr-chal": "chal-back", "scr-atlas": "atlas-back", "scr-mp": "mp-back", "scr-controls": "ctl-back" }[cur];
-    if (back) { e.preventDefault(); $(back).click(); RJ.input.edges.delete("escape"); }
+    const back = { "scr-free": "free-back", "scr-fight": "fight-back", "scr-hangar": "hg-back", "scr-settings": "set-back", "scr-career": "car-back", "scr-chal": "chal-back", "scr-atlas": "atlas-back", "scr-mp": "mp-back", "scr-controls": "ctl-back", "scr-squad": "sq-back", "scr-csim": "cs-back", "scr-beasts": "bh-back", "scr-aces": "mu-back" }[cur];
+    if (back && $(back)) { e.preventDefault(); $(back).click(); RJ.input.edges.delete("escape"); }
   });
   // start (or wake) sound on any gesture: kept registered, because a context can be suspended again later
   // (tab in the background, phone call, Bluetooth switch) and needs a fresh gesture to resume
