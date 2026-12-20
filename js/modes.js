@@ -130,7 +130,7 @@
 
   /* ======================= FREE FLIGHT ======================= */
   class FreeFlight {
-    constructor(o) { this.o = o; this.kind = "free"; }
+    constructor(o) { this.o = o; this.kind = "free"; this.infMsl = true; } // Free Flight: missiles never run out
     async setup(progress) {
       const o = this.o;
       const course = M.COURSES[o.activity];

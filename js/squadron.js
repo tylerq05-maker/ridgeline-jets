@@ -65,7 +65,7 @@
     c.count = RJ.clamp(Math.round(+c.count || 3), 1, MAX);
     if (!FORMS[c.form]) c.form = "vee";
     if (!Array.isArray(c.custom) || c.custom.length < MAX) c.custom = FORMS.vee.gen().map((o) => [o[0], o[2]]);
-    c.spacing = RJ.clamp(+c.spacing || 1, 0.6, 3);
+    c.spacing = RJ.clamp(+c.spacing || 1, 0.3, 3);
     if (!CALLS.includes(c.call)) c.call = "Viper";
     return c;
   };
@@ -337,7 +337,7 @@
       const dd = _rel.length();
       // a wide berth round the leader while crossing; otherwise just a collision margin, so neighbours in the
       // tighter six-ship shapes don't shove each other off their slots
-      const rad = o === L && d > R * 1.5 ? R * 1.8 : u * 0.62;
+      const rad = o === L && d > R * 1.5 ? R * 1.8 : u * Math.min(0.62, 0.2 + 0.6 * SQ.cfg().spacing);
       if (dd < rad && dd > 0.01) {
         const push = (rad - dd) * 2.2;
         _vd.addScaledVector(_rel, push / dd);
@@ -415,10 +415,7 @@
     const w = alive();
     if (!w.length) { if (!quiet) noWing(); return false; }
     const pl = player();
-    if (order === "attack" && !(pl.target && pl.target.alive && pl.target.team !== pl.team)) {
-      say(cs(w[0]), "Negative, lead, you've got no target locked. Lock one up and call it again.", { pri: 2 });
-      return false;
-    }
+    if (order === "attack" && !(pl.target && pl.target.alive && pl.target.team !== pl.team)) order = "engage"; // nothing locked: go after every hostile
     const hostiles = RJ.combat.enemiesOf(pl).filter((e) => e.pos.distanceTo(pl.pos) < 40000);
     SQ.order = order;
     for (const p of w) { p.order = order === "engage" ? "engage" : order; p.t = 0; if (order === "form") p.ac.target = null; p.objective = pl.pos.clone(); }
@@ -455,11 +452,25 @@
     }
   };
   SQ.space = function (k, quiet) {
-    const c = SQ.cfg(); c.spacing = RJ.clamp(c.spacing * k, 0.6, 3); SQ.back = k < 1 ? 0 : SQ.back; save();
+    const c = SQ.cfg(); c.spacing = RJ.clamp(c.spacing * k, 0.3, 3); SQ.back = k < 1 ? 0 : SQ.back; save();
     if (!alive().length) { if (!quiet) noWing(); return; }
     if (!quiet) {
       chorus((p, i) => i ? `${numWord(p.sq.n)}.` : k < 1 ? pick(["Tightening up.", "Copy, closing it up.", "Moving in tight."]) : pick(["Copy, spreading out.", "Roger, giving you room.", "Opening it up."]));
       RJ.ui.flash(k < 1 ? "TIGHTEN FORMATION" : "SPREAD OUT", `Spacing ×${c.spacing.toFixed(1)}`, 1.2);
+    }
+  };
+  /** Close formation: wingtips a few metres apart (like a display team). Press again to go back to normal spacing. */
+  SQ.CLOSE = 0.38;
+  SQ.toggleClose = function (quiet) {
+    const c = SQ.cfg(), on = c.spacing > SQ.CLOSE + 0.01;
+    if (on) c.prevSpacing = c.spacing;
+    c.spacing = on ? SQ.CLOSE : RJ.clamp(c.prevSpacing && c.prevSpacing > SQ.CLOSE + 0.01 ? c.prevSpacing : 1, 0.3, 3);
+    SQ.back = 0; save();
+    if (!alive().length) { if (!quiet) noWing(); return; }
+    if (SQ.order !== "form" && SQ.order !== "cover") SQ.setOrder("form", true);
+    if (!quiet) {
+      chorus((p, i) => i ? `${numWord(p.sq.n)}.` : on ? pick(["Copy, closing in tight.", "Roger, moving in close.", "Tucking in, lead."]) : pick(["Copy, opening back up.", "Roger, normal spacing."]));
+      RJ.ui.flash(on ? "CLOSE FORMATION" : "NORMAL SPACING", null, 1.2);
     }
   };
   /** Move a wingman (or the whole flight) to your left or right. */
@@ -998,6 +1009,7 @@
     if (SQ.raceOver) { SQ.raceOver.t += dt; if (SQ.raceOver.t > 12 || SQ.race) { SQ.raceOver = null; if (!SQ.race) raceHud(false); } else raceHud(false); }
     updateRace(dt);
     watch(dt);
+    orderBar();
     if (SQ.menu) menuTick(dt);
   };
 
@@ -1144,7 +1156,7 @@
   const ITEMS = [
     { k: "1", t: () => (alive().length ? "Form up on me" : "Bring in my squadron"), f: () => (alive().length ? (SQ.back = 0, SQ.setOrder("form")) : SQ.summon(null, "menu")) },
     { k: "2", t: () => `Formation: ${FORMS[SQ.cfg().form].short} → ${FORMS[nextForm()].short}`, f: () => SQ.setFormation(nextForm()) },
-    { k: "3", t: () => "Tighten formation", f: () => SQ.space(0.75) },
+    { k: "3", t: () => (SQ.cfg().spacing > SQ.CLOSE + 0.01 ? "Close formation (very tight)" : "Normal spacing"), f: () => SQ.toggleClose() },
     { k: "4", t: () => "Spread out", f: () => SQ.space(1.35) },
     { k: "5", t: () => "Defend me / cover my six", f: () => SQ.setOrder("cover") },
     { k: "6", t: () => "Engage hostiles", f: () => SQ.setOrder("engage") },
@@ -1217,6 +1229,58 @@
     b.addEventListener("pointerdown", (e) => { e.preventDefault(); SQ.toggleMenu(); });
     box.appendChild(b);
   }
+
+  /* ---------------- one-click orders ----------------
+   * While wingmen are up: a small clickable bar (ATTACK · DEFEND ME · FORM UP · CLOSE) and the wingman keys
+   * (1 attack, 2 defend me, 3 form up, 4 close formation) work straight away, no radio menu needed. */
+  const ORD = [
+    ["wingAttack", "ATTACK", () => SQ.setOrder("attack")],
+    ["wingCover", "DEFEND ME", () => SQ.setOrder("cover")],
+    ["wingForm", "FORM UP", () => { SQ.back = 0; SQ.setOrder("form"); }],
+    ["wingDefend", "CLOSE", () => SQ.toggleClose()]
+  ];
+  const orderKeys = () => !(mode() && mode().command); // dogfight wingmen already own these keys there
+  function orderBar() {
+    let el = document.getElementById("sq-orders");
+    const on = flying() && alive().length > 0 && orderKeys() && !SQ.race;
+    if (!on) { if (el) el.hidden = true; return; }
+    if (!el) {
+      const host = document.getElementById("game-ui") || document.body;
+      const st = document.createElement("style");
+      st.textContent = `#sq-orders{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 92px);display:flex;gap:6px;pointer-events:auto;z-index:6}
+      #sq-orders button{cursor:pointer;display:flex;gap:6px;align-items:center;padding:6px 11px;border-radius:4px;border:1px solid rgba(108,196,255,.5);background:rgba(6,14,22,.62);color:#cfe9ff;font:600 12px/1 var(--font-mono,ui-monospace),monospace;letter-spacing:.08em}
+      #sq-orders button:hover{background:rgba(108,196,255,.22)}
+      #sq-orders button.on{border-color:#ffb81c;color:#ffd27a;background:rgba(255,184,28,.14)}
+      #sq-orders kbd{font-size:10px;padding:1px 5px;opacity:.8}
+      body.is-touch #sq-orders{bottom:calc(env(safe-area-inset-bottom,0px) + 200px)}`;
+      document.head.appendChild(st);
+      el = document.createElement("div"); el.id = "sq-orders";
+      for (const [k, label, f] of ORD) {
+        const b = document.createElement("button"); b.type = "button"; b.dataset.k = k;
+        b.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); f(); b.blur(); });
+        el.appendChild(b);
+      }
+      host.appendChild(el);
+    }
+    el.hidden = false;
+    const keys = S().keys || {}, ord = SQ.order, close = SQ.cfg().spacing <= SQ.CLOSE + 0.01;
+    el.querySelectorAll("button").forEach((b, i) => {
+      const [k, label] = ORD[i];
+      const kb = RJ.isTouch ? "" : `<kbd>${RJ.keyLabel ? RJ.keyLabel(keys[k] || "") : keys[k] || ""}</kbd>`;
+      const html = kb + label;
+      if (b._h !== html) { b.innerHTML = html; b._h = html; }
+      const act = i === 0 ? ord === "attack" || ord === "engage" : i === 1 ? ord === "cover" : i === 2 ? ord === "form" : close;
+      b.classList.toggle("on", !!act);
+    });
+  }
+  addEventListener("keydown", (e) => {
+    if (!flying() || RJ.input.capture || SQ.menu || e.repeat || !alive().length || !orderKeys()) return;
+    const tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    const k = (e.key || "").toLowerCase(), keys = S().keys || {};
+    const o = ORD.find(([a]) => keys[a] && keys[a] === k);
+    if (o) { e.preventDefault(); o[2](); }
+  }, true);
 
   /* ---------------- race HUD ---------------- */
   function raceHud(on) {
