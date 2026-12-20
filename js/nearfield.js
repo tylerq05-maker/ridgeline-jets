@@ -191,7 +191,7 @@
     // grass only matters within a couple of hundred metres of the ground; boulders out to a kilometre and a half
     grass.mesh.visible = agl < 260;
     rocks.mesh.visible = agl < 1600;
-    if (grass.mesh.visible) grass.update(p.x, p.z, S.quality === "ultra" ? 3000 : 1600);
+    if (grass.mesh.visible) grass.update(p.x, p.z, S.quality === "ultra" ? 3000 : RJ.perf && RJ.perf.farShed ? 1000 : 1600);
     if (rocks.mesh.visible) rocks.update(p.x, p.z, 400);
     // downwash from the followed jet
     if (focus) { const fg = focus.y - W.ground(focus.x, focus.z); U.jet.value.set(focus.x, focus.y, focus.z, RJ.clamp(1 - (fg - 8) / 45, 0, 1)); }

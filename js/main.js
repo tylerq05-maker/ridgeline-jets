@@ -12,7 +12,9 @@
   /* ======================= GRAPHICS ======================= */
   RJ.applyGraphics = function () {
     const Q = RJ.world.QUALITY[RJ.settings.quality] || RJ.world.QUALITY.high;
-    renderer.setPixelRatio(RJ.pixelCap(RJ.settings.quality) * (RJ.perf ? RJ.perf.scale : 1));
+    const pr = RJ.pixelCap(RJ.settings.quality) * (RJ.perf ? RJ.perf.scale : 1);
+    renderer.setPixelRatio(pr);
+    RJ.post.sharpBoost = pr < (window.devicePixelRatio || 1) * 0.95 ? 0.15 : 0; // a little extra sharpening when rendering below the screen's density
     RJ.post.enabled = !!Q.post && RJ.post.ok;
     RJ.world.setQuality(RJ.settings.quality);
     camera.far = RJ.world.viewRange * 1.05 + 2000;
@@ -1107,6 +1109,7 @@
     }
   };
   function frozenFrame() { RJ.post.render(scene, camera, lastOverlays, RJ.world.grade, 0, { world: true }); }
+  RJ.renderFrozen = frozenFrame; // benchmarks: one frame of the current view, no simulation
 
   /* ======================= EVENTS → AUDIO/FX/UI ======================= */
   function wireEvents() {
@@ -1155,23 +1158,30 @@
   }
 
   /* ======================= LOOP ======================= */
-  /* Frame pacing: requestAnimationFrame already runs at the display's refresh rate (60/120/144/240 Hz);
-   * the optional limit skips frames to hold a lower rate.
-   * Adaptive performance (Settings ▸ Graphics) aims for about 60 fps (or the limit / display rate if lower) and keeps the
-   * picture sharp: when frames are slow it sheds the costliest effects first, one step at a time, and only drops the
-   * render resolution as a last resort (never below 85% on desktop, 75% on phones):
-   *   1 water reflections · 2 lighter volumetric clouds · 3 smaller shadow map · 4 ambient shading (SSAO)
-   *   5 fewer particles, ships and birds · 6+ resolution 95% → 90% → 85%
-   * With the Auto preset a short benchmark at the start of the first flight picks the quality tier, and the tier itself
-   * can step down if the ladder runs out. Steps come back one by one when there's headroom. */
-  const PERF = { last: 0, n: 0, t0: 0, fps: 0, ms: 0, scale: 1, lowT: 0, highT: 0, vsync: 1000 / 60, el: null, tier: 0, tierT: 0, shed: 0, bench: null };
+  /* Frame pacing: requestAnimationFrame runs at the display's refresh rate; the frame-rate target (Settings ▸ Graphics:
+   * 30 battery saver, 60, or Unlimited) skips frames to hold 30 or 60.
+   * One controller (Adaptive performance) holds the target. When frames are slow it sheds, one step at a time:
+   *   1 far detail (water reflections, ships and birds, grass range) · 2 lighter clouds · 3 smaller shadow map
+   *   4 ambient occlusion · 5 bloom and fewer particles · 6+ resolution 95% → 90% → 85% (never lower on a computer)
+   * Steps come back one by one after a few seconds at the target, so it recovers once a heavy scene ends. Hysteresis:
+   * if a step comes back and has to go again within 10 s, the wait before it next comes back doubles (up to 40 s),
+   * and the waits relax again after a minute without trouble, so it never flickers between two levels.
+   * The Auto preset is the same controller plus a short benchmark at the start of the first flight that picks the
+   * preset, and permission to step the preset down when the ladder runs out. */
+  const PERF = { last: 0, n: 0, t0: 0, fps: 0, ms: 0, scale: 1, lowT: 0, highT: 0, vsync: 1000 / 60, el: null, tier: 0, tierT: 0, shed: 0, bench: null,
+    hist: new Float32Array(150), hi: 0, wait: {}, upAt: {}, calmT: 0, gpu: "", igpu: false, shedFxOverride: null };
   RJ.perf = PERF;
   const SHED_FX = 5; // ladder steps that remove effects; steps past this lower the resolution
+  const SHED_NAMES = ["far detail", "lighter clouds", "smaller shadows", "ambient occlusion", "bloom & particles"];
   const resFloor = () => (RJ.isTouch ? 0.75 : 0.85);
   const SHED_MAX = () => SHED_FX + Math.round((1 - resFloor()) / 0.05);
-  /** Pixel ratio per preset: Medium and up render at the screen's real resolution (capped at 2x; 1.5x for Medium on phones). */
+  /** Pixel ratio per preset. Medium and up render at the screen's real resolution (capped at 2x; 1.5x for Medium on
+   * phones). Smooth caps it at 1.35x (1.25x on integrated GPUs): on a 2x laptop screen that's 46% of the pixels of
+   * Medium (38% on an iGPU), and with a little extra sharpening the difference is hard to see (docs/smooth). Low renders
+   * at 1x CSS pixels with sharpening rather than below it. */
   RJ.pixelCap = function (q) {
     const dpr = window.devicePixelRatio || 1;
+    if (q === "medium" && RJ.settings.smooth) return Math.min(dpr, PERF.igpu ? 1.25 : 1.35);
     const cap = q === "low" ? 1 : q === "medium" ? (RJ.isTouch ? 1.5 : 2) : 2;
     return Math.min(dpr, cap);
   };
@@ -1179,30 +1189,55 @@
     const lim = +RJ.settings.fpsLimit || 0;
     return Math.min(lim || 1000, 1000 / PERF.vsync, 60);
   }
+  const LIGHTER_CLOUDS = { ultra: "high", high: "medium", medium: "lite", lite: "lite" };
   function applyShed() {
     const L = PERF.shed;
-    const W = RJ.world;
+    const W = RJ.world, S = RJ.settings;
     W.reflShed = L >= 1;
-    if (RJ.clouds && RJ.clouds.setQuality) { const q = RJ.settings.quality; RJ.clouds.setQuality(L >= 2 || PERF.tier >= 2 ? ({ ultra: "high", high: "medium" }[q] || q) : q); }
+    PERF.farShed = L >= 1;
+    if (RJ.clouds && RJ.clouds.setQuality) { const q = S.quality; RJ.clouds.setQuality(L >= 2 || PERF.tier >= 2 ? LIGHTER_CLOUDS[q] || q : q); }
     if (W.setShadowShed) W.setShadowShed(L >= 3);
     RJ.post.aoShed = L >= 4;
+    RJ.post.bloomShed = L >= 5;
     if (RJ.fx) RJ.fx.thin = L >= 5 ? 0.45 : 0;
-    const t = Math.max(PERF.tier, L >= 5 ? 1 : 0);
+    const t = Math.max(PERF.tier, L >= 1 ? 1 : 0);
     if (RJ.ships) { RJ.ships.on = t < 3; if (t >= 3) RJ.ships.clear(); }
     if (RJ.life) RJ.life.tier = t;
     const sc = L > SHED_FX ? Math.max(resFloor(), 1 - (L - SHED_FX) * 0.05) : 1;
     if (Math.abs(sc - PERF.scale) > 0.001) { PERF.scale = sc; applyPixelRatio(); }
   }
+  /** Does shed step L change anything on the current preset? (Medium and Smooth have no AO, Low has no clouds or
+   * shadows...) Steps that wouldn't are skipped so the controller never waits on a no-op. */
+  function stepUseful(L) {
+    const S = RJ.settings, W = RJ.world;
+    if (L === 2) return !!(RJ.clouds && RJ.clouds.ok) && S.volClouds !== false && RJ.post.enabled && S.quality !== "low";
+    if (L === 3) return !!(W.sun && W.sun.castShadow && W.Q && W.Q.shadow);
+    if (L === 4) return S.ao !== false && (S.ao === true || S.quality === "high" || S.quality === "ultra");
+    if (L === 5) return true; // bloom and particle count
+    return true;
+  }
+  PERF.shedList = () => { const a = SHED_NAMES.slice(0, Math.min(PERF.shed, SHED_FX)).filter((n, i) => stepUseful(i + 1)); if (PERF.shed > SHED_FX) a.push("resolution " + Math.round(PERF.scale * 100) + "%"); return a; };
   function setAutoTier(q) {
-    if (q === RJ.settings.quality) return;
-    RJ.settings.quality = q; RJ.settings.autoQ = q; RJ.saveSettings();
+    if (q === RJ.gfxPreset()) return;
+    RJ.setGfxPreset(q); RJ.settings.autoQ = q; RJ.saveSettings();
     RJ.applyGraphics(); applyShed();
     if (RJ.settings.perfOverlay || RJ.settings.showFps) RJ.ui.toast("Auto graphics: " + q[0].toUpperCase() + q.slice(1), 2500);
   }
-  const TIERS = ["low", "medium", "high", "ultra"];
+  const TIERS = ["low", "smooth", "medium", "high", "ultra"];
+  /** Read the GPU name and spot integrated graphics (they start on a lighter Smooth step). */
+  PERF.detectGPU = function (r) {
+    try {
+      const gl = r.getContext(), ext = gl.getExtension("WEBGL_debug_renderer_info");
+      PERF.gpu = String((ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || "");
+    } catch (e) { PERF.gpu = ""; }
+    const g = PERF.gpu;
+    const discrete = /NVIDIA|GeForce|Quadro|RTX|GTX|Radeon\s*(RX|Pro|R9|R7|HD\s*[5-9]\d{3})|Arc\s*A\d/i.test(g);
+    PERF.igpu = !discrete && /Intel|Iris|UHD|HD Graphics|Apple|Radeon\(TM\) Graphics|Radeon Graphics|Vega \d+ Graphics|Mali|Adreno|PowerVR/i.test(g);
+    if (PERF.igpu && RJ.gfxPreset() === "smooth" && !PERF.shed) PERF.shed = 2; // far detail and clouds start light; they come back if there's headroom
+  };
   function perfTick(now, frameMs) {
     PERF.n++;
-    if (frameMs > 2 && frameMs < PERF.vsync * 0.97) PERF.vsync = PERF.vsync * 0.9 + frameMs * 0.1; // learn the display interval
+    PERF.hist[PERF.hi = (PERF.hi + 1) % PERF.hist.length] = frameMs;
     if (now - PERF.t0 < 500) return;
     PERF.fps = (PERF.n * 1000) / (now - PERF.t0); PERF.ms = (now - PERF.t0) / PERF.n; PERF.n = 0; PERF.t0 = now;
     const target = perfTarget(), S = RJ.settings;
@@ -1214,41 +1249,71 @@
       if (B.t > 2) B.f.push(PERF.fps); // skip the first 2 s (shader compiles, streaming)
       if (B.f.length >= 6) {
         const fps = B.f.slice().sort((x, y) => x - y)[B.f.length >> 1];
-        const i = TIERS.indexOf(S.quality);
+        const i = TIERS.indexOf(RJ.gfxPreset());
         const gpu = RJ.prof && RJ.prof.gpuTotal;
         if (fps < target * 0.7 && i > 0) { setAutoTier(TIERS[i - 1]); B.t = 0; B.f = []; }
         else if (fps < target * 0.88 && i > 0) { setAutoTier(TIERS[i - 1]); PERF.bench = "done"; }
         else {
-          // only step up when a GPU timer says there's lots of headroom (a vsync-capped frame rate can't tell)
-          const home = RJ.isTouch ? 1 : 2; // with no GPU timer, smooth frames only earn the way back up to the usual preset
-          if (fps >= target * 0.97 && i < 3 && ((gpu && gpu < 1000 / target * 0.4) || (!gpu && i < home))) setAutoTier(TIERS[i + 1]);
+          // only step up when a GPU timer says there's lots of headroom (a capped frame rate can't tell)
+          const home = TIERS.indexOf(RJ.isTouch ? "medium" : "smooth"); // with no GPU timer, smooth frames only earn the way back to the usual preset
+          if (fps >= target * 0.97 && i < 4 && ((gpu && gpu < 1000 / target * 0.4) || (!gpu && i < home))) setAutoTier(TIERS[i + 1]);
           PERF.bench = "done";
         }
       }
     }
     if (S.dynRes !== false && flying) {
-      if (PERF.fps < target * 0.88) { PERF.lowT += 0.5; PERF.highT = 0; } else if (PERF.fps > target * 0.96) { PERF.highT += 0.5; PERF.lowT = 0; } else { PERF.lowT = PERF.highT = 0; }
-      if (PERF.lowT >= 1.5 && PERF.shed < SHED_MAX()) { PERF.shed++; PERF.lowT = 0; applyShed(); }
-      else if (PERF.lowT >= 3 && S.gfxAuto && PERF.bench === "done" && TIERS.indexOf(S.quality) > 0) { PERF.lowT = 0; PERF.shed = SHED_FX - 1; setAutoTier(TIERS[TIERS.indexOf(S.quality) - 1]); }
-      else if (PERF.highT >= 4 && PERF.shed > 0) { PERF.shed--; PERF.highT = 0; applyShed(); }
+      const gpu = PROF.on && PROF.gview ? PROF.gpuTotal : 0;
+      const slow = PERF.fps < target * 0.9;
+      const good = PERF.fps >= target * 0.97 && !(gpu && gpu > (1000 / target) * 0.8);
+      if (slow) { PERF.lowT += 0.5; PERF.highT = 0; } else if (good) { PERF.highT += 0.5; PERF.lowT = 0; } else { PERF.lowT = PERF.highT = 0; }
+      PERF.calmT += 0.5;
+      if (PERF.calmT >= 60) { PERF.calmT = 0; for (const k in PERF.wait) PERF.wait[k] = Math.max(3, PERF.wait[k] / 2); } // relax the hysteresis
+      if (PERF.lowT >= 1.5 && PERF.shed < SHED_MAX()) {
+        PERF.shed++; while (PERF.shed < SHED_FX && !stepUseful(PERF.shed)) PERF.shed++;
+        PERF.lowT = 0; PERF.calmT = 0;
+        // this step came back less than 10 s ago and was too much: wait twice as long before trying it again
+        if (now - (PERF.upAt[PERF.shed] || -1e9) < 10000) PERF.wait[PERF.shed] = Math.min(40, (PERF.wait[PERF.shed] || 3) * 2);
+        applyShed();
+      } else if (PERF.lowT >= 3 && S.gfxAuto && PERF.bench === "done" && TIERS.indexOf(RJ.gfxPreset()) > 0) { PERF.lowT = 0; PERF.shed = SHED_FX - 1; setAutoTier(TIERS[TIERS.indexOf(RJ.gfxPreset()) - 1]); }
+      else if (PERF.shed > 0 && PERF.highT >= (PERF.wait[PERF.shed] || 3)) { PERF.upAt[PERF.shed] = now; PERF.shed--; while (PERF.shed > 0 && PERF.shed <= SHED_FX && !stepUseful(PERF.shed)) PERF.shed--; PERF.highT = 0; applyShed(); }
     } else if (PERF.shed && S.dynRes === false) { PERF.shed = 0; applyShed(); }
     if (!PERF.el) {
       PERF.el = document.createElement("div"); PERF.el.id = "fps"; document.body.appendChild(PERF.el);
       const st = document.createElement("style");
-      st.textContent = "#fps.perf-ov{font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;text-align:left;background:rgba(8,12,18,.82);color:#e8eef5;padding:8px 10px;border-radius:6px;pointer-events:none;max-width:calc(100vw - 32px)}#fps.perf-ov table{border-collapse:collapse;margin:4px 0}#fps.perf-ov td,#fps.perf-ov th{padding:0 6px;text-align:right;font-weight:400}#fps.perf-ov td:first-child{text-align:left;padding-left:0}#fps.perf-ov th{opacity:.6}#fps.perf-ov small{opacity:.7}";
+      st.textContent = "#fps.perf-ov{font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;text-align:left;background:rgba(8,12,18,.82);color:#e8eef5;padding:8px 10px;border-radius:6px;pointer-events:none;max-width:calc(100vw - 32px)}#fps.perf-ov table{border-collapse:collapse;margin:4px 0}#fps.perf-ov td,#fps.perf-ov th{padding:0 6px;text-align:right;font-weight:400}#fps.perf-ov td:first-child{text-align:left;padding-left:0}#fps.perf-ov th{opacity:.6}#fps.perf-ov small{opacity:.7;display:block}#fps.perf-ov canvas{display:block;width:240px;height:48px;margin:4px 0}";
       document.head.appendChild(st);
     }
     const showO = !!S.perfOverlay;
     PERF.el.hidden = !S.showFps && !showO;
     PERF.el.classList.toggle("perf-ov", showO);
-    if (showO) PERF.el.innerHTML = RJ.prof.report();
+    if (showO) { PERF.el.innerHTML = RJ.prof.report(); drawGraph(PERF.el.querySelector("canvas"), target); }
     else if (S.showFps) PERF.el.textContent = `${Math.round(PERF.fps)} FPS · ${PERF.ms.toFixed(1)} ms${PERF.scale < 1 ? ` · res ${Math.round(PERF.scale * 100)}%` : ""}`;
+  }
+  /** Frame-time graph for the overlay: the last 150 frames, with lines at the target and at 2x the target. */
+  function drawGraph(cv, target) {
+    if (!cv) return;
+    const w = 240, h = 48, k = 2; cv.width = w * k; cv.height = h * k;
+    const g = cv.getContext("2d"); g.scale(k, k);
+    const budget = 1000 / target, top = budget * 3, y = (ms) => h - Math.min(1, ms / top) * h;
+    g.fillStyle = "rgba(255,255,255,.06)"; g.fillRect(0, 0, w, h);
+    g.strokeStyle = "rgba(120,220,140,.7)"; g.beginPath(); g.moveTo(0, y(budget)); g.lineTo(w, y(budget)); g.stroke();
+    g.strokeStyle = "rgba(240,180,80,.6)"; g.beginPath(); g.moveTo(0, y(budget * 2)); g.lineTo(w, y(budget * 2)); g.stroke();
+    const n = PERF.hist.length, bw = w / n;
+    for (let i = 0; i < n; i++) {
+      const ms = PERF.hist[(PERF.hi + 1 + i) % n]; if (!ms) continue;
+      g.fillStyle = ms > budget * 2 ? "#ff6b5a" : ms > budget * 1.15 ? "#f5c04a" : "#7fd6ff";
+      const yy = y(ms); g.fillRect(i * bw, yy, Math.max(1, bw - 0.3), h - yy);
+    }
   }
   function applyTier() { applyShed(); }
   RJ.perf.applyTier = applyTier;
   RJ.perf.applyShed = applyShed;
+  RJ.perf.applyPixelRatio = () => applyPixelRatio();
   function applyPixelRatio() {
-    renderer.setPixelRatio(RJ.pixelCap(RJ.settings.quality) * PERF.scale);
+    const cap = RJ.pixelCap(RJ.settings.quality), pr = cap * PERF.scale, dpr = window.devicePixelRatio || 1;
+    renderer.setPixelRatio(pr);
+    // rendering below the screen's density: a little extra sharpening hides the upscale
+    RJ.post.sharpBoost = pr < dpr * 0.95 ? 0.15 : 0;
     resize();
   }
 
@@ -1259,6 +1324,7 @@
   RJ.prof = PROF;
   PROF.init = function (r) {
     const gl = r.getContext(); PROF.gl = gl;
+    PERF.detectGPU(r);
     const gl2 = typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext;
     try { PROF.ext = gl2 ? gl.getExtension("EXT_disjoint_timer_query_webgl2") : null; } catch (e) { PROF.ext = null; }
     const wrap = (obj, fn, name) => { if (!obj || typeof obj[fn] !== "function") return; const f = obj[fn]; obj[fn] = function () { if (!PROF.on) return f.apply(this, arguments); PROF.begin(name); try { return f.apply(this, arguments); } finally { PROF.end(); } }; };
@@ -1337,24 +1403,39 @@
     const g = PROF.gview, c = PROF.view || {};
     const keys = ORDER.filter((k) => (g && g[k] != null) || c[k] != null);
     for (const k in c) if (!keys.includes(k)) keys.push(k);
-    const tier = RJ.settings.gfxAuto ? `Auto · ${RJ.settings.quality}` : RJ.settings.quality;
-    let h = `<b>${Math.round(PERF.fps)} FPS</b> · ${PERF.ms.toFixed(1)} ms · ${esc(tier)} · res ${Math.round(renderer.getPixelRatio() * 100)}%${PERF.shed ? ` · shed ${PERF.shed}` : ""}`;
+    const pre = RJ.gfxPreset(), preN = pre[0].toUpperCase() + pre.slice(1), tier = RJ.settings.gfxAuto ? `Auto · ${preN}` : preN;
+    const db = renderer.getDrawingBufferSize(PROF._v2 || (PROF._v2 = new THREE.Vector2())), dpr = window.devicePixelRatio || 1;
+    const tgt = +RJ.settings.fpsLimit || 0, shed = PERF.shedList();
+    let h = `<b>${Math.round(PERF.fps)} FPS</b> · ${PERF.ms.toFixed(1)} ms · ${esc(tier)} · target ${tgt ? tgt : "unlimited"}`;
+    h += `<canvas></canvas>`;
+    h += `<small>Render ${db.x}×${db.y} · ${renderer.getPixelRatio().toFixed(2)}x of screen's ${dpr.toFixed(2)}x (${Math.round((renderer.getPixelRatio() / dpr) * 100)}%)</small>`;
+    h += `<small>Shed: ${shed.length ? esc(shed.join(", ")) : "nothing"}${RJ.settings.dynRes === false ? " (adaptive off)" : ""}</small>`;
+    h += `<small>GPU: ${esc(PERF.gpu || "unknown")}${PERF.igpu ? " (integrated)" : ""}</small>`;
     h += `<table><tr><th></th><th>${g ? "GPU ms" : ""}</th><th>CPU ms</th></tr>`;
     for (const k of keys) if (Math.max(g && g[k] || 0, c[k] || 0) >= 0.01) h += `<tr><td>${esc(k)}</td><td>${g && g[k] != null ? g[k].toFixed(2) : g ? "–" : ""}</td><td>${c[k] != null ? c[k].toFixed(2) : "–"}</td></tr>`;
     if (g) h += `<tr><td><b>GPU total</b></td><td><b>${PROF.gpuTotal.toFixed(2)}</b></td><td></td></tr>`;
     h += `</table><small>${g ? "GPU: timer queries" : "No GPU timer in this browser: CPU submit times shown"} · ${RJ.fmtInt(PROF.calls || 0)} draws · ${RJ.fmtInt(PROF.tris || 0)} tris · ${esc(RJ.keyLabel(RJ.settings.keys.perf || "f3"))} to close</small>`;
     return h;
   };
+  /** Frame-rate cap: true when this animation frame should run. Skips display refreshes to hold 30 or 60 with an
+   * even cadence (on a 144 Hz screen a 30 cap runs every 4th or 5th refresh and averages 30). */
+  function pace(now) {
+    const raw = now - (PERF.rafLast || 0); PERF.rafLast = now;
+    if (raw > 2 && raw < PERF.vsync * 0.97) PERF.vsync = PERF.vsync * 0.9 + raw * 0.1; // learn the display interval from every refresh
+    const lim = +RJ.settings.fpsLimit || 0;
+    if (lim && 1000 / lim > PERF.vsync * 1.05) {
+      const min = 1000 / lim;
+      const el = now - PERF.last;
+      if (el < min - Math.min(1.5, PERF.vsync * 0.4)) return false; // too early for the next frame at this cap
+      PERF.last = el > min * 2 ? now : PERF.last + min; // keep an even cadence
+    } else PERF.last = now;
+    return true;
+  }
+  PERF.pace = pace; PERF.tick = perfTick; // test hooks
   function frame(now) {
     requestAnimationFrame(frame);
     now = now || performance.now();
-    const lim = +RJ.settings.fpsLimit || 0;
-    if (lim) {
-      const min = 1000 / lim;
-      const el = now - PERF.last;
-      if (el < min - 1.5) return; // too early for the next frame at this cap
-      PERF.last = el > min * 2 ? now : PERF.last + min; // keep an even cadence
-    } else PERF.last = now;
+    if (!pace(now)) return;
     const frameMs = clock.getDelta() * 1000;
     perfTick(now, frameMs);
     PROF.frameStart();
@@ -1470,6 +1551,10 @@
     initCockpit();
     RJ.ui.init();
     RJ.applyGraphics();
+    if (RJ.settings.gfxSmoothNote) {
+      // one-time note for players moved from Low or Medium to the new Smooth preset (core.js, graphics v4)
+      setTimeout(() => { RJ.ui.toast("Graphics are now on <b>Smooth</b>: Medium's look with a steadier frame rate. Change it any time in Settings ▸ Graphics.", 7000); delete RJ.settings.gfxSmoothNote; RJ.saveSettings(); }, 4000);
+    }
     addEventListener("resize", resize);
     wireEvents();
     frame();

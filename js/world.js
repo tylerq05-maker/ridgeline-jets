@@ -114,7 +114,7 @@
 
   /* ======================= QUALITY ======================= */
   W.QUALITY = {
-    low: { radius: 3, lods: [40, 24, 16], bake: 10, treeR: 0, treeSpacing: 60, shadow: 0, clouds: 0.55, mist: 0, pixel: 1, post: false, std: false, reflect: false, cloudShadow: false, farN: 110, farSpacing: 880 },
+    low: { radius: 3, lods: [40, 24, 16], bake: 10, treeR: 0, treeSpacing: 60, shadow: 0, clouds: 0.55, mist: 0, pixel: 1, post: true, std: false, reflect: false, cloudShadow: false, farN: 110, farSpacing: 880 },
     medium: { radius: 4, lods: [64, 32, 20], bake: 14, treeR: 1, treeSpacing: 50, shadow: 2048, clouds: 1, mist: 140, pixel: 1.25, post: true, std: true, reflect: false, cloudShadow: true, farN: 140, farSpacing: 700 },
     high: { radius: 6, lods: [96, 48, 24], bake: 16, treeR: 2, treeSpacing: 38, shadow: 2048, clouds: 1.3, mist: 220, pixel: 1.5, post: true, std: true, reflect: true, cloudShadow: true, farN: 170, farSpacing: 600 },
     ultra: { radius: 7, lods: [128, 64, 32], bake: 20, treeR: 2, treeSpacing: 32, shadow: 4096, clouds: 1.5, mist: 300, pixel: 2, post: true, std: true, reflect: true, cloudShadow: true, farN: 200, farSpacing: 520 }

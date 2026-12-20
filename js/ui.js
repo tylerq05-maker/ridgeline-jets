@@ -528,12 +528,13 @@
     const t = UI.setTab;
     if (t === "graphics") {
       const qa = RJ.settings.gfxAuto;
-      h += row("Quality preset", qa ? `Auto: a short test at the start of your first flight picks the best preset that holds about 60 fps (now ${RJ.settings.quality[0].toUpperCase() + RJ.settings.quality.slice(1)}).` : "Low skips post-processing. Ultra raises terrain detail, view distance and shadow resolution.",
-        `<div class="chips"><button class="chip" data-gfx="auto" aria-pressed="${!!qa}">Auto</button>${[["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]].map(([v, n]) => `<button class="chip" data-set="quality" data-val="${v}" aria-pressed="${!qa && RJ.settings.quality === v}">${n}</button>`).join("")}</div>`);
-      h += row("Frame rate limit", "Unlimited runs at your monitor's refresh rate (60/120/144/240 Hz)", chipCtl("fpsLimit", [["60", "60"], ["120", "120"], ["144", "144"], ["0", "Unlimited"]]));
+      const pre = RJ.gfxPreset(), preN = pre[0].toUpperCase() + pre.slice(1);
+      h += row("Quality preset", qa ? `Auto: a short test at the start of your first flight picks the best preset that holds your frame-rate target (now ${preN}).` : "Smooth: Medium's look at a lighter pixel density, the best balance on laptops. Low skips the heavy effects. Ultra raises terrain detail, view distance and shadow resolution.",
+        `<div class="chips"><button class="chip" data-gfx="auto" aria-pressed="${!!qa}">Auto</button>${[["low", "Low"], ["smooth", "Smooth"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]].map(([v, n]) => `<button class="chip" data-preset="${v}" aria-pressed="${!qa && pre === v}">${n}</button>`).join("")}</div>`);
+      h += row("Frame-rate target", "Adaptive performance holds this by trimming effects first and resolution last. 30 saves battery; Unlimited runs at your monitor's refresh rate", chipCtl("fpsLimit", [["30", "30 (battery saver)"], ["60", "60"], ["0", "Unlimited"]]));
       h += row("FPS counter", "Frame rate and frame time, top of the screen", toggle("showFps"));
-      h += row("Performance overlay", "Frame rate and the cost of each render pass (terrain, clouds, water, shadows, post, particles, jets). Key: " + RJ.keyLabel(RJ.settings.keys.perf || "f3"), toggle("perfOverlay"));
-      h += row("Adaptive performance", "When frames are slow, switches off the costliest effects first (water reflections, cloud detail, shadow size, ambient shading, particles). Resolution drops only as a last resort, and never below 85%", toggle("dynRes"));
+      h += row("Performance overlay", "Frame rate, a frame-time graph, render resolution, what adaptive performance has trimmed, your GPU, and the cost of each render pass. Handy for a screenshot if it stutters. Key: " + RJ.keyLabel(RJ.settings.keys.perf || "f3"), toggle("perfOverlay"));
+      h += row("Adaptive performance", "Holds the frame-rate target: when frames are slow it trims far detail, then clouds, shadows, ambient shading and bloom, and only then resolution (never below 85%). Everything comes back when the scene gets lighter", toggle("dynRes"));
       h += row("Shadows", "Real-time aircraft and airbase shadows (mountain shadows are always on)", toggle("shadows"));
       h += row("Bloom", "Glow from the sun, afterburners and runway lights", toggle("bloom"));
       h += row("Sun shafts & lens flare", "God rays through clouds and terrain edges, camera lens flare (Medium and up)", toggle("sunFx"));
@@ -632,7 +633,7 @@
   };
   function applySetting(key) {
     RJ.saveSettings();
-    if (key === "quality") RJ.settings.gfxAuto = false, RJ.saveSettings();
+    if (key === "quality") RJ.settings.gfxAuto = false, RJ.settings.smooth = false, RJ.saveSettings();
     if (["quality", "viewDist", "shadows", "clouds", "waterReflect", "cloudShadows", "volClouds"].includes(key)) RJ.applyGraphics();
     if (key === "fov") RJ.camera.fov = RJ.settings.fov;
     if (key === "assist" && RJ.game && RJ.game.mode && RJ.game.mode.player) RJ.game.mode.player.assist = RJ.settings.assist;
@@ -830,6 +831,8 @@
     $("set-body").addEventListener("click", (e) => {
       const ga = e.target.closest("[data-gfx]");
       if (ga) { RJ.settings.gfxAuto = true; if (RJ.perf) RJ.perf.bench = null; UI.click(); RJ.saveSettings(); UI.renderSettings(); return; }
+      const gp = e.target.closest("[data-preset]");
+      if (gp) { RJ.setGfxPreset(gp.dataset.preset); RJ.settings.gfxAuto = false; if (RJ.perf) RJ.perf.shed = 0; UI.click(); RJ.saveSettings(); RJ.applyGraphics(); UI.renderSettings(); return; }
       const c = e.target.closest("[data-set]");
       if (c) {
         const key = c.dataset.set, raw = c.dataset.val;

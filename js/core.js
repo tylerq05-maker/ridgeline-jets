@@ -65,11 +65,11 @@ window.RJ = window.RJ || {};
   };
   const DEFAULTS = {
     quality: "high", shadows: true, viewDist: 1, clouds: 1,
-    bloom: true, motionBlur: false, heatHaze: true, dof: true, fxaa: true, aa: "smaa", taa: false, sharpen: 0.45, gfxAuto: true, perfOverlay: false, nearDetail: true, realSky: false, waterReflect: true, cloudShadows: true, volClouds: true, exposure: 1,
+    bloom: true, motionBlur: false, heatHaze: true, dof: true, fxaa: true, aa: "smaa", taa: false, sharpen: 0.45, gfxAuto: true, smooth: false, perfOverlay: false, nearDetail: true, realSky: false, waterReflect: true, cloudShadows: true, volClouds: true, exposure: 1,
     master: 0.8, engineVol: 0.8, envVol: 0.7, sfxVol: 0.85, voiceVol: 0.9, voiceName: "", voiceRate: 0.95, voicePitch: 0.96, compOn: true, compChat: "normal", compVol: 0.9, compVoice: "", compMic: true, compFollow: true, novaServer: "", muted: false, controls: "simple", rumble: true, adaptive: true, radioVoice: true, voicePack: true,
     invert: false, sens: 1, touchSens: 1, assist: true,
     cam: "chase", fov: 68, shake: true, boomCam: "inset", killCam: true, autoCam: false,
-    hud: true, landAssist: true, hudColor: "green", units: "mph", ghosts: true, fpsLimit: "0", showFps: false, dynRes: true, sunFx: true, musicVol: 0.5,
+    hud: true, landAssist: true, hudColor: "green", units: "mph", ghosts: true, fpsLimit: "60", showFps: false, dynRes: true, sunFx: true, musicVol: 0.5,
     unlockAll: true,
     aircraft: "f22", keys: { ...RJ.DEFAULT_KEYS }
   };
@@ -85,11 +85,30 @@ window.RJ = window.RJ || {};
     RJ.settings.gfxV = 3;
     RJ.store.set("settings", RJ.settings);
   }
+  // graphics v4 (smooth pass): on laptops and desktops the default is the Smooth preset (Medium's content at about
+  // 1.35x pixel density instead of the screen's full 2x, plus a few cheap cuts; see RJ.pixelCap in main.js) with a
+  // 60 fps target. Players on Low or Medium move to Smooth once and get a one-time note; their choice sticks after.
+  if ((RJ.settings.gfxV || 0) < 4) {
+    const coarse = matchMedia("(pointer: coarse)").matches;
+    if (!saved) { if (!coarse) { RJ.settings.quality = "medium"; RJ.settings.smooth = true; RJ.settings.gfxAuto = false; } }
+    else if (!coarse && (RJ.settings.quality === "low" || RJ.settings.quality === "medium")) {
+      RJ.settings.quality = "medium"; RJ.settings.smooth = true; RJ.settings.gfxSmoothNote = 1;
+    }
+    if (saved && !["30", "60", "0"].includes(String(RJ.settings.fpsLimit))) RJ.settings.fpsLimit = "0"; // 120 / 144 -> Unlimited
+    else if (saved && String(RJ.settings.fpsLimit) === "0") RJ.settings.fpsLimit = "60"; // Unlimited was the old default; 60 is the new target
+    RJ.settings.gfxV = 4;
+    RJ.store.set("settings", RJ.settings);
+  }
   RJ.settings.keys = Object.assign({}, RJ.DEFAULT_KEYS, RJ.settings.keys || {});
   // v2 keys: H is now HYPERSONIC and M the map, so the HUD and mute toggles moved to U and N
   if (!RJ.settings.keysV2) { const K = RJ.settings.keys; if (K.hud === "h") K.hud = "u"; if (K.mute === "m") K.mute = "n"; RJ.settings.keysV2 = true; }
   RJ.settings.unlockAll = true; // every aircraft is available
   if (!["low", "medium", "high", "ultra"].includes(RJ.settings.quality)) RJ.settings.quality = "high";
+  if (RJ.settings.quality !== "medium") RJ.settings.smooth = false;
+  /** The player-facing preset: Low, Smooth, Medium, High or Ultra. Smooth is Medium's content (every "medium" lookup in
+   * the game still applies) with the lower pixel density and the cuts listed at RJ.pixelCap in main.js. */
+  RJ.gfxPreset = () => (RJ.settings.quality === "medium" && RJ.settings.smooth ? "smooth" : RJ.settings.quality);
+  RJ.setGfxPreset = (p) => { RJ.settings.smooth = p === "smooth"; RJ.settings.quality = p === "smooth" ? "medium" : p; };
   /** Speed in the player's chosen unit. */
   RJ.speedUnit = () => ({ mph: ["MPH", 2.23694], kt: ["KT", 1.94384], kmh: ["KM/H", 3.6] }[RJ.settings.units] || ["MPH", 2.23694]);
   /** Simple controls (the default): one countermeasure key, automatic missile choice, G-limiter always on, a cleaner HUD. */

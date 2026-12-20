@@ -437,6 +437,7 @@
   /** Quality tiers: render-target scale/cap, march iterations (coarse probes + fine samples), fine step = clamp(t * lodk, minStep, 900 m). */
   const QUAL = {
     low: null,
+    lite: { scale: 0.3, maxW: 520, steps: 40, lsteps: 3, lodk: 0.022, minStep: 30 }, // adaptive performance's "lighter clouds" step on Medium and Smooth
     medium: { scale: 0.34, maxW: 620, steps: 48, lsteps: 4, lodk: 0.018, minStep: 26 },
     high: { scale: 0.5, maxW: 960, steps: 96, lsteps: 6, lodk: 0.011, minStep: 16 },
     ultra: { scale: 0.6, maxW: 1280, steps: 128, lsteps: 6, lodk: 0.008, minStep: 12 }

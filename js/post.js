@@ -373,7 +373,8 @@
     PE();
     PB("Post-processing");
     // bloom chain
-    const bloomOn = S.bloom !== false;
+    const lowQ = S.quality === "low"; // Low: a light pipeline (grade, FXAA, sharpening) without bloom, AO or sun shafts
+    const bloomOn = S.bloom !== false && !P.bloomShed && !lowQ;
     if (bloomOn) {
       P.bright.uniforms.tDiffuse.value = P.rtScene.texture;
       P.bright.uniforms.texel.value.set(1 / P.w, 1 / P.h);
@@ -416,7 +417,7 @@
     U.flash.value = fx.flash; U.flashCol.value.set(fx.flashCol[0], fx.flashCol[1], fx.flashCol[2]);
     for (let i = 0; i < 6; i++) { const h = S.heatHaze !== false && fx.heat[i]; if (h) U.heat.value[i].set(h[0], h[1], h[2], h[3]); else U.heat.value[i].set(0, 0, 0, 0); }
     for (let i = 0; i < 3; i++) { const s = fx.shocks[i]; if (s) U.shock.value[i].set(s[0], s[1], s[2], s[3]); else U.shock.value[i].set(0, 0, 0, 0); }
-    const sunOn = S.sunFx !== false && fx.sun && P.depthOK;
+    const sunOn = S.sunFx !== false && fx.sun && P.depthOK && !lowQ;
     // ambient occlusion: an Ultra-quality extra (or forced with settings.ao = true); needs the depth texture
     const aoOn = P.depthOK && S.ao !== false && (S.ao === true || S.quality === "ultra" || S.quality === "high") && !(opts && opts.noAO) && !P.aoShed;
     U.ao.value = aoOn ? 0.6 : 0;
@@ -426,7 +427,7 @@
     if (dofOn) U.dof.value.set(fx.dof[0], fx.dof[1], fx.dof[2]);
     U.camNear.value = camera.near; U.camFar.value = camera.far;
     // anti-aliasing: SMAA (default), FXAA (also while the SMAA lookup textures load), or off
-    const want = S.aa || (S.fxaa === false ? "off" : "smaa");
+    const want = lowQ && S.aa !== "off" ? "fxaa" : S.aa || (S.fxaa === false ? "off" : "smaa");
     const aa = want === "off" ? "off" : want === "fxaa" || !P.smaaE || (P.smReady || 0) < 2 ? "fxaa" : "smaa";
     const fxaaOn = aa === "fxaa";
     pass(P.comp, aa !== "off" ? P.rtComp : null);
@@ -444,7 +445,8 @@
       src = out;
     }
     // contrast-adaptive sharpening last (Settings ▸ Sharpness); 0 skips the pass
-    const sharp = P.cas ? RJ.clamp(S.sharpen != null ? +S.sharpen : 0.45, 0, 1) : 0;
+    const sharp0 = S.sharpen != null ? +S.sharpen : 0.45;
+    const sharp = P.cas ? RJ.clamp(sharp0 > 0.01 ? sharp0 + (P.sharpBoost || 0) : 0, 0, 1) : 0;
     const casOn = sharp > 0.01 && aa !== "off";
     const finalRT = casOn ? P.rtAA : null;
     if (aa === "smaa") {
