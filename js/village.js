@@ -31,7 +31,7 @@
 
   function load() {
     if (loading || !findSite() || !RJ.models || !RJ.models.load) return loading;
-    loading = RJ.models.load(URL).then((scene) => {
+    loading = RJ.models.load(URL, { low: true }).then((scene) => {
       const m = scene.clone(true);
       m.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3());
@@ -66,7 +66,7 @@
   function perchDragon() {
     let k = 0; for (let i = 1; i < grid.H.length; i++) if (grid.H[i] > grid.H[k]) k = i;
     const x = site.x - grid.half + ((k % GRID) + 0.5) * grid.cs, z = site.z - grid.half + (Math.floor(k / GRID) + 0.5) * grid.cs, y = grid.H[k];
-    RJ.models.load("assets/landmarks/dragon.glb").then((scene) => {
+    RJ.models.load("assets/landmarks/dragon.glb", { low: true }).then((scene) => {
       const d = scene; // used once: the skinned mesh keeps its own skeleton
       d.updateMatrixWorld(true);
       const b = new THREE.Box3().setFromObject(d), sz = b.getSize(new THREE.Vector3()), s = 220 / Math.max(sz.x, sz.z);

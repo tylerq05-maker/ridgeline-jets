@@ -849,10 +849,14 @@
     RJ.ui.show("scr-loading");
     setLoad(0, kind === "mp" ? "Joining your squad…" : kind === "beast" ? "Something enormous is waking up…" : kind === "fight" || kind === "ace" || kind === "school" ? "Briefing pilots and generating the arena…" : kind === "combatsim" ? "Fuelling both jets and clearing the airspace…" : kind === "challenge" ? "Laying out the course…" : "Generating terrain…");
     RJ.fx.clear();
+    // the player's jet downloads while the world is generated, not after it
+    if (opts && opts.aircraft && RJ.models && RJ.models.prefetch) RJ.models.prefetch(opts.aircraft, (RJ.settings.paint || {})[opts.aircraft]);
     const mode = kind === "beast" ? new RJ.beasts.BeastHunt(opts) : kind === "ace" ? new RJ.campaign.AceFight(opts) : kind === "school" ? new RJ.campaign.Lesson(opts) : kind === "combatsim" ? new RJ.combatsim.CombatSim(opts) : kind === "mp" ? new RJ.mp.Multi(opts) : kind === "free" ? new RJ.modes.FreeFlight(opts) : kind === "challenge" ? new RJ.challenges.Challenge(opts) : RJ.modes.isMission(opts.match) ? new RJ.modes.Mission(opts) : opts.match === "war" && RJ.modes.AirWar ? new RJ.modes.AirWar(opts) : new RJ.modes.Dogfight(opts);
     RJ.game.mode = mode;
     try { await mode.setup((p) => setLoad(p)); }
     catch (e) { console.error(e); RJ.ui.toast("Couldn't start the flight: " + e.message); RJ.quitToMenu(); return; }
+    // shader warm-up on the loading screen: the flight's materials compile here instead of stalling the first frames
+    if (mode.player) { try { renderer.compile(scene, camera); } catch (e) { /* compiles on first use instead */ } }
     RJ.ui.hideAll();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     RJ.ui.gameChrome(true);

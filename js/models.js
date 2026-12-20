@@ -18,7 +18,21 @@
 
   Mo.register = function (id, o) { REG[id] = Object.assign({ rotY: 0 }, o); };
   Mo.has = (id, livery) => !!(REG[id + ":" + livery] || REG[id]);
-  Mo.load = (url) => fetchModel(url); // shared .glb loading (weapons.js), with the base64 text fallback
+  Mo.load = (url, o) => (o && o.low && !cache[url] ? settled().then(() => fetchModel(url)) : fetchModel(url)); // shared .glb loading (weapons.js), with the base64 text fallback
+  // background downloads (far landmarks, giant castles): held back while a flight is loading, then until it has been
+  // flying for 3 s (or the lobby has sat idle for 15 s), so their download and set-up don't compete with the start
+  let calm = { mode: null, since: 0 };
+  const settled = () => new Promise((res) => {
+    const t = () => {
+      const m = RJ.state && RJ.state.mode, now = performance.now();
+      if (m !== calm.mode) calm = { mode: m, since: now };
+      const need = !m || m === "loading" || m === "intro" ? Infinity : m === "menu" ? 15000 : 3000;
+      if (now - calm.since >= need) res(); else setTimeout(t, 250);
+    };
+    t();
+  });
+  /** Start downloading an aircraft's model now (the Start button), so it is in flight while the world is generated. */
+  Mo.prefetch = function (id, livery) { const o = REG[id + ":" + livery] || REG[id]; if (o) fetchModel(o.url).catch(() => {}); };
 
   let skelP = null;
   const skel = () => THREE.SkeletonUtils ? Promise.resolve() : (skelP = skelP || new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/vendor/SkeletonUtils.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }));

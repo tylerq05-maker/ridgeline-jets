@@ -251,7 +251,7 @@
     lm[key] = 1;
     if (!RJ.models || !RJ.models.load) { lm[key] = 3; return; }
     // hosts without the far files (the Claude app ships one lighter file per castle) draw a copy of the main file far away
-    const get = far ? RJ.models.load(DIR + lm.def0.id + "_far.glb").catch(() => RJ.models.load(url).then((sc) => sc.clone())) : RJ.models.load(url);
+    const low = { low: true }, get = far ? RJ.models.load(DIR + lm.def0.id + "_far.glb", low).catch(() => RJ.models.load(url, low).then((sc) => sc.clone())) : RJ.models.load(url, low);
     get.then((scene) => {
       const root = frame(lm.def0, lm.s);
       root.userData.inner.add(scene);
