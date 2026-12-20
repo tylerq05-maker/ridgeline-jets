@@ -14,7 +14,13 @@
 
   /** Clone a jet's visible airframe meshes (no flames, glows, lights or sprites), each with its own material copy. */
   function cloneAirframe(src) {
-    const g = src.clone(true);
+    // Object3D.copy deep-copies userData through JSON, and a jet's userData holds its materials and flame meshes:
+    // that serialised whole materials (and warned "Unable to serialize Texture") on every kill. The wreck never
+    // reads userData, so clone without it.
+    const saved = [];
+    src.traverse((o) => { saved.push([o, o.userData]); o.userData = {}; });
+    let g;
+    try { g = src.clone(true); } finally { for (const [o, u] of saved) o.userData = u; }
     const drop = [];
     g.traverse((o) => {
       if (o.isLight || o.isSprite || o.isPoints || o.isLine) { drop.push(o); return; }
