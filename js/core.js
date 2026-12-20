@@ -210,6 +210,13 @@ window.RJ = window.RJ || {};
   input.anyEdge = (k) => input.edges.has(k);
   input.endFrame = () => { input.edges.clear(); };
 
+  /** One stick curve for the gamepad and the touch stick: the same 0.1 deadzone and the same gentle expo (fine
+   *  control near the centre, full deflection at the edge). Keys give full deflection, so all three top out alike. */
+  input.stick = (v) => {
+    const a = Math.abs(v); if (a < 0.1) return 0;
+    const x = Math.min(1, (a - 0.1) / 0.9);
+    return Math.sign(v) * (x * 0.55 + x * x * x * 0.45);
+  };
   /** Poll gamepad; fills input.gp with axes and edge-pressed buttons. */
   input.pollGamepad = () => {
     let pads = [];
@@ -218,7 +225,7 @@ window.RJ = window.RJ || {};
     let pad = null;
     for (const p of pads || []) if (p && p.connected) { pad = p; break; }
     if (!pad) { input.gp = null; return; }
-    const dz = (v) => (Math.abs(v) < 0.12 ? 0 : (v - Math.sign(v) * 0.12) / 0.88);
+    const dz = input.stick;
     const b = (i) => (pad.buttons[i] ? pad.buttons[i].value || (pad.buttons[i].pressed ? 1 : 0) : 0);
     const now = pad.buttons.map((x) => x.pressed);
     const edge = (i) => now[i] && !input.gpPrev[i];
@@ -245,8 +252,8 @@ window.RJ = window.RJ || {};
       pitch += gp.pitch; roll += gp.roll; yaw += gp.yaw; thr += gp.thrUp - gp.thrDown;
       ab = ab || gp.ab; brake = brake || gp.brake; guns = guns || gp.guns;
     }
-    // touch stick: a gentle expo curve gives fine control near the centre; overall gain is user-set
-    const tc = (v) => (v * 0.55 + v * v * v * 0.45) * (s.touchSens || 1);
+    // touch stick: the shared stick curve; overall gain is user-set
+    const tc = (v) => input.stick(v) * (s.touchSens || 1);
     pitch += -tc(t.y); roll += tc(t.x);
     ab = ab || t.ab; guns = guns || t.gun; brake = brake || t.brake;
     if (s.invert) pitch = -pitch;
