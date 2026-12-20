@@ -1161,7 +1161,7 @@
     { k: "5", t: () => "Defend me / cover my six", f: () => SQ.setOrder("cover") },
     { k: "6", t: () => "Engage hostiles", f: () => SQ.setOrder("engage") },
     { k: "7", t: () => (SQ.race ? "End the race" : RJ.nav && RJ.nav.wp ? "Race to my map waypoint" : "Race me (8 gates)"), f: () => (SQ.race ? endRace(false) : RJ.nav && RJ.nav.wp ? SQ.startRace({ dest: SQ.findPlace("waypoint", player()) }) : SQ.startRace()) },
-    { k: "8", t: () => "Status report", f: () => SQ.report() },
+    { k: "8", t: () => (S().sqOrderBar === false ? "Show order buttons" : "Hide order buttons (keys 1-4 still work)"), f: () => SQ.setOrderBar(S().sqOrderBar === false) },
     { k: "0", t: () => (alive().length ? "Dismiss squadron" : "Close"), f: () => (alive().length ? SQ.dismiss() : null) }
   ];
   function nextForm() { const ks = Object.keys(FORMS); return ks[(ks.indexOf(SQ.cfg().form) + 1) % ks.length]; }
@@ -1242,7 +1242,7 @@
   const orderKeys = () => !(mode() && mode().command); // dogfight wingmen already own these keys there
   function orderBar() {
     let el = document.getElementById("sq-orders");
-    const on = flying() && alive().length > 0 && orderKeys() && !SQ.race;
+    const on = flying() && alive().length > 0 && orderKeys() && !SQ.race && S().sqOrderBar !== false;
     if (!on) { if (el) el.hidden = true; return; }
     if (!el) {
       const host = document.getElementById("game-ui") || document.body;
@@ -1252,6 +1252,7 @@
       #sq-orders button:hover{background:rgba(108,196,255,.22)}
       #sq-orders button.on{border-color:#ffb81c;color:#ffd27a;background:rgba(255,184,28,.14)}
       #sq-orders kbd{font-size:10px;padding:1px 5px;opacity:.8}
+      #sq-orders button.x{padding:6px 8px;border-color:rgba(255,255,255,.25);color:#9fb3c6}
       body.is-touch #sq-orders{bottom:calc(env(safe-area-inset-bottom,0px) + 200px)}`;
       document.head.appendChild(st);
       el = document.createElement("div"); el.id = "sq-orders";
@@ -1260,11 +1261,14 @@
         b.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); f(); b.blur(); });
         el.appendChild(b);
       }
+      const x = document.createElement("button"); x.type = "button"; x.className = "x"; x.textContent = "✕"; x.title = "Hide these buttons (the 1-4 keys keep working; show them again from the squadron radio menu)";
+      x.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); SQ.setOrderBar(false); });
+      el.appendChild(x);
       host.appendChild(el);
     }
     el.hidden = false;
     const keys = S().keys || {}, ord = SQ.order, close = SQ.cfg().spacing <= SQ.CLOSE + 0.01;
-    el.querySelectorAll("button").forEach((b, i) => {
+    el.querySelectorAll("button:not(.x)").forEach((b, i) => {
       const [k, label] = ORD[i];
       const kb = RJ.isTouch ? "" : `<kbd>${RJ.keyLabel ? RJ.keyLabel(keys[k] || "") : keys[k] || ""}</kbd>`;
       const html = kb + label;
@@ -1273,6 +1277,12 @@
       b.classList.toggle("on", !!act);
     });
   }
+  /** Show or hide the order buttons (saved). The keys work either way. */
+  SQ.setOrderBar = function (on) {
+    S().sqOrderBar = !!on; if (RJ.saveSettings) RJ.saveSettings();
+    RJ.ui.flash(on ? "ORDER BUTTONS ON" : "ORDER BUTTONS HIDDEN", on ? null : `Keys still work: ${["wingAttack", "wingCover", "wingForm", "wingDefend"].map((k) => RJ.keyLabel ? RJ.keyLabel((S().keys || {})[k] || "") : "").join(" ")} · show them again from the squadron radio menu`, 2.2);
+    orderBar();
+  };
   addEventListener("keydown", (e) => {
     if (!flying() || RJ.input.capture || SQ.menu || e.repeat || !alive().length || !orderKeys()) return;
     const tag = (e.target && e.target.tagName) || "";
