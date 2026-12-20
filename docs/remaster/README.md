@@ -62,3 +62,30 @@ Measured in headless Chromium with a software GPU (SwiftShader, 4 CPU cores), gz
 Honest reading: in this container the time is almost all CPU (software rendering, terrain generation, shader
 compiles), and run-to-run noise (±4 s) is larger than any difference, so no speed-up could be shown here. The
 byte savings are real; on a real GPU and a 20 Mb/s line the network share is what they shrink.
+
+## Claude app artifact (three.js r128)
+
+Published as versions 140-142 of the artifact (only changed files sent).
+
+- 27 models replaced by the website's new files (base64 copies), e.g. Fat Man 20.7→7.7 MB, A-10 15.7→10.0 MB,
+  Tidewyrm 6.5→2.5 MB, Mirrorwing 8.6→4.9 MB, Leaf village 7.8→5.2 MB. A-10 and Fat Man are now single files
+  (their old numbered parts were removed).
+- 6 big jets whose artifact copies were already lighter than the website's (F-117, B-1B, J-10, XB-70, F-15EX,
+  Su-57) were run through the same pipeline from the artifact's own files: F-117 13.4→9.8 MB, J-10 9.3→7.3,
+  F-15EX 7.2→5.4 (before/after: compare/artifact-1.jpg, artifact-2.jpg).
+- The other 41 artifact models were left as they were (already lighter than the website's versions, or not worth
+  the download to reprocess).
+- Freed 47.6 MB of base64; spent 21.2 MB of it on the ten radio tracks the artifact lacked (the website's files,
+  unchanged) and on `js/fm.js`. Net: about 26.5 MB smaller.
+- Bug found: the artifact's page loads `js/fm.js` (the cockpit radio) but the file had never been published,
+  so the radio was missing there entirely. It is published now.
+
+WebP textures were checked to decode with the vendored r128 GLTFLoader (A-10, Mirage 2000, Tidewyrm, crew).
+
+## Errors seen while testing
+
+- Four website GLBs (B-1B, J-10, F-104, EA-18G) had image buffer views longer than the file; browsers tolerated
+  it, glTF tools refused to read them. The rewritten files are valid.
+- `renderer.compileAsync` in r170 throws `Cannot read properties of undefined (reading 'isReady')` on this scene;
+  not used.
+- No console errors in the measured Free Flight runs or in the A-10 in-game check.
