@@ -645,7 +645,7 @@
   add("f117", { name: "F-117 Nighthawk", short: "F-117", cat: "special", role: "Stealth strike", status: "Retired 2008 · USAF", year: 1981,
     desc: "The first operational stealth aircraft, built from flat facets. Subsonic and unarmed for air combat; here it carries two fictional defensive missiles.",
     colors: { body: 0x1e2124, trim: 0x2a2d31, glass: 0x3a4652 }, build: "f117",
-    flight: { vmax: 290, ref: 9000, mil: 5.2, ab: 0, vstall: 78, gmax: 5, roll: 120, pitch: 22, yaw: 18, ind: 0.9, eng: "fan" },
+    flight: { vmax: 290, ref: 9000, mil: 5.2, ab: 0, vstall: 78, gmax: 6, roll: 150, pitch: 22, yaw: 18, ind: 0.9, eng: "fan" },
     hp: 120, stealth: 2.6, radar: 5000, gun: null, msl: { n: 2, name: "Defensive missiles (fictional)", lock: 1.2, cone: 30, range: 5000 }, flares: 30, bombs: 2,
     unlock: { challenge: "canyon" }, sound: { type: "fan", pitch: 0.9 } });
   add("ea18g", { name: "EA-18G Growler", short: "EA-18G", cat: "special", role: "Electronic attack", status: "Active · US Navy", year: 2006,
@@ -771,7 +771,7 @@
     ea18g: [15000, 6780, 0.81, 1.86], yf23: [13000, 8500, 0.74, 1.9], b52: [83250, 141100, 0.56, 0], b1b: [87100, 88450, 0.67, 2.4], b2: [71700, 75750, 0.65, 0], b21: [55000, 60000, 0.62, 0],
     xb70: [115000, 136000, 0.98, 1.8], sr71: [30600, 36300, 0.89, 1.2], yf12: [27600, 31000, 0.9, 1.2], e175: [21800, 9300, 0.6, 0], b738: [41400, 20900, 0.6, 0], a380: [277000, 254000, 0.55, 0] };
   // Rotational inertia (1 = light fighter): how quickly rates and G build. Heavy airframes respond slowly.
-  const INERTIA = { f22: 0.85, f16: 0.85, f35a: 0.95, fa18e: 1.0, ea18g: 1.05, f15c: 1.05, f15ex: 1.1, yf23: 1.0, f14: 1.25, f4: 1.35, a10: 1.45, p51: 0.9, f117: 1.6,
+  const INERTIA = { f22: 0.85, f16: 0.85, f35a: 0.95, fa18e: 1.0, ea18g: 1.05, f15c: 1.05, f15ex: 1.1, yf23: 1.0, f14: 1.25, f4: 1.35, a10: 1.45, p51: 0.9, f117: 1.4,
     b2: 3.4, b21: 3.0, b1b: 2.8, b52: 4.2, xb70: 3.3, sr71: 2.6, yf12: 2.5, x15: 1.9, hyperion: 2.0, e175: 2.4, b738: 3.0, a380: 4.6 };
   /** Calibrate parasite drag so full power at the reference altitude gives exactly vmax (including wave drag). */
   function calibrate(F) {
