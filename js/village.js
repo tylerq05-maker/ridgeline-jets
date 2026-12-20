@@ -39,7 +39,7 @@
       const g = new THREE.Group(); g.name = "leafVillage";
       m.position.set(-c.x, -box.min.y, -c.z); g.add(m);
       g.scale.setScalar(s); g.position.set(site.x, -6, site.z); // its base just under the waves
-      g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; o.frustumCulled = true; } });
+      g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; o.frustumCulled = true; if (RJ.models.litMesh) RJ.models.litMesh(o); } }); // the file is unlit
       RJ.world.scene.add(g);
       g.updateMatrixWorld(true);
       // coarse height grid (world metres) for collisions

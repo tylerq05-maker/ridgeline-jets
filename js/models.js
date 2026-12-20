@@ -32,6 +32,16 @@
     t();
   });
   /** Start downloading an aircraft's model now (the Start button), so it is in flight while the world is generated. */
+  /** A lit copy of an unlit (MeshBasic) export, so sun, shadow and night reach it like everything around it. */
+  Mo.lit = (src, o) => new THREE.MeshStandardMaterial(Object.assign({ name: src.name, color: src.color, map: src.map, alphaMap: src.alphaMap, transparent: src.transparent, opacity: src.opacity,
+    alphaTest: src.alphaTest, side: src.side, vertexColors: src.vertexColors, roughness: 0.9, metalness: 0 }, o || {}));
+  /** Swap a mesh's unlit materials for lit copies; unlit exports often carry no normals, so make them. */
+  Mo.litMesh = function (m) {
+    let n = 0;
+    const swap = (x) => (x && x.isMeshBasicMaterial ? (n++, Mo.lit(x)) : x);
+    m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);
+    if (n && m.geometry && !m.geometry.attributes.normal) m.geometry.computeVertexNormals();
+  };
   Mo.prefetch = function (id, livery) { const o = REG[id + ":" + livery] || REG[id]; if (o) fetchModel(o.url).catch(() => {}); };
 
   let skelP = null;

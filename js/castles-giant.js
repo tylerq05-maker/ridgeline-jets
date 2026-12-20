@@ -44,7 +44,7 @@
     { id: "sunring", apron: 0x5b6040, name: "Sunring Fortress", sub: "A round Gothic castle on a forested hill", kind: "hill", bear: 300,
       box: [-23.85, 11.37, -26.65, 25.31, 28.55, 26.01], g: 18.9, H: 650,
       credit: { title: "Bellver castle", author: "333DDD", url: SF_LINK + "bellver-castle-70ef075a31ef44ac97bc1459baee7a18" } },
-    { id: "cranepeak", lift: 2.4, name: "Crane Peak Castle", sub: "A five-tiered tenshu taller than any skyscraper", kind: "hill", bear: 340,
+    { id: "cranepeak", lift: 1.6, name: "Crane Peak Castle", sub: "A five-tiered tenshu taller than any skyscraper", kind: "hill", bear: 340,
       box: [-1045.2, -200, -1044.2, 2019.5, 3110, 1045.8], g: 122, H: 1000,
       credit: { title: "Japanese Castle", author: "Zorodroger", url: SF_LINK + "japanese-castle-a37d9de4c8dc4f2da25698bb2028b10a" } }
   ];
@@ -242,6 +242,8 @@
     obj.traverse((m) => {
       if (!m.isMesh) return;
       m.castShadow = true; m.receiveShadow = true;
+      // unlit exports (Sunring, Altavetta) ignored the sun and glowed at night: give them real shading
+      if (RJ.models.litMesh) RJ.models.litMesh(m);
       const ms = Array.isArray(m.material) ? m.material : [m.material];
       for (const mt of ms) { if (!mt || mt.userData.gcLift) continue; mt.userData.gcLift = 1; if (mt.color) mt.color.multiplyScalar(lift); if (mt.metalness > 0.3 && !mt.metalnessMap) mt.metalness = 0.1; if (mt.roughness < 0.5 && !mt.roughnessMap) mt.roughness = 0.75; if (mt.map) mt.map.anisotropy = 4; }
     });

@@ -77,11 +77,19 @@
     return outer;
   }
 
+  /* Albedo trims so the files sit at the brightness of the city around them (measured mean linear albedo: most
+   * landmarks 0.37-0.54; Transamerica 1.0 and Chrysler 0.81 were near-white). The Golden Gate file is a near-black
+   * pure red (0.08): it takes the bridge's real International Orange instead. */
+  const ALB = { transamerica: 0.6, chrysler: 0.7, goldengate: 0xc0362c };
+  function trim(obj, k) {
+    obj.traverse((m) => { if (!m.isMesh) return; for (const mt of [].concat(m.material)) if (mt && mt.color && !mt.userData.lmAlb) { mt.userData.lmAlb = 1; if (k > 255) mt.color.setHex(k); else mt.color.multiplyScalar(k); } });
+  }
   function load(e) {
     e.state = 1;
     if (!RJ.models || !RJ.models.load) { e.state = 3; return; }
     RJ.models.load(e.url).then((scene) => {
       const m = fit(scene, e);
+      if (ALB[e.key]) trim(m, ALB[e.key]);
       m.name = "lmodel:" + e.key; m.userData.lmodel = e.key;
       if (e.pos) m.position.set(e.pos[0], e.pos[1], e.pos[2]);
       if (e.rotY) m.rotation.y = e.rotY;
