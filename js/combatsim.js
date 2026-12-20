@@ -54,7 +54,7 @@
     const d = document.createElement("div");
     d.className = "screen scrim-left"; d.id = "scr-csim"; d.hidden = true;
     d.innerHTML = `<div class="panel setup csim">
-      <div><p class="eyebrow">Spectator · AI vs AI</p><h2 class="title">JET COMBAT SIMULATOR</h2></div>
+      <div><p class="eyebrow">Mode 05 · Spectator · AI vs AI</p><h2 class="title">JET COMBAT SIMULATOR</h2></div>
       <div class="cs-cols">
         <section class="group"><h3>Fighter A</h3><select id="cs-a" class="cs-sel"></select><div class="cs-stat" id="cs-a-stat"></div><div class="chips" id="cs-col-a"></div><div class="chips" id="cs-sk-a"></div></section>
         <section class="group"><h3>Fighter B</h3><select id="cs-b" class="cs-sel"></select><div class="cs-stat" id="cs-b-stat"></div><div class="chips" id="cs-col-b"></div><div class="chips" id="cs-sk-b"></div></section>
@@ -415,7 +415,7 @@
     const box = document.createElement("div"); box.className = "spec-row"; modes.appendChild(box);
     const st = document.createElement("style"); st.textContent = ".spec-row{display:grid;grid-template-columns:1fr;gap:10px}.spec-row .mode{padding:10px 14px}.spec-row .mode .nm{font-size:clamp(17px,2.2vw,22px)}.spec-row .mode .ds{font-size:12px}"; document.head.appendChild(st);
     const mk = (id, k, nm, ds) => { const b = document.createElement("button"); b.className = "mode"; b.id = id; b.innerHTML = `<span class="k">${k}</span><span class="nm">${nm}</span><span class="ds">${ds}</span>`; box.appendChild(b); return b; };
-    mk("btn-csim", "SPECTATOR · AI VS AI", "JET COMBAT SIMULATOR", "Pick two jets and watch them fight it out, filmed by a cinematic camera director.").onclick = () => { RJ.ui.click(); CS.open(); };
+    mk("btn-csim", "MODE 05 · SPECTATOR", "JET COMBAT SIMULATOR", "Pick two jets and watch them fight it out, filmed by a cinematic camera director.").onclick = () => { RJ.ui.click(); CS.open(); };
   };
   if (document.readyState === "loading") addEventListener("DOMContentLoaded", CS.menu); else CS.menu();
   RJ.on("missile", (e) => { const m = RJ.game && RJ.game.mode; if (m && m.onMissile) m.onMissile(e); });

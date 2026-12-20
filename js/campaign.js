@@ -505,7 +505,7 @@
     const el = document.createElement("div");
     el.className = "screen scrim-left"; el.id = "scr-aces"; el.hidden = true;
     el.innerHTML = `<div class="panel setup">
-      <div class="mu-head"><div><p class="eyebrow">Mode 05 · The Merge Update</p><h2 class="title">ACE CAMPAIGN</h2></div><div class="mu-rankbox" id="mu-rank"></div></div>
+      <div class="mu-head"><div><p class="eyebrow">Mode 07 · The Merge Update</p><h2 class="title">ACE CAMPAIGN</h2></div><div class="mu-rankbox" id="mu-rank"></div></div>
       <section class="group"><h3>Aircraft</h3><div class="acrow"><div><div class="nm" id="mu-ac-name"></div><div class="ds" id="mu-ac-role"></div></div><span class="spacer"></span><button class="ghost small" id="mu-ac-change">Change</button></div></section>
       <section class="group"><h3>Rival aces · beat them in order</h3><div class="mu-aces" id="mu-aces"></div></section>
       <section class="group"><h3>Arthur's dogfight school</h3><div class="mu-lessons" id="mu-lessons"></div></section>
@@ -544,7 +544,7 @@
     if (!modes || $("btn-aces")) return;
     const b = document.createElement("button");
     b.className = "mode"; b.id = "btn-aces";
-    b.innerHTML = `<span class="k">MODE 05 · NEW</span><span class="nm">ACE CAMPAIGN</span><span class="ds">Ten rival aces, each with a signature jet and trick. Pilot ranks, medals, unlockable paint and Arthur's dogfight school.</span>`;
+    b.innerHTML = `<span class="k">MODE 07 · NEW</span><span class="nm">ACE CAMPAIGN</span><span class="ds">Ten rival aces, each with a signature jet and trick. Pilot ranks, medals, unlockable paint and Arthur's dogfight school.</span>`;
     b.onclick = () => { RJ.ui.click && RJ.ui.click(); CP.show(); };
     modes.appendChild(b);
   }

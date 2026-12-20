@@ -2692,7 +2692,7 @@
     const el = document.createElement("div");
     el.className = "screen scrim-left"; el.id = "scr-beasts"; el.hidden = true;
     el.innerHTML = `<div class="panel setup">
-      <div><p class="eyebrow">Mode 06 · New</p><h2 class="title">BEAST HUNT</h2><p class="ds">Nine colossal beasts, one to nine tails. Every tail is a weapon, and every beast is stronger than the last. Pick one to read its legend.</p></div>
+      <div><p class="eyebrow">Mode 08 · New</p><h2 class="title">BEAST HUNT</h2><p class="ds">Nine colossal beasts, one to nine tails. Every tail is a weapon, and every beast is stronger than the last. Pick one to read its legend.</p></div>
       <section class="group"><h3>Aircraft</h3><div class="acrow"><div><div class="nm" id="bh-ac-name"></div><div class="ds" id="bh-ac-role"></div></div><span class="spacer"></span><button class="ghost small" id="bh-ac-change">Change</button></div></section>
       <section class="group"><h3>The beasts</h3><div class="bh-grid" id="bh-grid"></div><div class="bh-story" id="bh-story"></div></section>
       <div class="actions"><button class="ghost" id="bh-back">Back</button></div>
@@ -2737,7 +2737,7 @@
     if (!modes || $("btn-beasts")) return;
     const b = document.createElement("button");
     b.className = "mode"; b.id = "btn-beasts";
-    b.innerHTML = `<span class="k">MODE 06 · NEW</span><span class="nm">BEAST HUNT</span><span class="ds">Colossal tailed beasts, kilometres tall. Every tail is a weapon. Break their weak points and bring them down.</span>`;
+    b.innerHTML = `<span class="k">MODE 08 · NEW</span><span class="nm">BEAST HUNT</span><span class="ds">Colossal tailed beasts, kilometres tall. Every tail is a weapon. Break their weak points and bring them down.</span>`;
     b.onclick = () => { RJ.ui.click && RJ.ui.click(); BH.show(); };
     modes.appendChild(b);
   }

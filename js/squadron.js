@@ -76,8 +76,8 @@
   /* ---------------- state helpers ---------------- */
   const mode = () => RJ.game && RJ.game.mode;
   const player = () => { const m = mode(); return m && m.player; };
-  // every single-player flight (not multiplayer, spectator sims or the drag strip)
-  const flying = () => RJ.state && RJ.state.mode === "playing" && mode() && player() && !mode().spectator && mode().kind !== "drag" && !(RJ.game.config && RJ.game.config.kind === "mp");
+  // every single-player flight (not multiplayer or spectator sims)
+  const flying = () => RJ.state && RJ.state.mode === "playing" && mode() && player() && !mode().spectator && !(RJ.game.config && RJ.game.config.kind === "mp");
   const alive = () => SQ.list.filter((p) => p.ac.alive && !p.sq.leaving);
   const cs = (p) => p.sq.call;
   const lead = () => "Lead";
@@ -1270,7 +1270,7 @@
     const el = document.createElement("div");
     el.className = "screen scrim-left"; el.id = "scr-squad"; el.hidden = true;
     el.innerHTML = `<div class="panel setup">
-      <div><p class="eyebrow">Mode 07 · New</p><h2 class="title">SQUADRON</h2><p class="ds">Pick 1 to 6 wingmen, any aircraft, any mix, duplicates welcome. Call them in during any flight: they fly in from the distance, form up on you, race you anywhere on the map, and fight for you.</p></div>
+      <div><p class="eyebrow">Mode 06 · New</p><h2 class="title">SQUADRON</h2><p class="ds">Pick 1 to 6 wingmen, any aircraft, any mix, duplicates welcome. Call them in during any flight: they fly in from the distance, form up on you, race you anywhere on the map, and fight for you.</p></div>
       <section class="group"><h3>How many wingmen</h3><div class="chips" id="sq-count"></div><p id="sq-live" class="ds" style="margin:8px 0 0"></p></section>
       <section class="group"><h3>Wingmen</h3><div class="sq-grid" id="sq-slots"></div></section>
       <div class="sq-cols">
@@ -1394,7 +1394,7 @@
     if (modes && !document.getElementById("btn-squad")) {
       const b = document.createElement("button");
       b.className = "mode"; b.id = "btn-squad";
-      b.innerHTML = `<span class="k">MODE 07 · NEW</span><span class="nm">SQUADRON</span><span class="ds">Fly with 1–6 AI wingmen. Call them in on the radio, fly formation, race them anywhere on the map, and let them defend you.</span>`;
+      b.innerHTML = `<span class="k">MODE 06 · NEW</span><span class="nm">SQUADRON</span><span class="ds">Fly with 1–6 AI wingmen. Call them in on the radio, fly formation, race them anywhere on the map, and let them defend you.</span>`;
       b.onclick = () => { RJ.ui.click && RJ.ui.click(); SQ.show("scr-main"); };
       modes.appendChild(b);
     }

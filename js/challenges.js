@@ -159,7 +159,7 @@
   function glideText(dev) { return Math.abs(dev) < 0.35 ? "on glide path" : dev > 0 ? (dev > 1 ? "HIGH" : "slightly high") : (dev < -1 ? "LOW" : "slightly low"); }
   function lineupText(lat) { return Math.abs(lat) < 6 ? "on centreline" : lat > 0 ? `${Math.round(lat)} m right` : `${Math.round(-lat)} m left`; }
 
-  /* ======================= THE TEN CHALLENGES ======================= */
+  /* ======================= THE CHALLENGES ======================= */
   CH.DEFS = [
     {
       id: "castlegate", name: "Castle Gate Run", icon: "castle", where: "Highkeep Castle", metric: "time",

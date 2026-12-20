@@ -249,7 +249,7 @@
     const pct = r.next ? (RJ.progress.xp - r.floor) / (r.next - r.floor) : 1;
     $("main-xpbar").style.width = Math.round(pct * 100) + "%";
     const P = RJ.progress, med = P.medals || {};
-    $("main-medals").textContent = `${Object.values(med).reduce((n, m) => n + (RJ.challenges.RANK[m.medal] || 0), 0)} / 30 MEDALS`;
+    $("main-medals").textContent = `${Object.values(med).reduce((n, m) => n + (RJ.challenges.RANK[m.medal] || 0), 0)} / ${RJ.challenges.DEFS.length * 3} MEDALS`; $("main-chal-n").textContent = RJ.challenges.DEFS.length;
     $("main-atlas").textContent = `${RJ.atlas.foundCount()}/${RJ.atlas.DEFS.length}`;
     $("main-xptext").textContent = r.next ? `${RJ.fmtInt(RJ.progress.xp)} XP · ${RJ.fmtInt(r.next - RJ.progress.xp)} to ${r.nextName}` : `${RJ.fmtInt(RJ.progress.xp)} XP · highest rank`;
   };
@@ -414,7 +414,7 @@
     const A = RJ.atlas;
     A.ensure();
     const h = A.home;
-    $("atlas-sum").textContent = `${A.foundCount()} / ${A.DEFS.length} logged`;
+    $("atlas-sum").textContent = `${A.foundCount()} / ${A.DEFS.length} logged`; $("atlas-n").textContent = A.DEFS.length;
     $("atlas-grid").innerHTML = A.DEFS.map((d) => {
       const lm = A.byId[d.id], found = A.isFound(d.id);
       if (!lm) return "";

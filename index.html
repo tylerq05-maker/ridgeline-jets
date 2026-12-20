@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Open-world jet flight: real-scale Everest, 22 landmarks, dogfights and up to 4-player online play.">
+<meta name="description" content="Open-world jet flight: real-scale Everest, dozens of landmarks, dogfights and up to 4-player online play.">
 <title>Jet City</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -626,14 +626,14 @@ body.is-touch #lever { top: 22%; }
         <span class="ds">Guns, missiles and flares against AI pilots. Duels, 2v2, team battles and endless survival.</span>
       </button>
       <button class="mode mp" id="btn-mp">
-        <span class="k">MODE 04 · UP TO 4 PILOTS</span>
+        <span class="k">MODE 03 · UP TO 4 PILOTS</span>
         <span class="nm">MULTIPLAYER</span>
         <span class="ds">Fly with friends: free flight together, free-for-all or 2v2 dogfights. Host a lobby and share the code.</span>
       </button>
       <button class="mode" id="btn-chal">
-        <span class="k">MODE 03 · <span id="main-medals">0 / 30 MEDALS</span></span>
+        <span class="k">MODE 04 · <span id="main-medals">0 / 30 MEDALS</span></span>
         <span class="nm">CHALLENGES</span>
-        <span class="ds">Ten medal events on the range's landmarks: castle gates, the canyon bridge, carrier traps, supersonic low passes.</span>
+        <span class="ds"><span id="main-chal-n">11</span> medal events on the range's landmarks: castle gates, the canyon bridge, carrier traps, supersonic low passes.</span>
       </button>
     </div>
     <div class="minor">
@@ -804,7 +804,7 @@ body.is-touch #lever { top: 22%; }
 <!-- ============ CHALLENGES ============ -->
 <div class="screen scrim-full" id="scr-chal" hidden>
   <div class="panel wide">
-    <div class="row"><div><p class="eyebrow">Mode 03 · Medal events</p><h2 class="title">CHALLENGES</h2></div><span class="spacer"></span><span class="medal-sum" id="chal-sum"></span><button class="ghost" id="chal-back">Back</button></div>
+    <div class="row"><div><p class="eyebrow">Mode 04 · Medal events</p><h2 class="title">CHALLENGES</h2></div><span class="spacer"></span><span class="medal-sum" id="chal-sum"></span><button class="ghost" id="chal-back">Back</button></div>
     <div class="chal-grid">
       <div class="chal-list" id="chal-list"></div>
       <div class="chal-detail">
@@ -832,7 +832,7 @@ body.is-touch #lever { top: 22%; }
 <!-- ============ MULTIPLAYER ============ -->
 <div class="screen scrim-full" id="scr-mp" hidden>
   <div class="panel wide">
-    <div class="row"><div><p class="eyebrow">Mode 04 · Up to 4 pilots</p><h2 class="title">MULTIPLAYER</h2></div><span class="spacer"></span><button class="ghost" id="mp-back">Back</button></div>
+    <div class="row"><div><p class="eyebrow">Mode 03 · Up to 4 pilots</p><h2 class="title">MULTIPLAYER</h2></div><span class="spacer"></span><button class="ghost" id="mp-back">Back</button></div>
     <p class="warn" id="mp-warn" hidden></p>
     <div class="mp-grid">
       <div class="mp-col">
@@ -908,7 +908,7 @@ body.is-touch #lever { top: 22%; }
 <div class="screen scrim-full" id="scr-atlas" hidden>
   <div class="panel wide">
     <div class="row"><div><p class="eyebrow">Discovery log</p><h2 class="title">THE ATLAS</h2></div><span class="spacer"></span><span class="medal-sum" id="atlas-sum"></span><button class="ghost" id="atlas-back">Back</button></div>
-    <p class="lede">Ten landmarks are hidden across the range. Fly within sight of one to log it. Logged landmarks show on your radar and can be flown to directly.</p>
+    <p class="lede">The range hides <span id="atlas-n">43</span> landmarks, giant castles among them. Fly within sight of one to log it. Logged landmarks show on your radar and can be flown to directly.</p>
     <div class="atlas-grid" id="atlas-grid"></div>
   </div>
 </div>
