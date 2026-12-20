@@ -122,16 +122,6 @@ than the real proportions, so it is scaled separately in length (tower to tower 
 - Tokyo Tower — "Tokyo Tower/Japanese Radio Tower" by zebadiahsantos — https://sketchfab.com/3d-models/tokyo-towerjapanese-radio-tower-5eb3686fb3364ffa8f956eabfa388da6
 - Not added: the Eiffel Tower (Paris) and Big Ben (London) — neither city is on the game's world map.
 
-## Giant castles (assets/castles/, all CC BY 4.0, Sketchfab)
-Nine castles scaled up to 500 m – 1.1 km and placed round the map as landmarks of their own (js/castles-giant.js);
-Highkeep is unchanged. Each file was simplified with gltf-transform/meshoptimizer, its normal and roughness maps
-dropped, textures re-encoded as WebP at <= 1024 px and geometry quantized; a ~6k-triangle copy (`*_far.glb`) is drawn
-at long range. Some are brightened in-game (their albedo is much darker than the terrain's).
-- Emberspire Citadel — "Fantasy Castle" by Hawtor Studio — https://sketchfab.com/3d-models/fantasy-castle-1b3756460dde44399fd7b9bb3b78127c (255k → ~98k triangles)
-- Silverspire Keep — "Fantastic castle" by lepkarepka — https://sketchfab.com/3d-models/fantastic-castle-08a018e4e7b3486dbec7b0341be3aeb4 (54k triangles)
-- Stormspire Pinnacle — "WIP Fantasy Castle" by Thomas Andris — https://sketchfab.com/3d-models/wip-fantasy-castle-367debf3eef749d985109125c8c3da34 (321k → ~117k triangles)
-- Ironmoat Bastion — "Medieval Castle" by Uğur Yakışık — https://sketchfab.com/3d-models/medieval-castle-2964776c3847493ba908fd192e071ca3 (64k triangles)
-- Hearthvale Hold — "Medieval castle with village" by Iso Game Lab — https://sketchfab.com/3d-models/medieval-castle-with-village-5109b5e46e064790badecedf8f6d2ef6 (50k triangles)
-- Tidewatch Sea Keep — "Fantasy Sea Keep" by JesseL — https://sketchfab.com/3d-models/fantasy-sea-keep-daa54937ce844ed390101fa9318843ba (168k → ~95k triangles; the file's sky dome, sea and sand discs removed)
-- Sunring Fortress — "Bellver castle" by 333DDD — https://sketchfab.com/3d-models/bellver-castle-70ef075a31ef44ac97bc1459baee7a18 (541k → 110k triangles)
-- Crane Peak Castle — "Japanese Castle" by Zorodroger — https://sketchfab.com/3d-models/japanese-castle-a37d9de4c8dc4f2da25698bb2028b10a (344k → ~90k triangles)
+## Giant castles
+The nine giant castles are written in code (js/castle-kit.js, js/castles-giant.js) and use no downloaded models. The
+Sketchfab models they replaced (and their credits) were removed with them.
