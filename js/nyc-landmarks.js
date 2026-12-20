@@ -624,7 +624,6 @@
     const trunk = new THREE.CylinderGeometry(0.22, 0.32, 4, 4, 1, true); trunk.translate(0, 2, 0);
     const crown = new THREE.IcosahedronGeometry(1, 0); crown.translate(0, 1.6, 0);
     const tG = new THREE.BufferGeometry();
-    const mergeG = (list) => { const g = RJ.castle.util.merge(list.map((x) => x.toNonIndexed ? x.clone() : x)); return g; };
     // canopy and trunk as one instanced geometry with vertex colours
     const cols = [];
     const t2 = trunk.index ? trunk.toNonIndexed() : trunk.clone(), c2 = crown.index ? crown.toNonIndexed() : crown.clone();

@@ -25,7 +25,6 @@
   const LOGO = 32.0, END = 35.0;
   const DIAMOND = [[0, 0, 0], [8.5, -0.6, 10.5], [-8.5, -0.6, 10.5], [0, -1.4, 21], [0, -3.4, 33], [0, -6.2, 45]];
   const B = (a, s, u, out) => (out || V3()).set(I.C.x + I.L.x * a + I.Sx.x * s, u, I.C.z + I.L.z * a + I.Sx.z * s);
-  const G = (a, s, h, out) => { out = B(a, s, 0, out); out.y = Math.max(0, RJ.world.ground(out.x, out.z)) + h; return out; };
   const CS = (o) => I.crowdS + o;
   const yawOf = (d) => Math.atan2(-d.x, -d.z);
   /* ---------------- overlay ---------------- */

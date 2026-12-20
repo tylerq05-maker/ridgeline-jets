@@ -486,7 +486,6 @@
     for (const id of ["bh-lb", "bh-title", "bh-sub", "bh-prompt", "bh-labels", "bh-fade"]) { const d = document.createElement("div"); d.id = id; document.body.appendChild(d); }
   }
   BB.ensureDom = ensureDom;
-  const hex = (c) => "#" + (c >>> 0).toString(16).padStart(6, "0");
   BB.setColor = function (c) {
     ensureDom();
     const r = document.documentElement.style;

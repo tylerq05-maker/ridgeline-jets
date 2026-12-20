@@ -137,7 +137,6 @@
     return g;
   }
   /** Shock position along the cloud (0 front … 1 aft) for a Mach number: the shock walks aft toward M 1. */
-  const shockAt = (m) => RJ.clamp(0.08 + (m - 0.93) * 6.5, 0.08, 0.92);
 
   /* ---------- the boom ---------- */
   S.trigger = function (ac) {

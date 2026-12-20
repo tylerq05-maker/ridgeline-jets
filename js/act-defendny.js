@@ -10,7 +10,6 @@
   const M = RJ.modes;
   if (!M || !M.Mission || !M.MISSIONS) return;
   const V3 = RJ.V3, ID = "defendny", MP = M.Mission.prototype;
-  const dirFromYaw = (yaw) => V3(-Math.sin(yaw), 0, -Math.cos(yaw));
   const yawFromDir = (d) => Math.atan2(-d.x, -d.z);
   const hdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const LIBERTY = [40.6892, -74.0445];

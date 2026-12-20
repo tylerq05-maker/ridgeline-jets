@@ -241,43 +241,6 @@
 
   /* ---------------- people ---------------- */
   const SKIN = [0xe0b494, 0xc68b62, 0x8d5a3b, 0xf1c9a5, 0x6b432a];
-  function personOld(o) {
-    o = o || {};
-    const g = grp(o.x, 0, o.z, o.ry || 0, o.p), suit = std(o.suit || 0x3c4a5a, { roughness: 0.85 }), vest = std(o.vest || 0xd8ff2a, { roughness: 0.6, emissive: o.vest || 0xd8ff2a, emissiveIntensity: 0.08 });
-    const skin = std(pick(SKIN), { roughness: 0.6 }), boot = std(0x1c1a18, { roughness: 0.8 });
-    const leg = (sx) => { const hip = grp(sx * 0.1, 0.92, 0, 0, g); cyl(0.075, 0.065, 0.86, suit, 0, -0.43, 0, hip, 8); box(0.13, 0.1, 0.28, boot, 0, -0.87, 0.05, hip); return hip; };
-    const arm = (sx) => { const sh = grp(sx * 0.25, 1.46, 0, 0, g); cyl(0.058, 0.05, 0.6, o.vestArms ? vest : suit, 0, -0.3, 0, sh, 8); mesh(new T.SphereGeometry(0.055, 8, 6), o.gloves ? boot : skin, 0, -0.62, 0, sh); return sh; };
-    const lL = leg(-1), lR = leg(1), aL = arm(-1), aR = arm(1);
-    box(0.42, 0.56, 0.24, suit, 0, 1.22, 0, g);
-    box(0.45, 0.42, 0.27, vest, 0, 1.28, 0, g);
-    if (o.stripe !== false) box(0.46, 0.05, 0.28, std(0xdddddd, { emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 0.3 }), 0, 1.2, 0, g);
-    cyl(0.05, 0.06, 0.1, skin, 0, 1.55, 0, g, 8);
-    mesh(new T.SphereGeometry(0.115, 14, 10), skin, 0, 1.71, 0.01, g);
-    const hm = std(o.helmet || 0xf2f2f2, { roughness: 0.35 });
-    if (o.hat === "cranial") { mesh(new T.SphereGeometry(0.13, 14, 8, 0, PI * 2, 0, PI * 0.55), hm, 0, 1.73, 0, g); mesh(new T.TorusGeometry(0.1, 0.03, 6, 12), std(0x222222), -0.12, 1.7, 0, g).rotation.y = PI / 2; mesh(new T.TorusGeometry(0.1, 0.03, 6, 12), std(0x222222), 0.12, 1.7, 0, g).rotation.y = PI / 2; }
-    else if (o.hat === "hood") mesh(new T.SphereGeometry(0.15, 14, 8, 0, PI * 2, 0, PI * 0.6), std(o.suit || 0x445566, { roughness: 0.95 }), 0, 1.71, -0.01, g);
-    else if (o.hat === "cap") { mesh(new T.SphereGeometry(0.122, 14, 8, 0, PI * 2, 0, PI * 0.45), hm, 0, 1.72, 0, g); box(0.16, 0.02, 0.12, hm, 0, 1.75, 0.13, g); }
-    else if (o.hat !== "none") mesh(new T.SphereGeometry(0.13, 14, 8, 0, PI * 2, 0, PI * 0.5), hm, 0, 1.72, 0, g);
-    if (o.clip) box(0.22, 0.3, 0.02, std(0x8a6a3a), 0.05, 1.05, 0.22, aR).rotation.x = -0.4;
-    const P = { g, lL, lR, aL, aR, ph: rnd() * 6 };
-    if (o.path) { // walk a loop of points
-      const path = o.path, sp = o.speed || 1.25; let i = 0;
-      g.position.set(path[0][0], 0, path[0][1]);
-      anim((dt, t) => {
-        const tgt = path[(i + 1) % path.length], dx = tgt[0] - g.position.x, dz = tgt[1] - g.position.z, d = Math.hypot(dx, dz);
-        if (d < 0.3) { i = (i + 1) % path.length; return; }
-        const want = Math.atan2(dx, dz); let dr = want - g.rotation.y; while (dr > PI) dr -= PI * 2; while (dr < -PI) dr += PI * 2;
-        g.rotation.y += dr * Math.min(1, dt * 4);
-        const m = Math.min(sp * dt, d); g.position.x += Math.sin(g.rotation.y) * m; g.position.z += Math.cos(g.rotation.y) * m;
-        P.ph += dt * sp * 4.6; const s = Math.sin(P.ph) * 0.5;
-        lL.rotation.x = s; lR.rotation.x = -s; aL.rotation.x = -s * 0.8; aR.rotation.x = o.clip ? -0.6 : s * 0.8; g.position.y = Math.abs(Math.cos(P.ph)) * 0.04;
-      });
-    } else if (o.act === "work") anim((dt, t) => { aR.rotation.x = -1.2 + Math.sin(t * 5 + P.ph) * 0.35; aL.rotation.x = -0.9 + Math.sin(t * 2 + P.ph) * 0.15; g.rotation.x = 0.15; })
-    else if (o.act === "signal") anim((dt, t) => { const k = Math.sin(t * 2.2 + P.ph); aL.rotation.z = -2.6 + k * 0.4; aR.rotation.z = 2.6 - k * 0.4; })
-    else if (o.act === "look") anim((dt, t) => { g.rotation.y = (o.ry || 0) + Math.sin(t * 0.3 + P.ph) * 0.6; aR.rotation.x = -0.2; aL.rotation.x = -0.2; });
-    else if (o.act === "kneel") { lL.rotation.x = -1.5; lR.rotation.x = 0.3; g.position.y = -0.4; anim((dt, t) => { aR.rotation.x = -1 + Math.sin(t * 4 + P.ph) * 0.3; }); }
-    return P;
-  }
 
   /* ---------------- props ---------------- */
   const wheelGeo = () => { const g = new T.CylinderGeometry(1, 1, 1, 20); g.rotateZ(PI / 2); return g; };

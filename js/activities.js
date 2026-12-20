@@ -8,7 +8,6 @@
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
   const fmt = (t) => RJ.fmtTime(Math.max(0, t));
   const dirFromYaw = (y) => V3(-Math.sin(y), 0, -Math.cos(y));
-  const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
   const results = (o) => RJ.ui.showResults(o);
   function marker(r, col) {
     const g = new THREE.Group();

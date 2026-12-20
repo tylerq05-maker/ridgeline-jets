@@ -12,7 +12,6 @@
   const L = (RJ.living = { corridors: [], airports: [], harbours: [], zones: [], planned: false });
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
   const K = () => RJ.cityKit;
-  const hh = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
   let grp = null;
   /** Quality scale for the amount of life: low 0.5 · medium 0.75 · high 1 · ultra 1.3. */
   L.qn = () => ({ low: 0.5, medium: 0.75, high: 1, ultra: 1.3 }[RJ.settings.quality] || 1);

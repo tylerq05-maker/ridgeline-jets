@@ -83,35 +83,6 @@
     return { x, z, yaw: Math.atan2(-(S.x - x), -(S.z - z)), alt: 650 };
   };
 
-  /* ======================= shared building material ======================= */
-  const NIGHT = { value: 0 };
-  function cityMat(opts) {
-    const m = new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.6, metalness: 0.2 }, opts));
-    m.onBeforeCompile = (sh) => {
-      sh.uniforms.rjNight = NIGHT;
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vCW; varying vec3 vCN;")
-        .replace("#include <begin_vertex>", [
-          "#include <begin_vertex>",
-          "vec4 rjWp = vec4(transformed, 1.0); vec3 rjNo = objectNormal;",
-          "#ifdef USE_INSTANCING", "rjWp = instanceMatrix * rjWp; rjNo = mat3(instanceMatrix) * rjNo;", "#endif",
-          "vCW = (modelMatrix * rjWp).xyz; vCN = normalize(mat3(modelMatrix) * rjNo);"
-        ].join("\n"));
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vCW; varying vec3 vCN; uniform float rjNight;")
-        .replace("#include <emissivemap_fragment>", [
-          "#include <emissivemap_fragment>",
-          // windows on walls: 3.6 m floors, 3 m bays; a random third of them lit after dark
-          "if (abs(vCN.y) < 0.5) {",
-          "  vec2 t = normalize(vec2(-vCN.z, vCN.x)); float u = dot(vCW.xz, t) / 3.0, v = vCW.y / 3.6;",
-          "  float win = step(fract(u), 0.68) * step(fract(v), 0.58) * step(1.5, vCW.y);",
-          "  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.35 + vec3(0.05, 0.07, 0.09), win * 0.65);",
-          "  float lit = step(0.62, fract(sin(dot(floor(vec3(u, v, dot(vCW.xz, vCN.xz))), vec3(12.99, 78.23, 37.71))) * 43758.5));",
-          "  totalEmissiveRadiance += vec3(1.0, 0.8, 0.52) * win * lit * rjNight * 1.3;",
-          "}"
-        ].join("\n"));
-    };
-    return m;
-  }
-
   /* ======================= geometry helpers ======================= */
   function colorize(g, c) {
     const n = g.attributes.position.count, a = new Float32Array(n * 3), col = new THREE.Color(c);
