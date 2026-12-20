@@ -905,7 +905,7 @@
       part.broken = true; part.alive = false;
       RJ.combat.remove(part);
       const dealt = this.applyDamage(this.maxHp * (part.bonus != null ? part.bonus : 0.12));
-      BB().blast(part.pos, 4, { debris: 8, mat: this.plateMat || null, size: this.L * 0.012 });
+      BB().blast(part.pos, 4, { debris: 8, mat: this.plateMat || null, size: this.L * 0.012, sound: false }); // the event below plays it
       BB().ichor(part.pos, this.def.tint.emissive, 70, 140);
       BB().punch(0.7, [1.25, 0.95, 0.75]); BB().flash(0.22, [1, 0.9, 0.7]); BB().rumble(0.9, 1, 450);
       if (BS()) BS().impact(1.1, 1);

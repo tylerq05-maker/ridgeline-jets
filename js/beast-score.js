@@ -221,7 +221,7 @@
   };
   function out() {
     const AU = RJ.audio;
-    if (!BS.bus) { BS.bus = AU.ctx.createGain(); BS.bus.gain.value = 1; BS.bus.connect(AU.master); }
+    if (!BS.bus) { BS.bus = AU.ctx.createGain(); BS.bus.gain.value = 1; BS.bus.connect(AU.musicBus || AU.master); }
     const vol = RJ.settings.muted ? 0 : (RJ.settings.musicVol == null ? 0.5 : RJ.settings.musicVol);
     BS.bus.gain.setTargetAtTime(vol * 1.1 * (BS.duckK == null ? 1 : BS.duckK), AU.ctx.currentTime, 0.2);
     return BS.bus;
@@ -261,7 +261,7 @@
     const ctx = AUc(); if (!ctx || RJ.settings.muted) return;
     const t = ctx.currentTime + Math.min(1.5, dist / 1400) * 0.35, dur = opts.dur || 2.6, g0 = voice(dist) * (opts.gain || 1);
     const pitch = opts.pitch || 1, out = ctx.createGain(); out.gain.value = 0; out.connect(RJ.audio.sfxBus);
-    out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(0.9 * g0, t + 0.25); out.gain.setValueAtTime(0.9 * g0, t + dur * 0.55); out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(0.64 * g0, t + 0.25); out.gain.setValueAtTime(0.64 * g0, t + dur * 0.55); out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     const growl = ctx.createOscillator(), gg = ctx.createGain(); growl.frequency.value = 24 + Math.random() * 10; gg.gain.value = 0.45; growl.connect(gg);
     const am = ctx.createGain(); am.gain.value = 0.6; gg.connect(am.gain); am.connect(out);
     const sum = ctx.createGain(); sum.gain.value = 0.22;
@@ -282,14 +282,14 @@
     growl.start(t); growl.stop(t + dur + 0.1);
     // the ground answers: a sub thump and rumble under the roar
     const sub = ctx.createOscillator(), sg = ctx.createGain(); sub.frequency.setValueAtTime(40, t); sub.frequency.exponentialRampToValueAtTime(28, t + dur);
-    sg.gain.setValueAtTime(0.0001, t); sg.gain.exponentialRampToValueAtTime(0.55 * g0, t + 0.15); sg.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.9);
+    sg.gain.setValueAtTime(0.0001, t); sg.gain.exponentialRampToValueAtTime(0.4 * g0, t + 0.15); sg.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.9);
     sub.connect(sg).connect(RJ.audio.sfxBus); sub.start(t); sub.stop(t + dur);
   };
   /** The rising charge-up under an attack's tell: a tone that climbs and a hiss that swells (dur = tell length). */
   BS.charge = function (dur = 1.5, pitch = 1, gain = 1) {
     const ctx = AUc(); if (!ctx || RJ.settings.muted) return;
     const t = ctx.currentTime, g = ctx.createGain(); g.connect(RJ.audio.sfxBus);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.28 * gain, t + dur * 0.85); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.15);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2 * gain, t + dur * 0.85); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.15);
     for (const k of [1, 1.5, 2.02]) {
       const o = ctx.createOscillator(); o.type = k === 1 ? "sawtooth" : "triangle";
       o.frequency.setValueAtTime(90 * pitch * k, t); o.frequency.exponentialRampToValueAtTime(420 * pitch * k, t + dur);

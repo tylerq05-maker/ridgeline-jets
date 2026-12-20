@@ -328,7 +328,8 @@
       AU.limiter.connect(ctx.destination);
       AU.master = mkGain(ctx, 1); AU.master.connect(AU.limiter);
       AU.comp = ctx.createDynamicsCompressor(); AU.comp.threshold.value = -14; AU.comp.ratio.value = 4;
-      AU.comp.connect(AU.master);
+      // everything mixed through the compressor (engines, weapons, ambience) dips a little under speech
+      AU.mixDuck = mkGain(ctx, 1); AU.comp.connect(AU.mixDuck).connect(AU.master);
       AU.cabin = mkFilt(ctx, "lowpass", 18000, 0.6);
       AU.duckG = mkGain(ctx, 1);
       AU.engBus = mkGain(ctx, 1); AU.engBus.connect(AU.cabin).connect(AU.duckG).connect(AU.comp);
@@ -337,6 +338,8 @@
       AU.sfxBus = mkGain(ctx, 1); AU.sfxBus.connect(AU.comp);
       AU.uiBus = mkGain(ctx, 1); AU.uiBus.connect(AU.master);
       AU.voiceBus = mkGain(ctx, 1); AU.voiceBus.connect(AU.master);
+      // menu score and Beast Hunt themes: their own bus (the music slider sets each source), ducked deepest under speech
+      AU.musicBus = mkGain(ctx, 1); AU.musicBus.connect(AU.master);
       buildEnvironment(ctx, B);
       // gun voice: noise amplitude-modulated at the fire rate
       const gn = loop(ctx, B.white), gf = mkFilt(ctx, "bandpass", 900, 0.7);
@@ -755,7 +758,7 @@
     if (d < 45 && RJ.camKick && !AU._inPit) RJ.camKick(0.15 * g);
   };
 
-  AU.setGun = function (on) { if (AU.gunGain) P(AU.gunGain.gain, on ? 0.55 : 0, on ? 0.01 : 0.03); };
+  AU.setGun = function (on) { if (AU.gunGain) P(AU.gunGain.gain, on ? 0.75 : 0, on ? 0.01 : 0.03); };
 
   /** Lock tone: null | 'search' | 'locking' | 'locked'. */
   AU.tone = function (mode) {
@@ -777,7 +780,7 @@
       u = RJ.clamp(u || 0, 0, 1);
       const per = 120 - 75 * u;
       AU.warnOsc.frequency.setValueAtTime(Math.floor(ms / per) % 2 ? 1250 + 550 * u : 900 + 380 * u, AU.ctx.currentTime);
-      P(AU.warnGain.gain, 0.06, 0.005);
+      P(AU.warnGain.gain, 0.08, 0.005);
     } else {
       AU.warnOsc.frequency.setValueAtTime(620, AU.ctx.currentTime);
       P(AU.warnGain.gain, (Math.floor(ms / 330) % 2) * 0.05, 0.005);
@@ -786,13 +789,19 @@
 
   /* ---------------- Free Flight entry sound ----------------
    * A futuristic "systems online" chime and a soft airfield bed; Nova (companion.js) speaks the greeting over it. */
-  /** Duck the engines under the voice (0..1) until release(), with smooth ramps. */
+  /** Duck under a voice until unduck(), with smooth ramps: engines to `level`, the rest of the mix (weapons,
+   *  ambience) by 2 dB, music by 8 dB. Voices and cockpit warnings are never ducked. */
+  const DUCKS = () => [[AU.duckG, 1], [AU.mixDuck, 0.8], [AU.musicBus, 0.4]];
   AU.duck = function (level) {
     if (!AU.ctx) return;
-    const t = AU.ctx.currentTime, g = AU.duckG.gain;
-    g.cancelScheduledValues(t); g.setTargetAtTime(level, t, 0.4);
+    const t = AU.ctx.currentTime;
+    for (const [n, k] of DUCKS()) { if (!n) continue; n.gain.cancelScheduledValues(t); n.gain.setTargetAtTime(k === 1 ? level : k, t, 0.4); }
   };
-  AU.unduck = function (tc = 1.1) { if (AU.ctx) { const t = AU.ctx.currentTime; AU.duckG.gain.cancelScheduledValues(t); AU.duckG.gain.setTargetAtTime(1, t, tc); } };
+  AU.unduck = function (tc = 1.1) {
+    if (!AU.ctx) return;
+    const t = AU.ctx.currentTime;
+    for (const [n] of DUCKS()) { if (!n) continue; n.gain.cancelScheduledValues(t); n.gain.setTargetAtTime(1, t, tc); }
+  };
   /** "Systems online": a soft rising sweep, a few data blips, then a warm three-note chime with a short tail. */
   function startupSound(t) {
     const ctx = AU.ctx;
@@ -1121,7 +1130,7 @@
     if (!AU.ctx) return;
     const ctx = AU.ctx, vol = RJ.settings.musicVol == null ? 0.5 : RJ.settings.musicVol, want = !!on && !RJ.settings.muted && vol > 0;
     const M = AU._mus || (AU._mus = { out: mkGain(ctx, 0), pos: 0 });
-    if (!M.wired) { M.out.connect(AU.uiBus); M.wired = true; }
+    if (!M.wired) { M.out.connect(AU.musicBus || AU.master); M.wired = true; }
     M.want = want;
     if (RJ.settings.musicSC && !AU._scFail) {   // a SoundCloud link plays in SoundCloud's own player; the score stays silent
       if (M.src) { M.out.gain.setTargetAtTime(0, ctx.currentTime, 0.1); if (!M.stopT) M.stopT = setTimeout(() => stopMusic(M), 500); }
@@ -1137,7 +1146,7 @@
       M.out.gain.cancelScheduledValues(ctx.currentTime); M.out.gain.setValueAtTime(0, ctx.currentTime);
     }
     if (!M.src) return;
-    M.out.gain.setTargetAtTime(want ? vol * 0.7 : 0, ctx.currentTime, want ? (M.pos ? 0.8 : 0.15) : 0.22);
+    M.out.gain.setTargetAtTime(want ? vol * 0.36 : 0, ctx.currentTime, want ? (M.pos ? 0.8 : 0.15) : 0.22);
     if (!want && !M.stopT) M.stopT = setTimeout(() => stopMusic(M), 1400);
     if (want && M.stopT) { clearTimeout(M.stopT); M.stopT = null; }
   };
