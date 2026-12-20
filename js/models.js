@@ -746,6 +746,7 @@
       });
       // hide the procedural skin, keeping gear, flames, nozzles, lights, pilot and anything animated
       const skinMats = new Set([M.body, M.trim, M.facet, M.glass, M.accent, M.white, M.dark].filter(Boolean)); // white/dark: the stand-in's stores and intakes
+      if (o.hideProc) for (const k of o.hideProc) if (M[k]) skinMats.add(M[k]); // extra stand-in parts the real model already has (e.g. the SR-71's inlet spikes)
       const keep = new Set();
       g.traverse((q) => { if (q.userData && q.userData.rjGear) q.traverse((r) => keep.add(r)); });
       g.traverse((m) => { if (m.isMesh && skinMats.has(m.material) && !keep.has(m)) m.visible = false; });
@@ -770,7 +771,7 @@
   const SF = "assets/aircraft/";
   Mo.register("f22", { url: SF + "f22.glb", rotY: -Math.PI / 2, hideMat: /plume/i, repaint: true, credit: "Lockheed Martin F-22 Raptor by andertan (CC BY 4.0)" });
   Mo.register("su57", { url: SF + "su57.glb", rotY: -Math.PI / 2, credit: "Sukhoi Su-57 Felon by andertan (CC BY 4.0)" });
-  Mo.register("sr71", { url: SF + "sr71.glb", rotY: -0.9146, credit: "SR-71 by manilov.ap (CC BY 4.0)" });
+  Mo.register("sr71", { url: SF + "sr71.glb", rotY: -0.9146, hideProc: ["metal"], credit: "SR-71 by manilov.ap (CC BY 4.0)" });
   Mo.register("b2", { url: SF + "b2s.glb", rotY: Math.PI, credit: "B2 Spirit by dannzjs (CC BY 4.0)" });
   Mo.register("f117", { url: SF + "f117.glb", rotY: Math.PI, credit: "F-117 Nighthawk with GBU-12 by Jeyhun1985 (CC BY 4.0)" });
   Mo.register("fa18e:blueangels", { url: SF + "fa18e_ba.glb", rotY: -Math.PI / 2, credit: "Blue Angels FA/18 by Aidan McTaggart (CC BY 4.0)" });
