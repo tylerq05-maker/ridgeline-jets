@@ -231,10 +231,12 @@
   let offT = 0, autoPadT = 0, autoCool = 0;
   function simpleHelp(dt, pl, camMode) {
     const m = RJ.game.mode; if (!m || !pl.alive || m.spectator || !(m.kind === "fight" || m.armed)) return;
-    const K = (a) => RJ.keyLabel(RJ.settings.keys[a]);
-    if (pl.incoming.length) tip("cm", "MISSILE INBOUND", `Press ${K("flares")} for countermeasures, then turn hard`);
-    if (pl.locked) tip("lock", "LOCKED ON", `Press ${K("missile")} to fire a missile`);
-    if (pl.target && pl.target.alive && pl.target.pos.distanceTo(pl.pos) < 1100) tip("guns", "IN GUN RANGE", `Hold ${K("guns")}: put the circle on the target`);
+    // name the control the player is actually using: gamepad button, on-screen touch pad, or keyboard key
+    const PAD = { flares: "X", missile: "B", guns: "A" }, TAP = { flares: "FLR", missile: "MSL", guns: "GUN" };
+    const K = (verb, a) => RJ.input.active === "gamepad" ? `${verb} ${PAD[a]}` : RJ.isTouch ? `${verb === "Press" ? "Tap" : verb} ${TAP[a]}` : `${verb} ${RJ.keyLabel(RJ.settings.keys[a])}`;
+    if (pl.incoming.length) tip("cm", "MISSILE INBOUND", `${K("Press", "flares")} for countermeasures, then turn hard`);
+    if (pl.locked) tip("lock", "LOCKED ON", `${K("Press", "missile")} to fire a missile`);
+    if (pl.target && pl.target.alive && pl.target.pos.distanceTo(pl.pos) < 1100) tip("guns", "IN GUN RANGE", `${K("Hold", "guns")}: put the circle on the target`);
     // a short automatic padlock when your target has been off screen for a while (chase view only)
     autoCool = Math.max(0, autoCool - dt);
     const t = pl.target, cam = RJ.camera;

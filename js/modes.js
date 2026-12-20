@@ -241,7 +241,7 @@
       else if (this.act) RJ.ui.flash(this.act.name.toUpperCase(), this.act.desc, 4);
       else if (aptS) RJ.ui.flash(aptS.apt.name.toUpperCase(), `Runway ${aptS.e.num} · ${RJ.airports.windText()} · full power (${RJ.keyLabel(RJ.settings.keys.throttleUp)})`, 4);
       else RJ.ui.flash(course ? course.name.toUpperCase() : o.activity === "lowlevel" ? "LOW-LEVEL CHALLENGE" : this.runway ? "CLEARED FOR TAKEOFF" : "FREE FLIGHT",
-        course ? `${this.rings.length} rings · par ${RJ.fmtTime(this.par)}` : this.runway ? `Full throttle (${RJ.keyLabel(RJ.settings.keys.throttleUp)} or ${RJ.keyLabel(RJ.settings.keys.afterburner)}), pull back at rotation speed` : RJ.world.TIMES[o.time].label + " · " + (env.weather === "dynamic" ? "Dynamic weather" : RJ.world.WEATHER[RJ.world.env.weather].label), 3.5);
+        course ? `${this.rings.length} rings · par ${RJ.fmtTime(this.par)}` : this.runway ? (RJ.isTouch ? "Push the throttle lever to the top, pull back at rotation speed" : `Full throttle (${RJ.keyLabel(RJ.settings.keys.throttleUp)} or ${RJ.keyLabel(RJ.settings.keys.afterburner)}), pull back at rotation speed`) : RJ.world.TIMES[o.time].label + " · " + (env.weather === "dynamic" ? "Dynamic weather" : RJ.world.WEATHER[RJ.world.env.weather].label), 3.5);
     }
     refreshRings() {
       this.ringMeshes.forEach((m, i) => {
