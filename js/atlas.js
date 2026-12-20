@@ -471,7 +471,7 @@
       if (lm.group && !lm.group.parent) W.scene.add(lm.group);
       A.list.push(lm); A.byId[id] = lm;
     };
-    add("castle", { group: W.castleGroup, s: castle, heightAt: RJ.castle.heightAt, solidAt: RJ.castle.solidAt, marker: V3(castle.x, castle.elev + 280, castle.z) });
+    add("castle", { group: W.castleGroup, s: castle, heightAt: RJ.castle.heightAt, solidAt: RJ.castle.solidAt, marker: V3(castle.x, castle.elev + 440, castle.z) });
     const tryB = (id, fn, site) => { if (!site) return; try { add(id, fn(site)); } catch (e) { console.warn("Landmark failed: " + id, e); } };
     tryB("dam", buildDam, P.dam);
     tryB("arch", buildArch, P.arch);

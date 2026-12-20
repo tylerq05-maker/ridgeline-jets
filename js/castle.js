@@ -229,6 +229,15 @@
     prims = []; lintels = []; gates = [];
     C.baseU.value = site.elev;
     const rnd = RJ.world.gen.mulberry32(site.seed >>> 0);
+    // roof colours come from their own stream so the layout (gates, courtyard, cottages) stays exactly as it was
+    const crnd = RJ.world.gen.mulberry32((site.seed ^ 0x9e3779b9) >>> 0), _tc = new THREE.Color();
+    const tint = (geo, pal) => {
+      const hex = Array.isArray(pal) ? pal[Math.floor(crnd() * pal.length) % pal.length] : pal, n = geo.attributes.position.count, c = new Float32Array(n * 3);
+      _tc.setHex(hex).multiplyScalar(0.9 + crnd() * 0.2);
+      for (let i = 0; i < n; i++) { c[i * 3] = _tc.r; c[i * 3 + 1] = _tc.g; c[i * 3 + 2] = _tc.b; }
+      geo.setAttribute("color", new THREE.BufferAttribute(c, 3)); return geo;
+    };
+    const SLATE = 0x3e4d5f, BLUE = 0x34507e, TILE = 0x8b3a2a, COPPER = 0x3f7a6a;
     const S = [], R = [], G = [], Wn = [];
     const grp = new THREE.Group();
     grp.position.set(site.x, site.elev, site.z);
@@ -260,7 +269,7 @@
       put(S, new THREE.CylinderGeometry(r * 1.18, r * 1.04, 6.5, 22), x, H - 3.25, z);
       const ring = r * 1.18 - 0.6, nm = Math.max(8, Math.floor((Math.PI * 2 * ring) / 4.6));
       for (let i = 0; i < nm; i++) { const ph = (i / nm) * Math.PI * 2; put(S, new THREE.BoxGeometry(2.4, 3.2, 1.2), x + Math.sin(ph) * ring, H + 1.6, z + Math.cos(ph) * ring, ph); }
-      put(R, new THREE.ConeGeometry(r, cone, 22), x, H + 0.5 + cone / 2, z);
+      put(R, tint(new THREE.ConeGeometry(r, cone, 22), o.roof || [SLATE, SLATE, BLUE, BLUE, TILE, COPPER]), x, H + 0.5 + cone / 2, z);
       if (!o.flag) {
         put(G, new THREE.CylinderGeometry(0.15, 0.5, 9, 6), x, H + cone + 4, z);
         put(G, new THREE.SphereGeometry(1.1, 8, 6), x, H + cone + 8.5, z);
@@ -282,7 +291,7 @@
       if (roofH > 0) {
         const along = d >= w;
         const g = prism((along ? w : d) + 2, roofH, (along ? d : w) + 2);
-        put(R, g, x, H, z, along ? 0 : Math.PI / 2);
+        put(R, tint(g, o.roofC || [TILE, TILE, SLATE]), x, H, z, along ? 0 : Math.PI / 2);
       } else if (!o.plain) {
         merlonRow(x - w / 2, z - d / 2, x + w / 2, z - d / 2, H, [0.65]);
         merlonRow(x + w / 2, z - d / 2, x + w / 2, z + d / 2, H, [0.65]);
@@ -345,18 +354,18 @@
     // inner ward cobbles
     put(S, new THREE.CylinderGeometry(INN.R * 0.9, INN.R * 0.9, 0.6, 40), 0, 0.0, INN.cz);
     // the keep: crenellated block with corner turrets and a roofed upper storey
-    const K = { x: 72, z: -120, w: 64, d: 56, H: 120 };
+    const K = { x: 72, z: -120, w: 64, d: 56, H: 150 };
     hall(K.x, K.z, K.w, K.d, K.H, 0);
     for (const [ox, oz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) tower(K.x + ox * K.w / 2, K.z + oz * K.d / 2, 8.5, K.H + 32, 30, { flag: ox === 1 && oz === 1 });
     hall(K.x, K.z, 36, 30, K.H + 30, 0, { plain: true });
     for (let u = -12; u <= 12; u += 8) { put(Wn, new THREE.BoxGeometry(2.4, 5, 1.2), K.x + u, K.H + 16, K.z + 15.1, 0); put(Wn, new THREE.BoxGeometry(2.4, 5, 1.2), K.x + u, K.H + 16, K.z - 15.1, 0); }
     const pyr = new THREE.ConeGeometry(36 / Math.SQRT2 * 1.06, 38, 4); pyr.rotateY(Math.PI / 4); pyr.scale(1, 1, 30 / 36);
-    put(R, pyr, K.x, K.H + 30 + 19, K.z);
+    put(R, tint(pyr, COPPER), K.x, K.H + 30 + 19, K.z);
     prims.push({ t: "box", x: K.x, z: K.z, hx: 18, hz: 15, top: K.H + 30, pyr: 38 });
     banner(K.x - 14, K.H - 30, K.z + K.d / 2 + 0.7, 0, 44);
     banner(K.x + 14, K.H - 30, K.z + K.d / 2 + 0.7, 0, 44);
     // the great tower: the castle's needle, visible from every valley around
-    tower(-75, -150, 22, 196, 72, { flag: true });
+    tower(-75, -150, 24, 300, 110, { flag: true, roof: COPPER });
     // great hall, chapel with bell tower, and barracks in the outer bailey
     hall(-75, -72, 46, 72, 44, 24, { tall: true });
     hall(64, -36, 32, 46, 34, 20, { tall: true });
@@ -371,7 +380,7 @@
       const w = 12 + rnd() * 8, d = 9 + rnd() * 6;
       put(S, new THREE.BoxGeometry(w, 10 + DEPTH, d), x, (10 - DEPTH) / 2, z, a);
       const rf = prism(d + 1.5, 6 + rnd() * 2, w + 1.5); rf.rotateY(Math.PI / 2);
-      put(R, rf, x, 10, z, a);
+      put(R, tint(rf, [TILE, TILE, 0x6e3424, SLATE]), x, 10, z, a);
       prims.push({ t: "cyl", x, z, r: Math.max(w, d) * 0.55, rr: 0.001, top: 14, cone: 0 });
     }
     // torches along the curtain-wall walks and lanterns flanking every gate (lit at dusk)
@@ -385,7 +394,8 @@
     if (road) { grp.add(road.mesh); for (let i = 0; i < road.lamps.length; i += 3) lanterns.push(road.lamps[i], road.lamps[i + 1], road.lamps[i + 2]); }
 
     const stone = new THREE.Mesh(merge(S), stoneMat(0x9a958b, false, 0.92));
-    const roof = new THREE.Mesh(merge(R), stoneMat(0x3e4d5f, true, 0.62));
+    const roofM = stoneMat(0xffffff, true, 0.62); roofM.vertexColors = true;
+    const roof = new THREE.Mesh(merge(R), roofM);
     const gold = new THREE.Mesh(merge(G), new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.35, metalness: 0.9 }));
     const winM = new THREE.MeshStandardMaterial({ color: 0x1a1612, roughness: 0.5, emissive: 0xffa04a, emissiveIntensity: 0.05 });
     const win = new THREE.Mesh(merge(Wn), winM);
@@ -401,7 +411,18 @@
     for (const m of [stone, roof, gold, win]) { m.castShadow = true; m.receiveShadow = true; grp.add(m); }
     win.castShadow = false;
     flags.forEach((f) => (f.castShadow = true));
-    grp.userData = { flags, winM, torchM, lanternM, passed: [], passT: 0, prevLz: null, announced: false };
+    // beacon fires on the great tower and the keep, and birds wheeling round the needle (shared with the giant castles)
+    let birds = null;
+    if (RJ.ckit) try {
+      const k = RJ.ckit.create({ seed: 4242, R: 400 });
+      k.fire(-75, 300 + 8, -150 + 27, 4); k.fire(-75, 300 + 8, -150 - 27, 4); k.fire(-75 + 27, 300 + 8, -150, 4); k.fire(-75 - 27, 300 + 8, -150, 4);
+      for (const [ox, oz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.fire(K.x + ox * K.w / 2, K.H + 4, K.z + oz * K.d / 2, 3.2);
+      k.birdFlock(-75, 330, -150, 170, 16); k.birdFlock(0, 200, 0, 320, 10);
+      const it = k.finish(); let r; while (!(r = it.next()).done);
+      if (r.value.fires) { r.value.fires.userData.ckShared = true; grp.add(r.value.fires); }
+      if (r.value.birds) { r.value.birds.userData.ckShared = true; grp.add(r.value.birds); birds = r.value.birds; }
+    } catch (e) { console.warn("Highkeep detail failed", e); }
+    grp.userData = { flags, winM, torchM, lanternM, birds, passed: [], passT: 0, prevLz: null, announced: false };
     return grp;
   };
 
@@ -411,7 +432,8 @@
   C.util = { put, merge, prism, stoneMat, flagMat };
 
   C.dispose = function (grp) {
-    grp.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material.dispose) o.material.dispose(); } });
+    // the beacon fires and birds share the castle kit's geometry and materials: leave those alone
+    grp.traverse((o) => { if (o.isMesh && !o.userData.ckShared) { o.geometry.dispose(); if (o.material.dispose) o.material.dispose(); } });
     C.site = null;
   };
 
@@ -470,6 +492,7 @@
     const fl = 0.85 + 0.15 * Math.sin(C.timeU.value * 13.1) * Math.sin(C.timeU.value * 7.3);
     U.torchM.color.setRGB(3.2, 1.5, 0.45).multiplyScalar((0.04 + night * 1.1) * fl);
     U.lanternM.color.setRGB(3.6, 2.4, 1.1).multiplyScalar(0.05 + night * 1.2);
+    if (U.birds && RJ.ckit) RJ.ckit.flyBirds(U.birds, RJ.ckit.timeU.value);
     // gate run: thread the gates in one pass
     const mode = RJ.game && RJ.game.mode, pl = mode && mode.player;
     if (!pl || pl.state !== "flying" || !C.site || mode.kind !== "free") { U.prevLz = null; return; }
