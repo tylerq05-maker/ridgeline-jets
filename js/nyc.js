@@ -39,17 +39,29 @@
     GR[id] = o;
   }
   // Manhattan avenues (metres across from Fifth Avenue, east positive) and widths
-  const AVES = [-2150, -1890, -1650, -1380, -1110, -840, -560, -280, 0, 125, 250, 375, 560, 765, 970, 1170, 1420];
+  // Avenue centre lines, metres across from Fifth Avenue, measured from OpenStreetMap (they used to be estimates up to
+  // 90 m off, which put the real buildings on the game's avenues). Positions written for the old values (landmark
+  // addresses, Broadway, parks, ponds) are carried over by remapAc().
+  const AVES0 = [-2150, -1890, -1650, -1380, -1110, -840, -560, -280, 0, 125, 250, 375, 560, 765, 970, 1170, 1420];
+  const AVES = [-2230, -1950, -1680, -1408, -1134, -860, -586, -312, 0, 154, 307, 465, 618, 835, 1065, 1281, 1500];
+  function remapAc(ac) {
+    const A = AVES0, B = AVES;
+    if (ac <= A[0]) return B[0] + (ac - A[0]);
+    for (let i = 0; i + 1 < A.length; i++) if (ac <= A[i + 1]) return B[i] + (ac - A[i]) * (B[i + 1] - B[i]) / (A[i + 1] - A[i]);
+    return B[B.length - 1] + (ac - A[A.length - 1]);
+  }
   const AVEW = [30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 42, 30, 30, 30, 30, 30, 30];
   const AVENAME = ["", "12th Ave", "11th Ave", "10th Ave", "9th Ave", "8th Ave", "7th Ave", "6th Ave", "5th Ave", "Madison Ave", "Park Ave", "Lexington Ave", "3rd Ave", "2nd Ave", "1st Ave", "York Ave", ""];
   const MAJOR = [14, 23, 34, 42, 57, 59, 72, 79, 86, 96, 110, 116, 125, 135, 145, 155, 165, 181];
   const ST = 80.4; // Manhattan street spacing: twenty blocks to the mile
   // Broadway (street number, across) in the main grid
-  const BWAY = [[-60, 210], [0, 175], [10, 160], [14, 150], [17, 160], [20, 128], [22, 57], [23.6, 0], [34, -280], [45, -560], [59, -840], [72, -1110], [96, -1290], [110, -1330], [125, -1440], [145, -1500], [168, -1560], [200, -1520]];
+  const BWAY = [[-60, 210], [0, 175], [10, 160], [14, 150], [17, 160], [20, 128], [22, 57], [23.6, 0], [34, -280], [45, -560], [59, -840], [72, -1110], [96, -1290], [110, -1330], [125, -1440], [145, -1500], [168, -1560], [200, -1520]].map(([k, ac]) => [k, remapAc(ac)]);
   function initGrids() {
     const bh = local(40.6928, -73.9903), lic = local(40.7447, -73.9485), hob = local(40.7440, -74.0320), bx = local(40.8200, -73.9200);
-    defGrid(1, { name: "manhattan", ang: 29, oe: 0, on: 0, list: true, sw: 4.6 });
-    defGrid(2, { name: "downtown", ang: 29, oe: 0, on: 0, sA: 96, jA: 22, sC: 160, jC: 40, wS: 15, wA: 20, sw: 3.8 });
+    // the grid's origin is the real corner of Fifth Avenue and 34th Street (OpenStreetMap), not the Empire State's centre
+    const a29 = 29 * DEG, oe0 = 52.4 * Math.sin(a29) + 82.3 * Math.cos(a29), on0 = 52.4 * Math.cos(a29) - 82.3 * Math.sin(a29);
+    defGrid(1, { name: "manhattan", ang: 29, oe: oe0, on: on0, list: true, sw: 4.6 });
+    defGrid(2, { name: "downtown", ang: 29, oe: oe0, on: on0, sA: 96, jA: 22, sC: 160, jC: 40, wS: 15, wA: 20, sw: 3.8 });
     defGrid(3, { name: "brooklyn", ang: 21, oe: bh[0], on: bh[1], sA: 82, jA: 4, sC: 235, jC: 20, wS: 17, wA: 26, sw: 4.2 });
     defGrid(4, { name: "queens", ang: 45, oe: lic[0], on: lic[1], sA: 80, jA: 6, sC: 200, jC: 25, wS: 17, wA: 25, sw: 4.2 });
     defGrid(5, { name: "jersey", ang: 9, oe: hob[0], on: hob[1], sA: 78, jA: 3, sC: 125, jC: 8, wS: 15, wA: 18, sw: 3.8 });
@@ -61,7 +73,8 @@
   const fromGrid = (g, al, ac) => { const G = GR[g]; return [G.oe + al * G.Ae + ac * G.Ce, G.on + al * G.An + ac * G.Cn]; };
   NYC.toGrid = toGrid; NYC.fromGrid = fromGrid;
   /** Manhattan address → local [e, n]: street number (34 = 34th St) and across metres from Fifth Ave. */
-  NYC.addr = (street, ac) => fromGrid(1, (street - 34) * ST, ac);
+  NYC.addr = (street, ac) => fromGrid(1, (street - 34) * ST, remapAc(ac));
+  NYC.remapAc = remapAc;
   NYC.ave = (i) => AVES[i];
   /** Landmass under local (e, n): index into gen.nyc polygons + 1 (0 = water). */
   function ownerAt(e, n) {
@@ -113,7 +126,7 @@
   let PARKS_M = []; // Manhattan grid rects [al0, al1, ac0, ac1]
   let PARKS_L = []; // local ellipses [e, n, ra, rb]
   function initParks() {
-    const r = (k0, k1, c0, c1) => [(k0 - 34) * ST, (k1 - 34) * ST, c0, c1];
+    const r = (k0, k1, c0, c1) => [(k0 - 34) * ST, (k1 - 34) * ST, remapAc(c0), remapAc(c1)];
     PARKS_M = [r(59, 110, -840, 0), r(40, 42, -265, -140), r(23, 26, 15, 110), r(14, 17, 168, 232), r(106, 111, -280, -60), r(7, 10, 820, 960)];
     const ws = local(40.7308, -73.9973), bat = local(40.7033, -74.0170);
     PARKS_L = [[ws[0], ws[1], 150, 120], [bat[0], bat[1], 330, 230]];
@@ -281,7 +294,13 @@
     if (top < h) { const s = Math.min(tw, td) * 0.14; T.push({ a0: ca - td / 2 + s, a1: ca + td / 2 - s, c0: cc - tw / 2 + s, c1: cc + tw / 2 - s, h }); }
     return T;
   }
-  function generate() {
+  /** OpenStreetMap cores (osmcity.js) in local metres: [e0, n0, e1, n1]. */
+  let OSMBOX = [];
+  const osmCovered = (e, n) => OSMBOX.some((q) => e > q[0] && e < q[2] && n > q[1] && n < q[3]);
+  NYC.osmCovered = (e, n) => osmCovered(e, n);
+  /** mode: "all" (no OSM), "skip" (leave the OSM-covered lots empty) or "only" (just those: the fallback). */
+  function generate(mode) {
+    mode = mode || "all";
     const t0 = performance.now();
     // how much of the outer boroughs to build follows the graphics quality (memory and build time)
     RANGE.borough = { low: 8000, medium: 12500 }[RJ.settings.quality] || 17500;
@@ -304,6 +323,7 @@
           const al = (L.a0 + L.a1) / 2, ac = (L.c0 + L.c1) / 2;
           const [e, n] = fromGrid(g, al, ac);
           if (gridAt(e, n) !== g) continue;
+          if (mode !== "all" && osmCovered(e, n) !== (mode === "only")) continue;
           const s = NY.sdfLocal(e, n);
           if (g === 5 && s > 3500) continue; // New Jersey: the Hudson waterfront towns, not the Meadowlands
           const half = Math.max(L.a1 - L.a0, L.c1 - L.c0) / 2;
@@ -339,7 +359,7 @@
   /* ======================= facade material ======================= */
   const FACADE_GLSL = [
     "uniform float uNight; uniform float uTime; uniform float uWet;",
-    "varying vec4 vF; varying vec2 vB; varying vec3 vWP; varying vec3 vWN;",
+    "varying vec4 vF; varying vec2 vB; varying vec3 vWP; varying vec3 vWN; varying vec4 vC;",
     "float fh2(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }",
     "float fh1(float x){ return fh2(vec2(x, x * 0.6180339 + 17.17)); }",
     "float fvn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
@@ -356,6 +376,8 @@
     "  float hs = fh1(seed), hs2 = fh1(seed + 17.3), hs3 = fh1(seed + 41.9);",
     "  fNW = vec3(0.0); fEmis = vec3(0.0); fGlass = 0.0;",
     "  vec3 N = normalize(vWN);",
+    // style 9: plain coloured surfaces (pitched roofs, rooftop plant, parapet caps) in their own colour
+    "  if (style > 8.5) { float gn = fvn(vF.xy * 0.7) * 0.06; fCol = vC.rgb * (0.94 + gn); fRough = 0.82; fMetal = 0.0; if (uNight > 0.01 && N.y < 0.5 && style > 9.5) fEmis = vec3(1.0, 0.25, 0.15) * step(0.5, fract(uTime * 0.5 + seed)) * uNight; return; }",
     // ---------- roofs: tar, white membrane, gravel, the odd green roof ----------
     "  if (N.y > 0.6) {",
     "    float rf = smoothstep(0.3, 1.2, fwidth(vF.x));",                       // fade fine gravel noise with distance
@@ -412,6 +434,8 @@
     "  } else {",                                                                  // concrete grid (432 Park style)
     "    wall = vec3(0.86, 0.85, 0.82); wx0 = 0.11; wx1 = 0.89; wy0 = 0.1; wy1 = 0.9; glassFrac = 0.62; gMetal = 0.7; gRough = 0.05;",
     "  }",
+    // OpenStreetMap buildings (osmcity.js) can carry their real wall colour (aC: rgb, 1 - strength in a)
+    "  if (vC.a < 0.99) wall = mix(wall, vC.rgb, 1.0 - vC.a);",
     // brick/stone texture and grime streaks below the sills
     "  float pw = fwidth(u);",
     "  float tex = mix(fvn(vec2(u, v) * vec2(2.2, 5.0)), 0.5, smoothstep(0.08, 0.3, pw)) * 0.4 + mix(fvn(vec2(u, v) * 0.35), 0.5, smoothstep(1.0, 4.0, pw)) * 0.6;",
@@ -512,10 +536,10 @@
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, m.userData.u);
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec4 aF; attribute vec2 aB; varying vec4 vF; varying vec2 vB; varying vec3 vWP; varying vec3 vWN; uniform vec4 uBlast; varying float vBurn;")
+        .replace("#include <common>", "#include <common>\nattribute vec4 aF; attribute vec2 aB; attribute vec4 aC; varying vec4 vF; varying vec2 vB; varying vec3 vWP; varying vec3 vWN; varying vec4 vC; uniform vec4 uBlast; varying float vBurn;")
         // atomic blast (nuke.js): blocks inside the passing shock front collapse to rubble and burn
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBurn = 0.0; if (uBlast.w > 0.0) { vec3 bw = (modelMatrix * vec4(transformed, 1.0)).xyz; float bd = distance(bw.xz, uBlast.xy); vBurn = step(bd, uBlast.z) * (1.0 - smoothstep(uBlast.w * 0.55, uBlast.w, bd)); float hh = fract(sin(dot(floor(bw.xz / 9.0), vec2(12.99, 78.23))) * 43758.5); transformed.y = mix(transformed.y, 4.0 + max(transformed.y - 4.0, 0.0) * (0.04 + 0.22 * hh), vBurn * step(4.5, transformed.y)); }")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvF = aF; vB = aB; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);");
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvF = aF; vB = aB; vC = aC; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);");
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\nvarying float vBurn;\n" + FACADE_GLSL)
         .replace("#include <color_fragment>", "#include <color_fragment>\nrjFacade(); diffuseColor.rgb = mix(fCol, vec3(0.05, 0.045, 0.04), vBurn * 0.9);")
@@ -593,9 +617,10 @@
   NYC.codeOf = codeOf;
   /** Landmarks add their own facade boxes through this. */
   NYC.massExtra = [];
-  function buildMass(group) {
+  function buildMass(group, from) {
     const tiles = new Map();
-    for (const b of BLD) {
+    for (let bi = from || 0; bi < BLD.length; bi++) {
+      const b = BLD[bi];
       const [x, z] = NYC.toWorld(b.e, b.n);
       const low = b.h < 36; // low buildings: their own meshes, hidden from far away and not mirrored in the water
       const key = tileKey(x, z) + (low ? "L" : "T");
@@ -613,7 +638,7 @@
         addTier(T.buf, b.g, b.bulk, GROUND + t.h - 0.3, T.ox, T.oz, b.seed + 7, codeOf(b.style === S.BROWN || b.style === S.TENE ? S.TENE : b.style));
       }
     }
-    NYC.massMat = facadeMaterial();
+    NYC.massMat = NYC.massMat || facadeMaterial();
     let verts = 0;
     for (const T of tiles.values()) {
       if (!T.buf.v) continue;
@@ -623,7 +648,7 @@
       if (T.low) { m.layers.set(NEAR); LOWM.push(m); }
       group.add(m); verts += T.buf.v;
     }
-    NYC.stats.massVerts = verts; NYC.stats.massTiles = tiles.size;
+    NYC.stats.massVerts = (from ? NYC.stats.massVerts : 0) + verts; NYC.stats.massTiles = (from ? NYC.stats.massTiles : 0) + tiles.size;
   }
   const LOWM = [];
   /* ======================= rooftop water towers, city-wide ======================= */
@@ -645,13 +670,14 @@
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3)); g.computeVertexNormals();
     return g;
   }
-  function buildTanks(group) {
+  function buildTanks(group, from) {
     const q = RJ.settings.quality;
     if (q === "low") return;
     const PW = (s) => s === S.PREWAR || s === S.BROWN || s === S.DECO || s === S.CAST || s === S.TENE;
     const tiles = new Map(), WOOD = [[0.42, 0.31, 0.21], [0.5, 0.44, 0.37], [0.36, 0.27, 0.19], [0.55, 0.5, 0.45], [0.3, 0.24, 0.18]];
     let count = 0;
-    for (const b of BLD) {
+    for (let bj = from || 0; bj < BLD.length; bj++) {
+      const b = BLD[bj];
       if (!PW(b.style) || b.h < 20 || b.row) continue;
       const t = b.tiers[b.tiers.length - 1], W = t.c1 - t.c0, D = t.a1 - t.a0;
       if (W < 9 || D < 9) continue;
@@ -684,8 +710,8 @@
 
   /* ======================= collision: spatial hash of tiers ======================= */
   const CELL = 60, HASH = new Map();
-  function indexBuildings() {
-    for (let bi = 0; bi < BLD.length; bi++) {
+  function indexBuildings(from) {
+    for (let bi = from || 0; bi < BLD.length; bi++) {
       const b = BLD[bi], L = b.lot;
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       for (const [a, c] of [[L.a0, L.c0], [L.a0, L.c1], [L.a1, L.c0], [L.a1, L.c1]]) { const [e, n] = fromGrid(b.g, a, c); const x = NY.ex + e, z = NY.ez - n; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -707,6 +733,7 @@
       }
     }
     for (const f of NYC.solids) { const v = f(x, z); if (v > h) h = v; }
+    if (NYC.osm) { const v = NYC.osm.heightAt(x, z); if (v > h) h = v; }
     return h;
   };
   NYC.solids = []; // landmark collision functions (x, z) → top y
@@ -731,7 +758,7 @@
     const vec4s = (f) => [1, 2, 3, 4, 5, 6, 7].map((i) => "vec4(" + f(g(i)).map((x) => (+x).toFixed(4)).join(",") + ")").join(",");
     const ave = "float AVES[17]; float AVEW[17];";
     return [
-      "uniform sampler2D uDist; uniform vec4 uRas; uniform float uNight; uniform float uTime;",
+      "uniform sampler2D uDist; uniform vec4 uRas; uniform float uNight; uniform float uTime; uniform vec4 uOsm[3]; uniform float uOsmK;",
       "varying vec3 vWP;",
       "const vec4 GO[7] = vec4[7](" + vec4s((G) => [G.oe, G.on, G.Ae, G.An]) + ");",
       "const vec4 GS[7] = vec4[7](" + vec4s((G) => [G.sA || 80.4, G.jA || 0, G.sC || 200, G.jC || 0]) + ");",
@@ -825,7 +852,7 @@
   function parkGLSL() {
     // Central Park in Manhattan grid coordinates (al = metres north of 34th St along the avenues, ac = east of 5th)
     const k = (s) => ((s - 34) * ST).toFixed(1);
-    const ell = (s, c, ra, rc) => "vec4(" + k(s) + "," + c.toFixed(1) + "," + ra.toFixed(1) + "," + rc.toFixed(1) + ")";
+    const ell = (s, c, ra, rc) => "vec4(" + k(s) + "," + remapAc(c).toFixed(1) + "," + ra.toFixed(1) + "," + rc.toFixed(1) + ")";
     const WATER = [ell(91, -420, 395, 295), ell(75.2, -425, 165, 105), ell(77.3, -555, 85, 70), ell(79.6, -330, 70, 26), ell(106.6, -125, 150, 105), ell(60.6, -85, 95, 38), ell(74.2, -62, 48, 24), ell(101.2, -700, 60, 38)];
     const LAWN = [ell(82.6, -360, 180, 110), ell(67.6, -500, 120, 115), ell(99.2, -470, 170, 190)];
     return [
@@ -833,7 +860,7 @@
       "const vec4 CPL[" + LAWN.length + "] = vec4[" + LAWN.length + "](" + LAWN.join(",") + ");",
       "void rjPark(float al, float ac, vec3 grass, vec3 concrete){",
       "  sCol = grass; sRough = 0.95;",
-      "  bool cp = al > " + k(59) + " && al < " + k(110) + " && ac > -840.0 && ac < 0.0;",
+      "  bool cp = al > " + k(59) + " && al < " + k(110) + " && ac > " + remapAc(-840).toFixed(1) + " && ac < 0.0;",
       "  if (cp) {",
       "    for (int i = 0; i < " + WATER.length + "; i++){ vec4 q = CPW[i]; vec2 d = vec2((al - q.x) / q.z, (ac - q.y) / q.w); float r = length(d) + (svn(vec2(al, ac) * 0.02 + float(i)) - 0.5) * 0.18; if (r < 1.0) { sCol = mix(vec3(0.05, 0.09, 0.1), vec3(0.1, 0.13, 0.12), svn(vec2(al, ac) * 0.05)); sRough = 0.04; sMetal = 0.55; return; } if (r < 1.06) { sCol = vec3(0.42, 0.4, 0.34); return; } }",
       "    for (int i = 0; i < " + LAWN.length + "; i++){ vec4 q = CPL[i]; vec2 d = vec2((al - q.x) / q.z, (ac - q.y) / q.w); if (length(d) < 1.0) { sCol = mix(vec3(0.27, 0.37, 0.15), vec3(0.32, 0.41, 0.18), svn(vec2(al, ac) * 0.08)); if (i == 0) { vec2 bf = fract(vec2(al, ac) / vec2(120.0, 90.0)) - 0.5; float r = length(bf * vec2(120.0, 90.0)); if (r < 30.0 && bf.x > 0.0 && bf.y > 0.0) sCol = vec3(0.6, 0.47, 0.33); } return; } }",
@@ -858,7 +885,7 @@
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     m.extensions = { derivatives: true };
     const tex = districtTexture();
-    m.userData.u = { uDist: { value: tex }, uRas: { value: new THREE.Vector4(RAS.e0, RAS.n0, NY.ex, NY.ez) }, uNight: { value: 0 }, uTime: { value: 0 } };
+    m.userData.u = { uDist: { value: tex }, uRas: { value: new THREE.Vector4(RAS.e0, RAS.n0, NY.ex, NY.ez) }, uNight: { value: 0 }, uTime: { value: 0 }, uOsm: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uOsmK: { value: 0 } };
     const glsl = streetGLSL().replace("void rjStreet(){", parkGLSL() + "\nvoid rjStreet(){");
     // rjPark must be declared before rjStreet uses it
     m.onBeforeCompile = (sh) => {
@@ -868,7 +895,10 @@
         .replace("#include <project_vertex>", "#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\n" + glsl.replace("varying vec3 vWP;", "varying vec3 vWP;\nvec3 sCol0;"))
-        .replace("#include <color_fragment>", "#include <color_fragment>\nrjStreet(); diffuseColor.rgb = sCol;" + (RJ.sat ? "\ndiffuseColor.rgb = mix(sCol, rjSat(sCol, vWP.xz), smoothstep(1500.0, 6000.0, length(vWP - cameraPosition)) * 0.8);" : ""))
+        .replace("#include <color_fragment>", "#include <color_fragment>\nrjStreet();\n" +
+          // inside the OpenStreetMap cores the real streets and parks are drawn by osmcity.js: plain paving here
+          "if (uOsmK > 0.5) { for (int i = 0; i < 3; i++) { vec4 q = uOsm[i]; if (vWP.x > q.x && vWP.x < q.z && vWP.z > q.y && vWP.z < q.w) { sCol = vec3(0.4, 0.39, 0.37) * (0.9 + 0.14 * svn(vWP.xz * 0.21)); sRough = 0.92; sMetal = 0.0; sEmis = vec3(0.0); } } }\n" +
+          "diffuseColor.rgb = sCol;" + (RJ.sat ? "\ndiffuseColor.rgb = mix(sCol, rjSat(sCol, vWP.xz), smoothstep(1500.0, 6000.0, length(vWP - cameraPosition)) * 0.8);" : ""))
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = sRough;")
         .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = sMetal;")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += sEmis;");
@@ -945,7 +975,12 @@
     RAS.names.forEach((nm, i) => (OWN[nm] = i + 1));
     initGrids(); initParks(); initZones();
     if (NYC.planLandmarks) NYC.planLandmarks(); // reserves ground for the landmarks before lots are drawn
-    generate();
+    const useOsm = RJ.osm && RJ.osm.enabled() && RJ.osm.status.nyc !== "failed";
+    if (useOsm) {
+      OSMBOX = RJ.osm.DEF.nyc.bboxes.map(([s, w, n2, e2]) => { const a = local(s, w), b = local(n2, e2); return [a[0], a[1], b[0], b[1]]; });
+      RJ.osm.load("nyc").catch(() => {});
+    }
+    generate(useOsm ? "skip" : "all");
     const grp = new THREE.Group(); grp.name = "nyc";
     const t0 = performance.now();
     buildMass(grp);
@@ -958,9 +993,52 @@
     try { buildFarSkyline(); } catch (e) { console.warn("NYC far skyline", e); }
     NYC.stats.buildings = BLD.length; NYC.stats.genMs = Math.round(NYC.genMs); NYC.stats.buildMs = Math.round(performance.now() - t0);
     NYC.ready = true;
+    if (useOsm) RJ.osm.load("nyc").then((data) => osmAttach(data, grp)).catch((e) => { console.warn("NYC: OpenStreetMap buildings unavailable, procedural fallback", e); osmFallback(grp); });
     const esb = NYC.toWorld(0, 0);
     return { group: grp, cx: esb[0], cz: esb[1] };
   };
+  /* ======================= OpenStreetMap: the real Manhattan, Downtown Brooklyn and Jersey City ======================= */
+  // The landmarks placed by street address (nyc-landmarks.js) stand within a few tens of metres of their real sites;
+  // their real OSM footprints are left out here so no tower appears twice: [lat, lon, radius m]
+  const REAL_LM_LL = [[40.7484, -73.9857, 75], [40.7516, -73.9755, 50], [40.7616, -73.9719, 35], [40.7663, -73.9810, 45], [40.7647, -73.9776, 35],
+    [40.7530, -73.9786, 50], [40.7587, -73.9787, 70], [40.7556, -73.9845, 50], [40.7536, -74.0010, 180], [40.7533, -73.9765, 60], [40.7527, -73.9772, 85],
+    [40.7411, -73.9897, 40], [40.7505, -73.9934, 100], [40.7489, -73.9680, 90], [40.7585, -73.9701, 50]];
+  let REAL_LM = [];
+  function osmAttach(data, grp) {
+    if (NYC.osm) return;
+    REAL_LM = REAL_LM_LL.map(([la, lo, r]) => { const [e, n] = local(la, lo); return [e, n, r]; });
+    const t0 = performance.now();
+    NYC.osm = RJ.osm.city("nyc", data, {
+      toWorld: (e, n) => [NY.ex + e, NY.ez - n], toLocal: (x, z) => [x - NY.ex, NY.ez - z],
+      ground: () => GROUND, flat: true, water: (x, z) => NY.sdfLocal(x - NY.ex, NY.ez - z) < -2, group: grp, mat: NYC.massMat, nearLayer: NEAR, look: "nyc",
+      // landmarks (their own models) and bridge approaches keep their ground; nothing on open water
+      drop: (b) => {
+        const e = b.cx - NY.ex, n = NY.ez - b.cz;
+        for (const q of RES) if ((e - q[0]) ** 2 + (n - q[1]) ** 2 < q[2] * q[2]) return true;
+        for (const q of REAL_LM) if ((e - q[0]) ** 2 + (n - q[1]) ** 2 < q[2] * q[2]) return true;
+        if (NY.sdfLocal(e, n) < -6) return true;
+        return !!(RJ.living && RJ.living.blocked && RJ.living.blocked(b.cx, b.cz));
+      }
+    });
+    const U = NYC.groundMat.userData.u;
+    OSMBOX.forEach((q, i) => { const a = NYC.toWorld(q[0], q[1]), b = NYC.toWorld(q[2], q[3]); U.uOsm.value[i].set(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])); });
+    U.uOsmK.value = 1;
+    NYC.osm.farSkyline(RJ.world.BACK, RJ.world.farMat, (m) => { NYC.osmFar = m; });
+    NYC.stats.osmMs = Math.round(performance.now() - t0);
+  }
+  /** The OSM data could not load: draw the procedural blocks there after all. */
+  function osmFallback(grp) {
+    if (NYC.osm || NYC.osmFell) return;
+    NYC.osmFell = true;
+    const k0 = BLD.length;
+    generate("only");
+    buildMass(grp, k0);
+    try { buildTanks(grp, k0); } catch (e) { console.warn("NYC water towers", e); }
+    indexBuildings(k0);
+    OSMBOX = [];
+  }
+  NYC.osmCity = () => NYC.osm || null;
+
   /* ======================= city reflection probe ======================= */
   // A cube map of the real surroundings (towers, water, sky) rendered around the camera, one face every other
   // frame, so glass curtain walls reflect the neighbouring buildings instead of only the sky. Two targets
@@ -1007,6 +1085,7 @@
     for (const m of LOWM) m.visible = (m.position.x - cp.x) ** 2 + (m.position.z - cp.z) ** 2 < far2;
     const tk2 = (3200 + Math.max(0, cp.y - 300)) ** 2;
     for (const m of TANKM) m.visible = (m.position.x - cp.x) ** 2 + (m.position.z - cp.z) ** 2 < tk2;
+    if (NYC.osm) { try { NYC.osm.update(cam); } catch (e) { console.warn("NYC OSM", e); } }
     if (NYC.updateDetail) NYC.updateDetail(dt, cam);
     if (NYC.updateLandmarks) NYC.updateLandmarks(dt, cam);
     if (NYC.life) { try { NYC.life.update(dt, cam); } catch (e) { console.warn("NYC life", e); NYC.life.update = () => {}; } }
@@ -1028,12 +1107,15 @@
     NY = NY || RJ.world.gen.nyc;
     if (RJ.atlas && RJ.atlas.built) NYC.ensure();
     // Sixth Avenue (AVES[7]) street by street from 58th down to 15th: the gates sit on the avenue's centre line
-    const six = [58, 52, 46, 40, 34, 28, 22, 15].map((k, i) => { const [e, n] = NYC.addr(k, AVES[7]), [x, z] = NYC.toWorld(e, n), v = RJ.V3(x, 170 - i * 9, z); v.keep = true; return v; });
+    const six = [58, 52, 46, 40, 34, 28, 22, 15].map((k, i) => { const [e, n] = fromGrid(1, (k - 34) * ST, AVES[7]), [x, z] = NYC.toWorld(e, n), v = RJ.V3(x, 170 - i * 9, z); v.keep = true; return v; });
     const G = [
       [40.7290, -74.0135, 80], [40.7180, -74.0160, 120], [40.7127, -74.0165, 280], [40.7040, -74.0175, 90], [40.7030, -74.0090, 100],
       [40.70574, -73.99628, 20, 1], [40.7080, -73.9880, 70], [40.7250, -73.9720, 110], [40.7420, -73.9725, 150], [40.7484, -73.9830, 470]];
     const out = G.map(([la, lo, y, k]) => { const [e, n] = local(la, lo), [x, z] = NYC.toWorld(e, n); const v = RJ.V3(x, y, z); v.keep = true; v.tight = !!k; return v; });
-    return six.concat(out);
+    const all = six.concat(out);
+    // the real buildings (OpenStreetMap): no gate may sit inside or just over a roof
+    if (NYC.osm) NYC.route.lifted = NYC.osm.clearPoints(all.filter((v) => !v.tight), 12, 22);
+    return all;
   };
   NYC.spawn = function () {
     NY = NY || RJ.world.gen.nyc;

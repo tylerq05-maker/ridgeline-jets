@@ -217,7 +217,7 @@
     for (const [x, z] of [[x0, z0], [x0 + TS, z0], [x0, z0 + TS], [x0 + TS, z0 + TS]]) { const [e, n] = L.toLocalXZ(x, z); const [a, c] = L.toGrid(g, e, n); a0 = Math.min(a0, a); a1 = Math.max(a1, a); c0 = Math.min(c0, c); c1 = Math.max(c1, c); }
     const LA = L.lines(g, "A", a0, a1), LC = L.lines(g, "C", c0, c1);
     const inTile = (x, z) => x >= x0 && x < x0 + TS && z >= z0 && z < z0 + TS;
-    const okAt = (al, ac) => { const [e, n] = L.fromGrid(g, al, ac); if (L.gridAt(e, n) !== g || L.sdfLocal(e, n) < 14) return null; const [x, z] = L.toWorld(e, n); if (!inTile(x, z)) return null; if (L.inParkAt(e, n)) return null; return [x - ox, z - oz, e, n]; };
+    const okAt = (al, ac) => { const [e, n] = L.fromGrid(g, al, ac); if (L.gridAt(e, n) !== g || L.sdfLocal(e, n) < 14) return null; const [x, z] = L.toWorld(e, n); if (!inTile(x, z)) return null; if (L.inParkAt(e, n)) return null; if (L.osm && L.osmCovered(e, n) && L.osm.inside(x, z, 0)) return null; return [x - ox, z - oz, e, n]; };
     const pole = (x, z, h, armDir, armLen) => {
       B.add(T0.cyl5, x, G0 + h / 2, z, 0.24, h, 0.24, 0, C.pole);
       const ax = x + Math.cos(armDir) * armLen / 2, az = z - Math.sin(armDir) * armLen / 2;

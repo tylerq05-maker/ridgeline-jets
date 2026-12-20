@@ -300,8 +300,15 @@ def main(ids):
                     if kind in (0, 2, 3) and b["a"] > 900:
                         h *= 1.25
             h = max(2.5, min(h, 900.0))
+            mh = max(0.0, mh)  # negative min levels are basements
             if mh >= h - 0.5:
                 mh = 0.0 if not b["part"] else h - 1.0
+            if rh > 0.35 * (h - mh):  # roof heights over a third of the volume are tagging slips (or in feet)
+                rh = 0.35 * (h - mh)
+            xs = [p[0] for p in b["r"]]; ys = [p[1] for p in b["r"]]
+            ext = max(max(xs) - min(xs), max(ys) - min(ys))
+            if ext > 600 or b["a"] < ext * 1.5:  # slivers from badly joined multipolygon rings
+                continue
             levels = int(lv) if lv else 0
             roof = ROOF.get(t.get("roof:shape", ""), 0)
             if roof and not rh:

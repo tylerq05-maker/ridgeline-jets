@@ -422,7 +422,7 @@
       const brg = ((Math.atan2(dx, -dz) / RJ.DEG) + 360) % 360, cp = COMPASS[Math.round(brg / 45) % 8];
       const v = found ? RJ.progress.atlas[d.id] : null, ts = typeof v === "number" ? v : v && v.t, when = ts ? new Date(ts).toLocaleDateString() : "";
       return found
-        ? `<div class="atlas-card"><div class="top"><div class="ic">${UI.icon(d.icon)}</div><div><div class="nm">${esc(d.name)}</div><div class="st">LOGGED${when ? " · " + esc(when) : ""}</div></div></div><div class="ds">${esc(d.sub)}. ${km.toFixed(1)} km ${cp} of base.</div><div class="row"><button class="ghost small" data-fly="${d.id}">Fly there</button></div></div>`
+        ? `<div class="atlas-card"><div class="top"><div class="ic">${UI.icon(d.icon)}</div><div><div class="nm">${esc(d.name)}</div><div class="st">LOGGED${when ? " · " + esc(when) : ""}</div></div></div><div class="ds">${esc(d.sub)}. ${km.toFixed(1)} km ${cp} of base.${RJ.osm && RJ.osm.DEF[d.id] ? ' <span style="opacity:.6">Buildings: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors, ODbL</a>.</span>' : ""}</div><div class="row"><button class="ghost small" data-fly="${d.id}">Fly there</button></div></div>`
         : `<div class="atlas-card unknown"><div class="top"><div class="ic">${UI.icon("peak")}</div><div><div class="nm">Unknown landmark</div><div class="st">NOT LOGGED</div></div></div><div class="ds">Reported somewhere ${cp} of base, roughly ${Math.max(1, Math.round(km / 2) * 2)} km out.</div></div>`;
     }).join("");
   };
