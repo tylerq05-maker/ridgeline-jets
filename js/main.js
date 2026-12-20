@@ -1440,6 +1440,7 @@
     requestAnimationFrame(frame);
     now = now || performance.now();
     if (!pace(now)) return;
+    if (RJ.glLost) { clock.getDelta(); return; } // GPU context gone: pause until the browser restores it
     const frameMs = clock.getDelta() * 1000;
     perfTick(now, frameMs);
     PROF.frameStart();
@@ -1537,6 +1538,15 @@
       if (THREE.LinearSRGBColorSpace) renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // r128 output (three-boot.js keeps r128's look)
     } catch (e) { $("load-text").textContent = "WebGL isn't available in this browser, so the game can't run here."; return; }
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // the graphics driver can drop the WebGL context (out of GPU memory, a driver reset, sleep): keep the game alive,
+    // let three.js rebuild on restore, and offer a reload if the browser never gives the context back
+    let lostT = 0;
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault(); lostT = Date.now(); RJ.glLost = true;
+      if (RJ.ui && RJ.ui.toast) RJ.ui.toast("Graphics reset by the browser. Recovering…", 4000);
+      setTimeout(() => { if (lostT && Date.now() - lostT >= 4500 && RJ.ui && RJ.ui.toast) RJ.ui.toast('The graphics card didn\'t come back. <button class="ghost small" onclick="location.reload()">Reload the game</button>', 60000); }, 5000);
+    }, false);
+    canvas.addEventListener("webglcontextrestored", () => { lostT = 0; RJ.glLost = false; if (RJ.ui && RJ.ui.toast) RJ.ui.toast('Graphics are back. If the view stays dark: <button class="ghost small" onclick="location.reload()">Reload the game</button>', 15000); }, false);
     scene = new THREE.Scene(); RJ.scene = scene;
     camera = new THREE.PerspectiveCamera(RJ.settings.fov, innerWidth / innerHeight, 0.5, 20000); RJ.camera = camera;
     camera.layers.enable(1); camera.layers.enable(RJ.LATE); camera.layers.enable(5); // 5: near-only city detail (skipped by the water reflection)

@@ -2582,13 +2582,13 @@
       const pos = b.pos.clone().addScaledVector(away, 5600);
       pos.y = Math.max(M.highestAround(pos.x, pos.z, 2500, 3) + 900, RJ.world.ground(pos.x, pos.z) + 1400, this.alt * 0.8);
       try { RJ.combat.remove(old); if (old.dispose) old.dispose(); } catch (e) { /* already gone */ }
-      this.player = M.makePlayer(this.o.aircraft, pos, Math.atan2(away.x, away.z), M.cruiseSpeed(RJ.AIRCRAFT[this.o.aircraft]) * 1.2);
+      try { this.player = M.makePlayer(this.o.aircraft, pos, Math.atan2(away.x, away.z), M.cruiseSpeed(RJ.AIRCRAFT[this.o.aircraft]) * 1.2); }
+      catch (e) { console.warn("Beast Hunt respawn failed, using the F-22", e); this.player = M.makePlayer("f22", pos, Math.atan2(away.x, away.z), M.cruiseSpeed(RJ.AIRCRAFT.f22) * 1.2); }
       this.player.throttle = 0.9;
       RJ.game.player = this.player;
-      if (RJ.view) { RJ.view.resetCam(this.player); RJ.view.cam.set(RJ.view.cam.mode, true); }
-      if (RJ.sim) RJ.sim.reset();
       this.deadT = 0; this.fading = false; this.retries++;
-      BB().fade(false);
+      BB().fade(false); // lift the black fade first, so a later hiccup can never leave the screen black
+      try { if (RJ.view) { RJ.view.resetCam(this.player); RJ.view.cam.set(RJ.view.cam.mode, true); } if (RJ.sim) RJ.sim.reset(); } catch (e) { console.warn("Beast Hunt camera reset", e); }
       const A = b.boss.acts[cp.act - 1] || {};
       BB().title("CHECKPOINT", `Act ${ROMAN[cp.act]} · ${A.name || ""}`, { eyebrow: "BACK IN THE FIGHT", dur: 2.6, top: "30%", size: "clamp(34px,6vw,84px)" });
     }
@@ -2621,6 +2621,9 @@
         if (G) { G.pos.copy(c); if (pl.alive) { const far = pl.pos.distanceTo(c); if (far > G.r * 4) G.n.copy(tv.copy(pl.pos).sub(c).normalize()); } }
         if (pl.alive && (b.finishBy || pl.pos.distanceTo(c) < (G ? G.r : 120) * 1.1 || (G && BB().gateCheck(G, pl)))) this.finisher(pl);
       }
+      // safety net: the black death fade never outlives a living pilot, and a respawn that fails is retried with a clear screen
+      if (this.fading && pl.alive) { this.fading = false; BB().fade(false); }
+      if (!pl.alive && this.deadT > 6) { this.fading = false; BB().fade(false); }
       if (!pl.alive && !this.finishing) {
         this.deadT = (this.deadT || 0) + dt;
         if (this.deadT > 2.6 && !this.fading) { this.fading = true; BB().fade(true); }
