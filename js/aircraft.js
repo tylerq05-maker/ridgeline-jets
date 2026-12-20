@@ -1136,7 +1136,7 @@
     put(U.nav.white, 0, d.minY + d.height * 0.55, d.maxZ - 0.2, 0.9);
     if (a.cat !== "bomber" && a.build !== "p51" && a.id !== "f117") {
       const pit = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.05, 1.3, 6), M.strut);
-      pit.geometry.rotateX(Math.PI / 2); pit.position.set(0, 0, d.minZ - 0.55); g.add(pit);
+      pit.geometry.rotateX(Math.PI / 2); pit.position.set(0, 0, d.minZ - 0.55); pit.userData.rjPitot = true; g.add(pit);
     }
   }
 

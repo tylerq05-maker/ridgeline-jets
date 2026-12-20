@@ -154,7 +154,7 @@
   reg("f15ex", { quat: [-0.0382, 0.9652, -0.1752, 0.1902], dropGear: true, credit: "McDonnell Douglas F-15E Strike Eagle by Spark_Customs (CC BY 4.0)" });
   reg("fa18e", { rotY: H, dropGear: true, credit: "Boeing F/A-18E/F Super Hornet by andertan (CC BY 4.0)" });
   reg("ea18g", { rotY: H, dropGear: true, credit: "F/A-18E + EA-18G Growler by Rhine_Lab_Muelsyse (CC BY 4.0)" });
-  reg("f4", { rotY: H, dropGear: true, credit: "McDonnell Douglas F-4 Phantom II by andertan (CC BY 4.0)" });
+  reg("f4", { rotY: H, dropGear: true, hideProc: ["metal"], credit: "McDonnell Douglas F-4 Phantom II by andertan (CC BY 4.0)" });
   reg("p51", { rotY: R, dropGear: true, surf: { elev: true }, credit: "P-51 (Low Poly) by Din-Gabisi (CC BY 4.0)" });
   reg("b1b", { rotY: 0, dropGear: true, credit: "Rockwell B-1B Lancer by MirzaArrafiERV_45 (CC BY 4.0)" });
   // new jets

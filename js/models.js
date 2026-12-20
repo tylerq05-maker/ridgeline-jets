@@ -746,7 +746,8 @@
       });
       // hide the procedural skin, keeping gear, flames, nozzles, lights, pilot and anything animated
       const skinMats = new Set([M.body, M.trim, M.facet, M.glass, M.accent, M.white, M.dark].filter(Boolean)); // white/dark: the stand-in's stores and intakes
-      if (o.hideProc) for (const k of o.hideProc) if (M[k]) skinMats.add(M[k]); // extra stand-in parts the real model already has (e.g. the SR-71's inlet spikes)
+      if (o.hideProc) for (const k of o.hideProc) if (M[k]) skinMats.add(M[k]);
+      g.traverse((q) => { if (q.userData && q.userData.rjPitot) q.visible = false; }); // the stand-in's nose probe floats off the real nose // extra stand-in parts the real model already has (e.g. the SR-71's inlet spikes)
       const keep = new Set();
       g.traverse((q) => { if (q.userData && q.userData.rjGear) q.traverse((r) => keep.add(r)); });
       g.traverse((m) => { if (m.isMesh && skinMats.has(m.material) && !keep.has(m)) m.visible = false; });
@@ -769,8 +770,8 @@
   /* Airframes from Sketchfab, all CC BY 4.0 (credits in assets/CREDITS-A.md and on the main menu). Textures were
      downscaled to <= 2048 px. rotY turns each file's nose onto -Z (measured from the meshes). */
   const SF = "assets/aircraft/";
-  Mo.register("f22", { url: SF + "f22.glb", rotY: -Math.PI / 2, hideMat: /plume/i, repaint: true, credit: "Lockheed Martin F-22 Raptor by andertan (CC BY 4.0)" });
-  Mo.register("su57", { url: SF + "su57.glb", rotY: -Math.PI / 2, credit: "Sukhoi Su-57 Felon by andertan (CC BY 4.0)" });
+  Mo.register("f22", { url: SF + "f22.glb", rotY: -Math.PI / 2, hideProc: ["metal"], hideMat: /plume/i, repaint: true, credit: "Lockheed Martin F-22 Raptor by andertan (CC BY 4.0)" });
+  Mo.register("su57", { url: SF + "su57.glb", rotY: -Math.PI / 2, hideProc: ["metal"], credit: "Sukhoi Su-57 Felon by andertan (CC BY 4.0)" });
   Mo.register("sr71", { url: SF + "sr71.glb", rotY: -0.9146, hideProc: ["metal"], credit: "SR-71 by manilov.ap (CC BY 4.0)" });
   Mo.register("b2", { url: SF + "b2s.glb", rotY: Math.PI, credit: "B2 Spirit by dannzjs (CC BY 4.0)" });
   Mo.register("f117", { url: SF + "f117.glb", rotY: Math.PI, credit: "F-117 Nighthawk with GBU-12 by Jeyhun1985 (CC BY 4.0)" });
@@ -782,8 +783,8 @@
   // the intro opens on the Blue Angels: start fetching their model with the page, not when the jets are built
   setTimeout(() => fetchModel(REG["fa18e:blueangels"].url).catch(() => {}), 0);
   Mo.register("f16", { url: SF + "f16.glb", rotY: 0, surf: { flap: false }, credit: "F16-C Falcon by Carlos.Maciel (CC BY 4.0)" });
-  Mo.register("a10", { url: SF + "a10.glb", rotY: Math.PI, surf: { elev: true }, credit: "A10 Thunderbolt II by blarg (CC BY 4.0)" });
+  Mo.register("a10", { url: SF + "a10.glb", rotY: Math.PI, hideProc: ["metal"], surf: { elev: true }, credit: "A10 Thunderbolt II by blarg (CC BY 4.0)" });
   Mo.register("f14", { url: SF + "f14.glb", rotY: Math.PI, engineSearch: 1.7, credit: "F-14 TOMCAT by Ryan.Qin (CC BY 4.0)" });
-  Mo.register("a380", { url: SF + "a380.glb", rotY: Math.PI, credit: "Airbus A380 - 841 Lufthansa 100th Year by Nobilis 2 (CC BY 4.0)" });
+  Mo.register("a380", { url: SF + "a380.glb", rotY: Math.PI, hideProc: ["metal"], credit: "Airbus A380 - 841 Lufthansa 100th Year by Nobilis 2 (CC BY 4.0)" });
   Mo.register("f35a", { url: SF + "f35a.glb", rotY: Math.PI / 2, hide: /landingOn|spw\d|refuel/i, credit: "F-35 Lightning II by CloudHub (CC BY 4.0)" });
 })(window.RJ);
