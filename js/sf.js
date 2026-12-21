@@ -485,10 +485,15 @@
     const marketD = (x, z) => { const s = (x - m0x) * mux + (z - m0z) * muz; if (s < -40 || s > mL) return 1e9; return Math.abs(-(x - m0x) * muz + (z - m0z) * mux); };
     const blocked = (x, z, r) => { for (const [ox, oz, orr] of open) if (Math.hypot(ox - x, oz - z) < orr + r) return true; for (const [ox, oz, orr] of excl) if (Math.hypot(ox - x, oz - z) < orr + r) return true; return marketD(x, z) < 22 + r * 0.6; };
     const tiles = new Map(); // 2 km tiles → instance lists per facade kind, so distant districts can be switched off
+    // downtown from OpenStreetMap (osmcity.js): the procedural blocks there go to their own tiles, kept only as the fallback
+    const osmOn = RJ.osm && RJ.osm.enabled() && RJ.osm.status.sf !== "failed";
+    const covered = (x, z) => osmOn && RJ.osm.covers("sf", g.lat + (Z.z - z) / g.mN, g.lon + (x - Z.x) / g.mE);
+    const tilesFb = new Map(), colFb = makeColGrid();
     const add = (kind, x, z, w, d, h, ry, col, base) => {
-      const k = Math.floor(x / 2000) + "," + Math.floor(z / 2000); let t = tiles.get(k); if (!t) tiles.set(k, (t = { x: (Math.floor(x / 2000) + 0.5) * 2000, z: (Math.floor(z / 2000) + 0.5) * 2000, list: [[], [], [], []] }));
+      const fb = covered(x, z), TT = fb ? tilesFb : tiles;
+      const k = Math.floor(x / 2000) + "," + Math.floor(z / 2000); let t = TT.get(k); if (!t) TT.set(k, (t = { x: (Math.floor(x / 2000) + 0.5) * 2000, z: (Math.floor(z / 2000) + 0.5) * 2000, list: [[], [], [], []] }));
       t.list[kind].push(x, base, z, w, h, d, ry, col);
-      colGrid.put(x, z, w, d, base + h);
+      (fb ? colFb : colGrid).put(x, z, w, d, base + h);
     };
     const r = RJ.world.gen.mulberry32(1906), pick = (a) => a[Math.floor(r() * a.length)];
     let tallest = [];
@@ -563,7 +568,8 @@
       facade({ color: 0xffffff, rough: 0.85, wx: 3.2, wy: 3.5, ww: 0.5, wh: 0.58, streak: 0.14 }),
       facade({ color: 0xffffff, rough: 0.28, metal: 0.45, wx: 1.6, wy: 3.9, ww: 0.86, wh: 0.8, glass: "0.15, 0.21, 0.26", lit: 0.45 }),
       facade({ color: 0xffffff, rough: 0.45, metal: 0.2, wx: 1.5, wy: 3.8, ww: 0.62, wh: 0.82, glass: "0.07, 0.08, 0.09", lit: 0.5 })];
-    const out = [];
+    const out = [], fbOut = [];
+    if (!(osmOn && RJ.osm.ready("sf"))) for (const t of tilesFb.values()) tiles.set("fb" + t.x + "," + t.z, Object.assign(t, { fb: true }));
     for (const t of tiles.values()) for (let kind = 0; kind < 4; kind++) {
       const L = t.list[kind], nI = L.length / 8; if (!nI) continue;
       const im = new THREE.InstancedMesh(geoBox, MATS[kind], nI);
@@ -572,9 +578,11 @@
         im.setMatrixAt(i, _m4); im.setColorAt(i, _c.setHex(L[o + 7]));
       }
       im.castShadow = true; im.receiveShadow = true; im.userData.tile = t; bound(im, 1500); grp.add(im); out.push(im);
+      if (t.fb) fbOut.push(im);
     }
+    if (osmOn) tallest = tallest.filter((v) => !covered(v.x, v.z));
     tallest.sort((a, b) => b.y - a.y); tallest = tallest.slice(0, 24);
-    return { tiles: out, tallest };
+    return { tiles: out, tallest, fb: fbOut, fbGrid: fbOut.length ? colFb : null, osmOn };
   }
 
   /* ======================= landmarks ======================= */
@@ -806,7 +814,8 @@
       const excl = skyline(grp, L3, colGrid, solids);
       excl.push(...waterfront(grp, L3, colGrid, solids));
       const C = city(grp, colGrid, excl);
-      SF.tiles = C.tiles;
+      SF.tiles = C.tiles; SF.fb = C;
+      if (C.osmOn) RJ.osm.load("sf").then((data) => osmAttach(data, grp, excl)).catch(() => {});
       L3.red.push(...C.tallest);
       const lampMat = lampMesh(grp, L3.warm, 1.6), whiteMat = lampMesh(grp, L3.white, 1.1), redMat = lampMesh(grp, L3.red, 2.2);
       // the lighthouse beam: a long soft cone that sweeps at night, and the lamp glow
@@ -835,6 +844,7 @@
     SF.beam.material.opacity = 0.03 + nk * 0.22;
     // distant districts switch off (the terrain's own city colouring takes over)
     for (const im of SF.tiles) { const t = im.userData.tile; im.visible = Math.hypot(cam.position.x - t.x, cam.position.z - t.z) < 10000 + cam.position.y * 1.5; }
+    if (SF.osm) { try { SF.osm.update(cam); } catch (e) { console.warn("SF OSM", e); } }
     // sea mist through the Golden Gate and around the island, low over the water
     if (cam.position.y < 3000 && d < 16000) {
       SF.mistT -= dt;
@@ -863,7 +873,27 @@
   }
 
   /* ======================= collision ======================= */
-  SF.heightAt = function (x, z) { return SF.ready && SF.colGrid ? SF.colGrid.at(x, z) : -Infinity; };
+  SF.heightAt = function (x, z) {
+    if (!SF.ready || !SF.colGrid) return -Infinity;
+    let h = SF.colGrid.at(x, z);
+    if (SF.fb && SF.fb.fbGrid) h = Math.max(h, SF.fb.fbGrid.at(x, z));
+    if (SF.osm) h = Math.max(h, SF.osm.heightAt(x, z));
+    return h;
+  };
+  /** Downtown San Francisco from OpenStreetMap: FiDi, SoMa, Nob Hill, Chinatown, North Beach to the Embarcadero. */
+  function osmAttach(data, grp, excl) {
+    if (SF.osm) return;
+    const Z = RJ.world.gen.sfZone;
+    SF.osm = RJ.osm.city("sf", data, {
+      toWorld: (e, n) => [Z.x + e, Z.z - n], toLocal: (x, z) => [x - Z.x, Z.z - z], ground: (x, z) => G(x, z), water: (x, z) => G(x, z) < 0.4, group: grp, look: "sf", nearLayer: 5, steep: 18,
+      // the modelled landmarks (Transamerica, Salesforce, Coit Tower, the Ferry Building …) and the water stay clear
+      drop: (b) => G(b.cx, b.cz) < 0.6 || excl.some(([x, z, r]) => Math.hypot(x - b.cx, z - b.cz) < r + 6)
+    });
+    SF.osm.farSkyline(RJ.world.BACK, RJ.world.farMat, null);
+    const F = SF.fb; // retire the procedural stand-in
+    for (const im of F.fb) { grp.remove(im); im.geometry && im.dispose && im.dispose(); const i = SF.tiles.indexOf(im); if (i >= 0) SF.tiles.splice(i, 1); }
+    F.fb = []; F.fbGrid = null;
+  }
   SF.solidAt = function (p) {
     if (!SF.ready || !SF.bridges) return false;
     for (const b of SF.bridges) {

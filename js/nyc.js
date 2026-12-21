@@ -897,7 +897,7 @@
         .replace("#include <common>", "#include <common>\n" + glsl.replace("varying vec3 vWP;", "varying vec3 vWP;\nvec3 sCol0;"))
         .replace("#include <color_fragment>", "#include <color_fragment>\nrjStreet();\n" +
           // inside the OpenStreetMap cores the real streets and parks are drawn by osmcity.js: plain paving here
-          "if (uOsmK > 0.5) { for (int i = 0; i < 3; i++) { vec4 q = uOsm[i]; if (vWP.x > q.x && vWP.x < q.z && vWP.z > q.y && vWP.z < q.w) { sCol = vec3(0.4, 0.39, 0.37) * (0.9 + 0.14 * svn(vWP.xz * 0.21)); sRough = 0.92; sMetal = 0.0; sEmis = vec3(0.0); } } }\n" +
+          "if (uOsmK > 0.5) { for (int i = 0; i < 3; i++) { vec4 q = uOsm[i]; if (vWP.x > q.x && vWP.x < q.z && vWP.z > q.y && vWP.z < q.w) { sCol = vec3(0.31, 0.3, 0.29) * (0.9 + 0.14 * svn(vWP.xz * 0.21)); sRough = 0.92; sMetal = 0.0; sEmis = vec3(0.0); } } }\n" +
           "diffuseColor.rgb = sCol;" + (RJ.sat ? "\ndiffuseColor.rgb = mix(sCol, rjSat(sCol, vWP.xz), smoothstep(1500.0, 6000.0, length(vWP - cameraPosition)) * 0.8);" : ""))
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = sRough;")
         .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = sMetal;")

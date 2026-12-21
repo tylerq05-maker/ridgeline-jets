@@ -233,7 +233,7 @@
       return r < 0.5 ? 1 : 7; } }
   };
   const MATSTYLE = (m, b, r) => m === 1 ? 0 : m === 2 ? (b.h < 22 ? (r < 0.5 ? 2 : 6) : 1) : m === 3 ? (b.h > 100 ? 4 : 1) : m === 4 ? (r < 0.6 ? 7 : 3) : m === 5 ? 3 : -1;
-  const ROADC = [null, [0.17, 0.17, 0.18], [0.19, 0.19, 0.2], [0.2, 0.2, 0.21], [0.21, 0.21, 0.22], [0.22, 0.22, 0.23], [0.25, 0.25, 0.25], [0.5, 0.48, 0.45]];
+  const ROADC = [null, [0.09, 0.09, 0.1], [0.1, 0.1, 0.11], [0.11, 0.11, 0.12], [0.12, 0.12, 0.13], [0.13, 0.13, 0.14], [0.16, 0.16, 0.16], [0.36, 0.34, 0.31]];
   const AREAC = [null, [0.27, 0.38, 0.19], [0.2, 0.3, 0.15], [0.16, 0.24, 0.3], [0.55, 0.53, 0.5], [0.3, 0.45, 0.24], [0.78, 0.72, 0.58], [0.33, 0.4, 0.27]];
   const WOOD = [[0.42, 0.31, 0.21], [0.5, 0.44, 0.37], [0.36, 0.27, 0.19], [0.55, 0.5, 0.45]];
 
@@ -341,9 +341,11 @@
       if (b.rh > b.h - b.mh - 2) b.rh = Math.max(0, (b.h - b.mh) * 0.4);
     }
     /* ---------- collision ---------- */
-    C.heightAt = function (x, z) {
+    // force: decode missing tiles now (route checks). Otherwise only what streaming has decoded counts: everything
+    // within the far range of the player is, so far-away queries (AI traffic) never stall a frame decoding tiles.
+    C.heightAt = function (x, z, force) {
       const [e, n] = opts.toLocal(x, z), ti = Math.floor(e / TILE), tj = Math.floor(n / TILE);
-      if (!C.tiles.has(ti + "," + tj)) for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) if (M.tiles[(ti + a) + "," + (tj + c)]) decode((ti + a) + "," + (tj + c));
+      if (force && !C.tiles.has(ti + "," + tj)) for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) if (M.tiles[(ti + a) + "," + (tj + c)]) decode((ti + a) + "," + (tj + c));
       const L = C.hash.get(hk(Math.floor(x / CELL), Math.floor(z / CELL)));
       let h = -Infinity;
       if (L) for (const b of L) if (b.top > h && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && inPoly(b.P, x, z)) h = b.top;
@@ -362,7 +364,7 @@
       let moved = 0;
       for (const p of pts) {
         let top = -Infinity;
-        for (let a = 0; a < 9; a++) { const ang = a / 8 * TAU, rr = a === 8 ? 0 : r; top = Math.max(top, C.heightAt(p.x + Math.cos(ang) * rr, p.z + Math.sin(ang) * rr)); }
+        for (let a = 0; a < 9; a++) { const ang = a / 8 * TAU, rr = a === 8 ? 0 : r; top = Math.max(top, C.heightAt(p.x + Math.cos(ang) * rr, p.z + Math.sin(ang) * rr, true)); }
         if (top > p.y - clear) { p.y = top + clear; moved++; }
       }
       return moved;
@@ -491,7 +493,7 @@
           for (let s = 0; s < steps; s++) {
             const t0 = s / steps, t1 = (s + 1) / steps, x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
             const y0 = yAt(x0, z0) + 0.4, y1 = yAt(x1, z1) + 0.4, ext = s === 0 ? 0 : 0;
-            if (side) { const ww = w + side; gb.quad([x0 - nx * ww, y0 - 0.2, z0 - nz * ww], [x1 - nx * ww, y1 - 0.2, z1 - nz * ww], [x1 + nx * ww, y1 - 0.2, z1 + nz * ww], [x0 + nx * ww, y0 - 0.2, z0 + nz * ww], [0.4, 0.39, 0.37]); }
+            if (side) { const ww = w + side; gb.quad([x0 - nx * ww, y0 - 0.2, z0 - nz * ww], [x1 - nx * ww, y1 - 0.2, z1 - nz * ww], [x1 + nx * ww, y1 - 0.2, z1 + nz * ww], [x0 + nx * ww, y0 - 0.2, z0 + nz * ww], [0.3, 0.29, 0.28]); }
             gb.quad([x0 - nx * w, y0, z0 - nz * w], [x1 - nx * w, y1, z1 - nz * w], [x1 + nx * w, y1, z1 + nz * w], [x0 + nx * w, y0, z0 + nz * w], col);
             void ext;
           }
@@ -589,11 +591,13 @@
       const keys = Object.keys(M.tiles).filter((k) => M.tiles[k][6] >= 40);
       const pos = [], nor = [], col = [], idx = [];
       const COLS = [[0.34, 0.42, 0.48], [0.58, 0.52, 0.44], [0.5, 0.36, 0.3], [0.52, 0.53, 0.54], [0.62, 0.58, 0.5], [0.66, 0.64, 0.6], [0.48, 0.34, 0.28], [0.8, 0.79, 0.76]];
-      let k = 0;
+      let k = 0, dg = null;
       C.skyJob = function () {
         const t0 = performance.now();
         while (k < keys.length && performance.now() - t0 < 1.2) {
-          const T = decode(keys[k++]);
+          // decode a slice at a time: a whole tile at once can take tens of milliseconds
+          if (!C.tiles.has(keys[k])) { if (!dg) dg = decodeGen(keys[k]); if (!dg.next().done) continue; dg = null; }
+          const T = C.tiles.get(keys[k++]);
           for (const b of T.B) {
             if (b.h < 40) continue;
             let P = simplify(b.P, 6); if (P.length > 12) P = simplify(P, 14);

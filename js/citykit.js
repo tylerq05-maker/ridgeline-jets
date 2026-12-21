@@ -483,8 +483,13 @@
       sh.uniforms.rjO = { value: new THREE.Vector4(S.x, S.z, S.sx, S.sz) };
       sh.uniforms.rjG = { value: new THREE.Vector4(o.block, o.aveEvery, o.street, R) };
       sh.uniforms.rjLamp = { value: new THREE.Color(o.lamp || 0xffb066) };
+      // the OpenStreetMap core (osmcity.js draws its real streets): anchor x, z, cos, sin · bbox in real metres · site x, z, radius, on
+      const Z = o.osm || null;
+      sh.uniforms.rjOsmA = { value: new THREE.Vector4(Z ? Z.ax : 0, Z ? Z.az : 0, Z ? Math.cos(Z.rot) : 1, Z ? Math.sin(Z.rot) : 0) };
+      sh.uniforms.rjOsmB = { value: Z ? new THREE.Vector4(...Z.box) : new THREE.Vector4() };
+      sh.uniforms.rjOsmR = { value: new THREE.Vector4(S.x, S.z, Z ? Z.R : 0, Z ? 1 : 0) };
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vSW; uniform float rjNight; uniform float rjWet; uniform vec4 rjO; uniform vec4 rjG; uniform vec3 rjLamp;")
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vSW; uniform vec4 rjOsmA; uniform vec4 rjOsmB; uniform vec4 rjOsmR; uniform float rjNight; uniform float rjWet; uniform vec4 rjO; uniform vec4 rjG; uniform vec3 rjLamp;")
         .replace("#include <emissivemap_fragment>", [
           "#include <emissivemap_fragment>",
           "vec2 rel = vSW.xz - rjO.xy; vec2 sp = vec2(dot(rel, rjO.zw), dot(rel, vec2(-rjO.w, rjO.z)));",
@@ -539,7 +544,11 @@
           // traffic signals at the avenue crossings: a red/green glow on the corners
           "float sig = inter * step(0.5, aveS + aveP) * (1.0 - smoothstep(0.0, 2.5, length(vec2(dEdge.x - wS * 0.5, dEdge.y - wP * 0.5))));",
           "totalEmissiveRadiance += mix(vec3(1.0, 0.1, 0.05), vec3(0.1, 1.0, 0.4), step(0.5, fract(id.x * 0.37 + id.y * 0.61))) * sig * rjNight * 1.2;",
-          "float edge = smoothstep(rjG.w * 0.88, rjG.w, length(rel)); diffuseColor.a *= 1.0 - edge;"
+          "float edge = smoothstep(rjG.w * 0.88, rjG.w, length(rel)); diffuseColor.a *= 1.0 - edge;",
+          "if (rjOsmR.w > 0.5 && length(vSW.xz - rjOsmR.xy) < rjOsmR.z) {",
+          "  vec2 od = vSW.xz - rjOsmA.xy; float oe = od.x * rjOsmA.z + od.y * rjOsmA.w, on = od.x * rjOsmA.w - od.y * rjOsmA.z;",
+          "  if (oe > rjOsmB.x && oe < rjOsmB.z && on > rjOsmB.y && on < rjOsmB.w) { diffuseColor.rgb = vec3(0.31, 0.3, 0.29) * (0.92 + 0.1 * n2); totalEmissiveRadiance = vec3(0.0); }",
+          "}"
         ].join("\n"));
     };
     m.transparent = true;

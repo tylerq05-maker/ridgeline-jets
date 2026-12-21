@@ -25,6 +25,27 @@
     tampa: { name: "Tampa", sub: "Downtown on the Hillsborough River, Bayshore Boulevard and the Sunshine Skyway", R: 2600, grid: 90, icon: "city", xp: 400 }
   };
   CI.SPEC = SPEC;
+  /* OpenStreetMap cores (osmcity.js): the real city around `origin` (the Python packer's projection origin), turned so
+   * its real waterfront bearing `sea` faces the site's sea, anchored on a landmark the game already places there. */
+  const OSMP = {
+    tokyo: { origin: [35.6586, 139.7454], sea: 125, anchor: [450, -1100], extra: 2600 }, // Tokyo Tower
+    dubai: { origin: [25.1972, 55.2744], sea: 315, anchor: [-800, 0], extra: 1200 },   // Burj Khalifa
+    rio: { origin: [-22.948, -43.182], sea: 150, extra: 1500 },
+    hk: { origin: [22.283, 114.159], sea: 0, extra: 600 },
+    chicago: { origin: [41.8789, -87.6359], sea: 90, extra: 300 },
+    tampa: { origin: [27.9506, -82.4572], sea: 180, extra: 300 }
+  };
+  CI.osmZone = function (id, S, c, T) {
+    const D = OSMP[id], O = RJ.osm;
+    if (!D || !O || !O.enabled() || O.status[id] === "failed") return null;
+    const [ax, az] = D.anchor ? c(D.anchor[0], D.anchor[1]) : [S.x, S.z];
+    const b = D.sea * Math.PI / 180, rot = Math.atan2(S.sz, S.sx) - Math.atan2(-Math.cos(b), Math.sin(b));
+    const pl = O.placement(0, 0, ax, az, rot), lat0 = D.origin[0], lon0 = D.origin[1], mE = 111320 * Math.cos(lat0 * Math.PI / 180), mN = 110950;
+    const R = Math.min(SPEC[id].R + D.extra, (T && T.outer ? T.outer * 0.85 : 1e9));
+    const bb = O.DEF[id].bboxes[0], box = [(bb[1] - lon0) * mE, (bb[0] - lat0) * mN, (bb[3] - lon0) * mE, (bb[2] - lat0) * mN];
+    const inside = (x, z) => { if ((x - S.x) ** 2 + (z - S.z) ** 2 > R * R) return false; const [e, n] = pl.toLocal(x, z); return e > box[0] && e < box[2] && n > box[1] && n < box[3]; };
+    return { id, ax, az, rot, R, box, pl, in: inside };
+  };
   if (RJ.atlas && RJ.atlas.DEFS) for (const id in SPEC) if (!RJ.atlas.DEFS.some((d) => d.id === id)) RJ.atlas.DEFS.push({ id, name: SPEC[id].name, sub: SPEC[id].sub, icon: SPEC[id].icon, r: 6000, xp: SPEC[id].xp });
 
   /* ======================= placement ======================= */
@@ -250,6 +271,13 @@
 
   function buildCity(id, S, X) {
     const K = RJ.cityKit, T = STYLE[id], W = RJ.world, B = new K.Batch(), Pal = T.P;
+    // the OpenStreetMap core: whatever the generator would put inside it goes to B2 (kept only as the fallback)
+    const OZ = CI.osmZone(id, S, X.c, T), B2 = OZ ? new K.Batch() : null;
+    if (B2) {
+      const add0 = B.add.bind(B), foot0 = B.foot2.bind(B);
+      B.add = function (shape, glass, x, y, z, ...rest) { if (OZ.in(x, z)) { B2.seed = B.seed; B2.base = B.base; return B2.add(shape, glass, x, y, z, ...rest); } return add0(shape, glass, x, y, z, ...rest); };
+      B.foot2 = function (x, z, rr, top) { if (OZ.in(x, z)) return B2.foot2(x, z, rr, top); return foot0(x, z, rr, top); };
+    }
     const pick = (a, r) => a[Math.floor(r() * a.length)];
     const yaw0 = Math.atan2(S.px, S.pz), at = (x, z, ox, oz) => [x + Math.cos(yaw0) * ox + Math.sin(yaw0) * oz, z - Math.sin(yaw0) * ox + Math.cos(yaw0) * oz];
     const treeKind = (r) => T.trees.kind === "mix" ? (r() < 0.4 ? "palm" : "tree") : T.trees.kind;
@@ -300,7 +328,7 @@
     // ---------- the metro road and rail network (in s/p): a ring road round the core, radial expressways out to the
     // suburbs, two elevated rail lines on street lines; dry runs only (short water gaps are bridged) ----------
     const MR = T.metro || T.outer, foreign = (x, z) => S.others && S.others.some((o) => o.city ? Math.hypot(o.x - x, o.z - z) < Math.hypot(S.x - x, S.z - z) : Math.hypot(o.x - x, o.z - z) < o.r + 2000);
-    const dryAt = (ss, pp) => { const [x, z] = c(ss, pp); return groundAt(x, z) > 1.2 && peakH(x, z) < groundAt(x, z) + 30 && !foreign(x, z); };
+    const dryAt = (ss, pp) => { const [x, z] = c(ss, pp); return groundAt(x, z) > 1.2 && peakH(x, z) < groundAt(x, z) + 30 && !foreign(x, z) && !(OZ && OZ.in(x, z)); };
     const runsOf = (poly, minLen) => { // split a polyline into dry runs, bridging water gaps under 500 m
       const pts = []; for (let i = 0; i < poly.length - 1; i++) { const [s0, p0] = poly[i], [s1, p1] = poly[i + 1], L = Math.hypot(s1 - s0, p1 - p0); for (let t = 0; t < L; t += 60) pts.push([s0 + (s1 - s0) * t / L, p0 + (p1 - p0) * t / L]); } pts.push(poly[poly.length - 1]);
       const ok = pts.map(([a, b]) => dryAt(a, b)), n = pts.length;
@@ -631,7 +659,7 @@
       const sn = (v) => Math.round(v / g) * g, a0 = [sn(s0), sn(p0)], a1 = [sn(s1), sn(p1)], pts = [];
       const L = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]), n = Math.round(L / g), at = (k) => [a0[0] + (a1[0] - a0[0]) * k / n, a0[1] + (a1[1] - a0[1]) * k / n];
       // clip to the dry core: stop short of the coast, the core edge and the hills
-      const ok = (k) => { const [ss, pp] = at(k), [x, z] = c(ss, pp); return groundAt(x, z) > 1.5 && Math.hypot(ss, pp) < coreR + 600 && (edgeAt(pp) == null || edgeAt(pp) > ss + 80) && peakH(x, z) < S.elev; };
+      const ok = (k) => { const [ss, pp] = at(k), [x, z] = c(ss, pp); return !(OZ && OZ.in(x, z)) && groundAt(x, z) > 1.5 && Math.hypot(ss, pp) < coreR + 600 && (edgeAt(pp) == null || edgeAt(pp) > ss + 80) && peakH(x, z) < S.elev; };
       let ka = 0, kb = n; while (ka < kb && !ok(ka)) ka++; while (kb > ka && !ok(kb)) kb--;
       for (let k = ka + 1; k < kb; k++) if (!ok(k)) { kb = k - 1; break; }
       if ((kb - ka) * g < 900) continue;
@@ -661,7 +689,9 @@
       const v = i * g, L = Math.sqrt(Math.max(0, stR * stR - v * v)) * 0.95; if (L < 400) continue;
       for (const axis of [0, 1]) {
         const [ax, az] = axis ? c(v, -L) : c(-L, v), [bx, bz] = axis ? c(v, L) : c(L, v);
-        paths.push(K.path(ax, az, bx, bz, S.elev + 0.4));
+        const pth = K.path(ax, az, bx, bz, S.elev + 0.4);
+        if (OZ) { let n = 0; for (let t = 0; t <= 10; t++) if (OZ.in(ax + (bx - ax) * t / 10, az + (bz - az) * t / 10)) n++; if (n > 2) continue; } // streets of the real core carry no procedural traffic
+        paths.push(pth);
       }
     }
     // a bridge to an island (or across the harbour to Kowloon), and the island itself
@@ -735,10 +765,19 @@
     if (id === "dubai") for (const rc of X.rects) if (rc.top === 2 && rc.hw < 40) for (let k = -rc.hl + 20; k < rc.hl - 10; k += 34) for (const sg2 of [-1, 1]) K.tower(B, { x: rc.x + rc.ux * k - rc.uz * sg2 * 16, z: rc.z + rc.uz * k + rc.ux * sg2 * 16, y: 2, w: 12, d: 12, h: RJ.lerp(6, 10, r()), ry: Math.atan2(rc.ux, rc.uz), glassP: 0, P: { stone: [0xf2ebe0, 0xe8dcc8], glass: [0x9fb6c4] }, form: "box", st: 0 }, r);
 
     X.lm.stats = { special: special.length, port: !!T.port, marina: T.marina != null, hw: hws.length, rails: rails.length, metroBlocks: X.lm.metroBlocks, inst: Object.values(B.L).reduce((a, L) => a + L.length / 13, 0) };
+    // the zone's own procedural pieces: tall ones out of the far skyline / beacons, and their meshes only as the fallback
+    if (B2) {
+      const tl = B.tall; B.tall = []; for (let i = 0; i < tl.length; i += 6) (OZ.in(tl[i], tl[i + 1]) ? B2.tall : B.tall).push(...tl.slice(i, i + 6));
+      const li = B.lights; B.lights = []; for (let i = 0; i < li.length; i += 3) if (!OZ.in(li[i], li[i + 2])) B.lights.push(li[i], li[i + 1], li[i + 2]);
+    }
     const meshes = K.meshes(B, grp, Pal);
-    const heightAt = K.grid(B);
+    const heightAt0 = K.grid(B);
+    const zoneFb = { meshes: [], grid: null };
+    const heightAt = (x, z) => zoneFb.grid ? Math.max(heightAt0(x, z), zoneFb.grid(x, z)) : heightAt0(x, z);
+    if (B2 && !RJ.osm.ready(id)) { zoneFb.meshes = K.meshes(B2, grp, Pal); zoneFb.grid = K.grid(B2); meshes.push(...zoneFb.meshes); }
+    X.lm.osmZone = OZ; X.lm.zoneFb = zoneFb; X.lm.cityMeshes = meshes;
     const far = K.farSkyline(B, W.scene, W.BACK);
-    const streets = K.streets(grp, S, { R: stR, block: g, aveEvery: T.aveEvery || 4, street: T.street, lamp: id === "dubai" ? 0xffc870 : id === "tokyo" || id === "hk" ? 0xfff0e0 : 0xffb066 });
+    const streets = K.streets(grp, S, { osm: OZ, R: stR, block: g, aveEvery: T.aveEvery || 4, street: T.street, lamp: id === "dubai" ? 0xffc870 : id === "tokyo" || id === "hk" ? 0xfff0e0 : 0xffb066 });
     for (const hw of hws) for (const hp of hw.paths) { hp.lanes = [2.6, 6.2, 9.4]; hp.speed = [22, 30]; }
     const traffic = K.traffic(grp, paths, { cars: 1100, leftHand: id === "tokyo" || id === "hk", density: (P, d) => P.prof ? 0.8 : 0.55 + 0.3 * Math.random() * 0 });
     const nn = K.neon(grp, neon);
@@ -789,7 +828,7 @@
     const S = CI.sites[id]; if (!S) return null;
     const lm = { group: null, cx: S.x, cz: S.z, s: S, marker: V3(S.x, S.elev + 500, S.z), far: [], lazy: true,
       heightAt: () => -Infinity, solidAt: () => false,
-      update: (dt, cam) => { if (Math.hypot(cam.position.x - S.x, cam.position.z - S.z) < 50000) CI.ensure(id); } };
+      update: (dt, cam) => { const d = Math.hypot(cam.position.x - S.x, cam.position.z - S.z); if (d < 70000 && RJ.osm && OSMP[id] && RJ.osm.enabled() && !RJ.osm.status[id]) RJ.osm.load(id).catch(() => {}); if (d < 50000) CI.ensure(id); } };
     CI.stub[id] = lm;
     return lm;
   };
@@ -925,9 +964,32 @@
     const peakH = (x, z) => { let h = -Infinity; for (const p of peaks) { const dx = (x - p.x) / p.sx, dz = (z - p.z) / p.sz, r = Math.hypot(dx, dz); if (r < p.R) h = Math.max(h, p.base + p.hp(r / p.R) * p.H); } return h; };
     const city = buildCity(id, S, { grp, c, groundAt, keep, rects, peaks, peakH, lm, solids: lm.solids = lm.solids || [] });
     lm.count = city.count;
+    /* ---------- the real city core from OpenStreetMap (osmcity.js), over the procedural outskirts ---------- */
+    const OZ = lm.osmZone;
+    if (OZ) {
+      const inRect = (x, z) => rects.some((q) => { const dx = x - q.x, dz = z - q.z, u = dx * q.ux + dz * q.uz, v = -dx * q.uz + dz * q.ux; return Math.abs(u) < q.hl + 8 && Math.abs(v) < q.hw + 8 && q.top > 3; });
+      // terrain only: W.ground also asks every landmark (this city included) for its height, which would recurse
+      const tg = (x, z) => (RJ.living && RJ.living.blocked && RJ.living.blocked(x, z) ? -5 : W.gen.height(x, z));
+      const attach = (data) => {
+        if (lm.osm || (CI.built[id] && CI.built[id] !== lm)) return;
+        lm.osm = RJ.osm.city(id, data, {
+          toWorld: OZ.pl.toWorld, toLocal: OZ.pl.toLocal, ground: tg, water: (x, z) => tg(x, z) < 0.6, group: grp, look: id, nearLayer: 5, steep: 22,
+          // the real buildings stay off the game's water, its hills, the landmarks (their own models) and the viaducts
+          drop: (b) => !OZ.in(b.cx, b.cz) || tg(b.cx, b.cz) < 1.2 || keep.some(([kx, kz, kr]) => Math.hypot(kx - b.cx, kz - b.cz) < kr + 15) || inRect(b.cx, b.cz) ||
+            (peaks.length > 0 && peakH(b.cx, b.cz) > b.base + 2) || (lm.solids.length > 0 && RJ.cityKit.inSolids(lm.solids, { x: b.cx, y: b.base + 6, z: b.cz }))
+        });
+        lm.osm.farSkyline(W.BACK, W.farMat, null);
+        const zf = lm.zoneFb; // retire the procedural stand-in
+        for (const m of zf.meshes) { grp.remove(m); m.geometry.dispose(); const i = lm.cityMeshes.indexOf(m); if (i >= 0) lm.cityMeshes.splice(i, 1); }
+        zf.meshes = []; zf.grid = null;
+        if (lm.route) RJ.cityKit.clearRoute(lm.route, (x, z) => Math.max(city.heightAt(x, z), lm.osm.heightAt(x, z, true), peaks.length ? peakH(x, z) : -Infinity, groundAt(x, z)), 45);
+      };
+      if (RJ.osm.ready(id)) attach(RJ.osm.files[id]); else RJ.osm.load(id).then(attach).catch(() => {});
+    }
     lm.heightAt = (x, z) => {
       if (Math.abs(x - S.x) > 45000 || Math.abs(z - S.z) > 45000) return -Infinity;
       let h = city.heightAt(x, z);
+      if (lm.osm) h = Math.max(h, lm.osm.heightAt(x, z));
       for (const r of rects) { const dx = x - r.x, dz = z - r.z, u = dx * r.ux + dz * r.uz, v = -dx * r.uz + dz * r.ux; if (Math.abs(u) < r.hl && Math.abs(v) < r.hw) h = Math.max(h, r.top); }
       if (peaks.length) h = Math.max(h, peakH(x, z));
       return h;
@@ -941,6 +1003,7 @@
       // wet streets and facades follow the local rain, drying slowly after it stops
       RJ.cityKit.wetTick(dt);
       city.update(dt, cam, d);
+      if (lm.osm) { try { lm.osm.update(cam); } catch (e) { console.warn("OSM " + id, e); } }
       if (lm.christMesh) lm.christMesh.material.emissiveIntensity = RJ.cityKit.NIGHT.value * 0.6; // floodlit at night
       for (const f of lm.far) { const fd = Math.hypot(cam.position.x - f.position.x, cam.position.z - f.position.z); f.visible = fd > 18000; f.material.color.set(0x7c8796).lerp(W.scene.fog.color, RJ.clamp((fd - 15000) / 120000, 0, 0.75)); }
       if (city.far) { city.far.visible = d > 3000; const N = RJ.cityKit.NIGHT.value; city.far.material.color.setRGB(0.42, 0.46, 0.52).multiplyScalar(1 - N * 0.75).lerp(W.scene.fog.color, RJ.clamp((d - 12000) / 90000, 0, 0.7)); if (N > 0.3) city.far.material.color.lerp(new THREE.Color(0.55, 0.45, 0.3), N * 0.3); }
