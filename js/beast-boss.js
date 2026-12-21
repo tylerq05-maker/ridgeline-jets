@@ -516,7 +516,21 @@
     if (!text) { el.classList.remove("on"); return; }
     el.innerHTML = text + (small ? `<small>${small}</small>` : ""); el.classList.add("on");
   };
-  BB.fade = function (on) { ensureDom(); $("bh-fade").classList.toggle("on", !!on); };
+  // the death fade runs on its own wall-clock timer, so even if the game update crashes it can never leave the screen black
+  let fadeTimer = 0;
+  BB.fade = function (on) {
+    ensureDom(); $("bh-fade").classList.toggle("on", !!on);
+    clearTimeout(fadeTimer);
+    if (on) fadeTimer = setTimeout(() => {
+      if (!$("bh-fade").classList.contains("on")) return;
+      $("bh-fade").classList.remove("on");
+      const m = RJ.game && RJ.game.mode;
+      let ok = true;
+      try { if (m && m.beast && m.player && !m.player.alive && m.restartAct) m.restartAct(); }
+      catch (e) { ok = false; console.warn("Beast Hunt respawn failed", e); }
+      if (!ok && RJ.ui && RJ.ui.toast) RJ.ui.toast('Respawn failed. <button class="ghost small" onclick="location.reload()">Reload the game</button>', 60000);
+    }, 6000);
+  };
   /** World-anchored labels (weak points during the intro): items [{ pos(): Vector3, text }]; null clears. */
   BB.labels = function (items) { ensureDom(); BB._labels = items; if (!items) $("bh-labels").innerHTML = ""; };
   function tickLabels() {
