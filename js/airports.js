@@ -36,6 +36,7 @@
   AP.plan = function (gen, sites) {
     if (AP.planned) return; AP.planned = true;
     const W = RJ.world, prev = sites.slice();
+    if (gen.setErode) gen.setErode(false); // ...but the mountains as planned: the eroded shapes keep to them round each airfield
     gen.setSites(prev); // measure the final terrain around each site (city plains, coasts) before levelling it
     for (const N of NEW) {
       const K = KIND[N.kind], dx = -Math.sin(N.yaw), dz = -Math.cos(N.yaw), vx = -dz, vz = dx;
@@ -51,6 +52,7 @@
       AP.list.push(makeEntry(N.id, N.name, N.short, N.kind, ab, Object.assign({ new: N, K }, { gs: N.gs, hard: N.hard })));
     }
     gen.setSites([]);
+    if (gen.setErode) gen.setErode(true);
   };
 
   /* ======================= registry ======================= */

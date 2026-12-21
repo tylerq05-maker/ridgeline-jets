@@ -77,10 +77,14 @@
     /* ---------------- landmark sites ---------------- */
     // plateau: flattened summit (castle) · flat: small level pad · lake: carved basin with water ·
     // pad: oriented runway pad (hidden airbase). Each site carries its own blend radius.
-    let SITES = [], COAST = false;
+    let SITES = [], COAST = false, ERO = false;
     // Coast shaping (beaches, shelves, coves, wider island shores) switches on with the landmark sites. The atlas plans
     // every landmark and city with the sites cleared, so placement keeps reading the original coasts and nothing moves.
-    function setSites(list) { SITES = list || []; COAST = SITES.length > 0; }
+    // The eroded mountain shapes (see mountain()) switch on the same way, and fade back to the planned shapes round
+    // every site and "keep" entry, so landmarks, airports and the home runway sit on exactly the ground they were planned on.
+    let EROFF = false; // planners measuring the planned ground switch the eroded shapes off meanwhile (setErode)
+    function setSites(list) { SITES = list || []; COAST = SITES.length > 0; ERO = COAST && !EROFF; }
+    function setErode(on) { EROFF = !on; ERO = COAST && !EROFF; }
     function siteMask(st, x, z) {
       const dx = x - st.x, dz = z - st.z;
       if (st.type === "pad") {
@@ -96,6 +100,103 @@
       let m = 0;
       for (const st of SITES) { if (st.noClear) continue; const dx = x - st.x, dz = z - st.z, R = (st.r || st.len) + (st.fall || 400); if (dx * dx + dz * dz > R * R) continue; m = Math.max(m, siteMask(st, x, z)); }
       return m;
+    }
+    /** 1 where the mountains must keep their planned (pre-erosion) shape: round the home runway and its climb-out, and every
+     *  site, fading to 0 over ~1.5 km beyond each site's own blend radius. */
+    function keepMask(x, z) {
+      let k = 0;
+      if (AB) {
+        const dx = x - AB.x, dz = z - AB.z, u = dx * AB.dx + dz * AB.dz, v = -dx * AB.dz + dz * AB.dx;
+        const d = Math.max(Math.abs(u) - AB.len / 2, Math.abs(v - AB.side) - AB.halfW, 0);
+        k = 1 - smooth(1000, 3500, d);
+        if (k >= 1) return 1;
+      }
+      for (const st of SITES) {
+        const dx = x - st.x, dz = z - st.z, f = (st.fall || 400) + 300, R = (st.r || (st.len || 0) / 2 || 0) + (st.type === "pad" ? st.len / 2 : 0) + f + 1500;
+        if (dx * dx + dz * dz > R * R) continue;
+        let d;
+        if (st.type === "pad") { const u = dx * st.dx + dz * st.dz, v = -dx * st.dz + dz * st.dx; d = Math.max(Math.abs(u) - st.len / 2, Math.abs(v - (st.side || 0)) - st.halfW, 0); }
+        else d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - (st.r || 0));
+        k = Math.max(k, 1 - smooth(f, f + 1500, d));
+        if (k >= 1) return 1;
+      }
+      return k;
+    }
+    /* ---------------- eroded mountains ----------------
+     * Slope-aligned gullies (an "erosion filter"): around jittered feature points, stripes run straight down the fall
+     * line of the big mountain form, so each face gets parallel gullies and spurs. A second, finer octave follows the
+     * slope bent by the first, so small gullies branch off the big ones. Output: [value -1..1, d/dx, d/dz] (per metre). */
+    const GU = [0, 0, 0];
+    function hash2(i, j, s) { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+    function gully(x, z, gx, gz, cell, seed) {
+      GU[0] = GU[1] = GU[2] = 0;
+      const sl = Math.sqrt(gx * gx + gz * gz);
+      if (sl < 1e-4) return GU;
+      const px = -gz / sl, pz = gx / sl; // across the slope: height varies this way, so gullies run downhill
+      const fx = x / cell, fz = z / cell, ix = Math.floor(fx), iz = Math.floor(fz), TW = 6.2831853;
+      let s = 0, sx = 0, sz = 0, w = 0;
+      // compact kernel (radius one cell), so the 3x3 cells round this one hold every point that counts: no seams
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const cx = ix + i, cz = iz + j, vx = fx - cx - hash2(cx, cz, seed), vz = fz - cz - hash2(cz, cx, seed + 7);
+        const d2 = vx * vx + vz * vz; if (d2 >= 1) continue;
+        const k = 1 - d2, wt = k * k * k, ph = (vx * px + vz * pz) * TW, sn = Math.sin(ph);
+        s += Math.cos(ph) * wt; sx -= sn * px * wt; sz -= sn * pz * wt; w += wt;
+      }
+      w += 0.06; // sparse spots fade toward 0 instead of jumping
+      GU[0] = s / w; GU[1] = sx / w * TW / cell; GU[2] = sz / w * TW / cell;
+      return GU;
+    }
+    // sample spacing of the mesh being built (m): gullies finer than ~2 samples fade out instead of aliasing (0 = full detail)
+    let SPC = 0;
+    const MT = { h: 0, g: 0 };
+    /** The mountain relief added on top of the base hills, in the old (planned) form or the eroded one. */
+    function mountain(X, Z, x, z, mtn, wx, wz, eroded, cv) {
+      if (!eroded) {
+        const r = ridged(N1, (X + wx * 0.3) / 11, (Z + wz * 0.3) / 11, 6);
+        let h = Math.pow(r, 1.85) * 4300 * mtn;
+        if (mtn > 0.05) h += ridged(N2, X / 2.2, Z / 2.2, 3) * 380 * mtn * r;
+        // knife-edge crests and rock towers along the high ridges
+        if (mtn > 0.3 && r > 0.25) h += ridged(N3, X / 0.72, Z / 0.72, 2) * 120 * smooth(0.3, 0.8, mtn) * r * r;
+        MT.h = h; MT.g = 0;
+        return MT;
+      }
+      // ranges bend (a mid-scale domain warp, so ridgelines wander instead of radiating from cones), and vary: some
+      // massifs higher and blunter, others lower with sharper spires
+      const qx = fbm(N3, X / 5.5 + 3.3, Z / 5.5 - 8.1, 2) * 1.6, qz = fbm(N2, X / 5.5 - 6.2, Z / 5.5 + 1.7, 2) * 1.6;
+      const mx = (X + wx * 0.3 + qx) / 11, mz = (Z + wz * 0.3 + qz) / 11;
+      const r = ridged(N1, mx, mz, 6);
+      // the range stands on a broad uplifted massif (foothills climb into it), and its ridges are broad-shouldered
+      // instead of needles: peaks rise from high cols and valleys, not straight out of the lowland
+      // the rivers (fields' canyon network) have cut broad valleys down through the massif: it falls toward them
+      const vf = (c) => 0.22 + 0.78 * smooth(0.02, 0.32, c);
+      const um = Math.pow(mtn, 1.4) * (1050 + 650 * fbm(N2, X / 14 + 2.1, Z / 14 - 5.3, 2)), v0 = vf(cv), U = um * v0;
+      const amp = 2850 * (1 + 0.22 * N3(X / 34 + 9, Z / 34 - 2)) * mtn, ex = 1.35 + 0.25 * N2(X / 27 - 4, Z / 27 + 6), ra = 0.1 + 0.9 * v0;
+      let h = U + Math.pow(r, ex) * amp * ra;
+      const sec = ridged(N2, X / 2.2 + qx * 0.2, Z / 2.2 + qz * 0.2, 3);
+      h += sec * 380 * mtn * r;
+      if (mtn > 0.3 && r > 0.25) h += ridged(N3, X / 0.72, Z / 0.72, 2) * 120 * smooth(0.3, 0.8, mtn) * r * r;
+      // gullies: two octaves, deepest on steep mid-slopes, none on flats and summits; spurs between them
+      let g = 0;
+      if ((SPC || 0) >= 1100 || mtn < 0.04) { MT.h = h; MT.g = 0; return MT; } // too coarse a mesh for gullies to show
+      // slope of the big form (its first four octaves and the valley sides), for the gullies
+      const cvx = Math.abs(fbm(N3, (X + 0.06 + wx * 0.5) / 9, (Z + wz * 0.5) / 9, 3)), cvz = Math.abs(fbm(N3, (X + wx * 0.5) / 9, (Z + 0.06 + wz * 0.5) / 9, 3));
+      const E1 = 0.06 / 11, P0 = Math.pow(ridged(N1, mx, mz, 4), ex) * amp;
+      let gx = (Math.pow(ridged(N1, mx + E1, mz, 4), ex) * amp - P0) * ra / 60 + um * (vf(cvx) - v0) / 60, gz = (Math.pow(ridged(N1, mx, mz + E1, 4), ex) * amp - P0) * ra / 60 + um * (vf(cvz) - v0) / 60;
+      const slope = Math.sqrt(gx * gx + gz * gz), sf = smooth(0.06, 0.55, slope) * smooth(0.04, 0.3, mtn);
+      if (sf > 0.001) {
+        const a1 = 125 * sf * smooth(1100, 520, SPC || 0);
+        if (a1 > 0.01) {
+          gully(x, z, gx, gz, 1100, 11);
+          g = GU[0];
+          h += GU[0] * a1; gx += GU[1] * a1; gz += GU[2] * a1;
+        }
+        const a2 = 42 * sf * smooth(380, 170, SPC || 0);
+        if (a2 > 0.01) { gully(x, z, gx, gz, 370, 29); h += GU[0] * a2; g = g * 0.7 + GU[0] * 0.3; }
+        // eroded faces: material leaves the slopes and collects as fans in the valleys, so the mean drops a little
+        h -= 40 * sf;
+      }
+      MT.h = h; MT.g = g * sf;
+      return MT;
     }
     // Mount Everest: summit position (m) and the radius of the Himalayan range around it
     const EVX = 52000, EVZ = -48000, EVR = 46000;
@@ -250,7 +351,7 @@
       o.h = lerp(o.h, hh, m);
       o.land = lerp(o.land, smooth(-0.5, 1.0, hh), m);
       if (m > 0.05) o.wl = -1e9;
-      o.mtn *= 1 - m; o.canyon *= 1 - m; o.snowZ *= 1 - m; o.ash *= 1 - m; o.him *= 1 - m;
+      o.mtn *= 1 - m; o.canyon *= 1 - m; o.snowZ *= 1 - m; o.ash *= 1 - m; o.him *= 1 - m; o.ero *= 1 - m;
       const lat = 37.815 + (SF.z - z) / 111000, lon = -122.44 + (x - SF.x) / 87979.5;
       let urban = 0, forest = 0, dry = 0.3;
       if (hh > 1.5) {
@@ -279,7 +380,7 @@
         if (mp > 0 && o.h > 0) {
           const plain = 8 + fbm(N2, x / 5200 + 3, z / 5200, 3) * 45 + 40 + Math.pow(ridged(N1, x / 9000, z / 9000, 2), 2) * 90;
           o.h = lerp(o.h, Math.max(4, Math.min(o.h, plain)), mp);
-          o.mtn *= 1 - mp; o.dry *= 1 - mp; o.canyon *= 1 - mp; o.snowZ *= 1 - mp;
+          o.mtn *= 1 - mp; o.dry *= 1 - mp; o.canyon *= 1 - mp; o.snowZ *= 1 - mp; o.ero *= 1 - mp;
           o.forest = lerp(o.forest, 0.55 + 0.3 * N3(x / 2500, z / 2500), mp);
           o.urban = Math.max(o.urban, mp * smooth(0.05, 0.45, N2(x / 3200 - 9, z / 3200 + 4)) * 0.55);
         }
@@ -298,7 +399,7 @@
       if (m > 0.2) o.wl = -1e9;
       const park = NY.inCentralPark(e, n) || NY.inProspect(e, n) ? 1 : 0;
       o.urban = m * (s > 0 ? 1 : 0) * (1 - park) * (1 - pal);
-      o.mtn *= 1 - m; o.dry *= 1 - m; o.canyon *= 1 - m; o.ash *= 1 - m; o.snowZ *= 1 - m; o.him *= 1 - m;
+      o.mtn *= 1 - m; o.dry *= 1 - m; o.canyon *= 1 - m; o.ash *= 1 - m; o.snowZ *= 1 - m; o.him *= 1 - m; o.ero *= 1 - m;
       o.forest = lerp(o.forest, Math.max(pal, park * 0.55), m);
       o.nyc = m;
     }
@@ -397,11 +498,18 @@
 
       let h = 140 + fbm(N1, X / 5, Z / 5, 4) * 170 + fbm(N2, X / 1.3, Z / 1.3, 3) * 35 + Math.max(0, cont) * 480;
       h += cliff * 150 * smooth(-0.1, -0.02, cont) * (1 - mtn);
-      const r = ridged(N1, (X + wx * 0.3) / 11, (Z + wz * 0.3) / 11, 6);
-      h += Math.pow(r, 1.85) * 4300 * mtn;
-      if (mtn > 0.05) h += ridged(N2, X / 2.2, Z / 2.2, 3) * 380 * mtn * r;
-      // knife-edge crests and rock towers along the high ridges
-      if (mtn > 0.3 && r > 0.25) h += ridged(N3, X / 0.72, Z / 0.72, 2) * 120 * smooth(0.3, 0.8, mtn) * r * r;
+      const cv = Math.abs(fbm(N3, (X + wx * 0.5) / 9, (Z + wz * 0.5) / 9, 3));
+      // mountains: the planned form, or (once the landmark sites are set) the eroded one, blended back to the planned
+      // form round every landmark, airport and the home runway
+      let gul = 0, ero = 0;
+      {
+        const kE = ERO && mtn > 0.02 ? 1 - keepMask(x, z) : 0;
+        if (kE >= 0.999) { const M = mountain(X, Z, x, z, mtn, wx, wz, true, cv); h += M.h; gul = M.g; ero = 1; }
+        else if (kE > 0.001) {
+          const M = mountain(X, Z, x, z, mtn, wx, wz, true, cv), hn = M.h, gn = M.g;
+          h += lerp(mountain(X, Z, x, z, mtn, wx, wz, false, cv).h, hn, kE); gul = gn * kE; ero = kE;
+        } else h += mountain(X, Z, x, z, mtn, wx, wz, false, cv).h;
+      }
 
       if (dry > 0.001) {
         const plateau = 430 + fbm(N2, X / 9, Z / 9, 3) * 150;
@@ -411,7 +519,6 @@
       }
 
       // canyons and valleys; lakes widen the valley floor; rivers run along the bottom
-      const cv = Math.abs(fbm(N3, (X + wx * 0.5) / 9, (Z + wz * 0.5) / 9, 3));
       const lake = smooth(0.35, 0.75, N2(X / 7 + 50, Z / 7 - 20)) * (1 - dry) * smooth(0.1, 0.4, mtn + 0.2);
       const cw = (0.045 + 0.02 * dry) * (1 + 1.6 * lake);
       const canyon = 1 - smooth(0, cw, cv);
@@ -598,7 +705,13 @@
         if (m > 0) { h = lerp(h, AB.elev, m); if (m > 0.2) wl = -1e9; }
       }
       const o = { h, land, mtn: Math.max(mtn, him), dry: dry * (1 - him) * (1 - lush) * (1 - snowZ), canyon, cv, wl,
-        forest: Math.max(forest * (1 - him) * (1 - ash), lush * 0.75, snowZ * smooth(1500, 700, h) * 0.8), lakeSite: 0, him, glac, snowZ, ash, urban: 0, nyc: 0, sf: 0, rocky };
+        forest: Math.max(forest * (1 - him) * (1 - ash), lush * 0.75, snowZ * smooth(1500, 700, h) * 0.8), lakeSite: 0, him, glac, snowZ, ash, urban: 0, nyc: 0, sf: 0, rocky,
+        ero: ero * (1 - him) * (1 - lush) * (1 - snowZ) * (1 - ash), gul };
+      // eroded ranges: conifer forest climbs the lower slopes up to a ragged tree line (~1,700–1,900 m)
+      if (o.ero > 0.01 && h > 60) {
+        const tl = 1750 + N2(X / 3.1 + 8, Z / 3.1 - 2) * 220;
+        o.forest = Math.max(o.forest, o.ero * smooth(0.05, 0.3, mtn) * smooth(tl, tl - 350, h) * smooth(-0.35, 0.2, N3(X / 1.1 - 4, Z / 1.1 + 9)) * 0.85);
+      }
       applyNYC(o, x, z);
       applySF(o, x, z);
       if (SITES.length) applySites(o, x, z);
@@ -616,11 +729,12 @@
       strataA: [0.76, 0.50, 0.32], strataB: [0.55, 0.30, 0.18], strataC: [0.85, 0.71, 0.53],
       alpine: [0.40, 0.43, 0.30], bank: [0.40, 0.37, 0.29], tarmac: [0.30, 0.31, 0.30],
       ice: [0.74, 0.84, 0.92], moraine: [0.42, 0.40, 0.38], darkRock: [0.21, 0.20, 0.21], tibet: [0.55, 0.50, 0.42], yellowBand: [0.62, 0.53, 0.36],
-      urbanA: [0.40, 0.40, 0.39], urbanB: [0.47, 0.45, 0.42], riprap: [0.36, 0.35, 0.33]
+      urbanA: [0.40, 0.40, 0.39], urbanB: [0.47, 0.45, 0.42], riprap: [0.36, 0.35, 0.33],
+      scree: [0.55, 0.52, 0.48], alpineB: [0.47, 0.47, 0.31], granite: [0.50, 0.48, 0.45]
     };
     const mix3 = (o, a, b, t) => { o[0] = a[0] + (b[0] - a[0]) * t; o[1] = a[1] + (b[1] - a[1]) * t; o[2] = a[2] + (b[2] - a[2]) * t; return o; };
     const T1 = [0, 0, 0], T2 = [0, 0, 0], T3 = [0, 0, 0];
-    function colorFor(out, f, ny, x, z) {
+    function colorFor(out, f, ny, x, z, nx, nz) {
       const h = f.h, slope = 1 - ny;
       const v = N2(x / 260, z / 260), v2 = N3(x / 70, z / 70);
       mix3(T1, C.grassA, C.grassB, clamp(0.5 + v * 0.5, 0, 1));
@@ -635,13 +749,27 @@
       mix3(out, T1, T2, smooth(0.25, 0.6, f.dry));
       // alpine meadow, exposed rock, cliffs
       mix3(out, out, C.alpine, smooth(1300, 1900, h) * (1 - f.dry));
-      const rockT = Math.max(smooth(0.26, 0.48, slope) * (1 - f.dry * 0.7), smooth(1900, 2500, h) * 0.75);
+      const E = f.ero || 0, gul = f.gul || 0;
+      // eroded mountains: rock bares on the spurs between gullies; above the tree line, broken alpine turf with
+      // pale scree and talus on the mid slopes below the crags (debris fans collect in the gullies)
+      let rockT = Math.max(smooth(0.26, 0.48, slope) * (1 - f.dry * 0.7), smooth(1900, 2500, h) * 0.75);
+      if (E > 0.01) {
+        rockT = Math.max(rockT, E * smooth(0.0, 0.25, gul) * smooth(0.16, 0.3, slope) * smooth(900, 1600, h) * 0.8);
+        // mountain grass is muted: olive-brown turf on the high slopes, never the lowland's bright green
+        mix3(out, out, C.alpine, E * (0.2 + 0.35 * smooth(700, 1400, h)) * (1 - f.dry));
+        mix3(out, out, C.alpineB, E * smooth(1400, 2000, h) * smooth(-0.2, 0.5, v2) * 0.6 * (1 - f.dry));
+      }
       mix3(T3, C.rock, C.rockB, clamp(0.5 + v * 0.6, 0, 1));
       mix3(T3, T3, C.rockWarm, clamp(v2 * 0.6, 0, 0.5));
+      if (E > 0.01) mix3(T3, T3, C.granite, E * smooth(-0.3, 0.6, N1(x / 1900 + 4, z / 1900 - 7)) * 0.6);
       mix3(out, out, T3, rockT);
-      // snow: settles on gentler slopes above a noisy snowline
-      const sl = 2250 + v * 280 - f.dry * 400;
-      const snow = smooth(sl, sl + 300, h) * (1 - smooth(0.45, 0.7, slope)) * (1 - f.him);
+      if (E > 0.01) mix3(out, out, C.scree, E * smooth(0.17, 0.27, slope) * (1 - smooth(0.36, 0.5, slope)) * smooth(1300, 1900, h) * (0.35 + 0.45 * smooth(0.1, -0.4, gul)) * (0.7 + 0.3 * v2));
+      // snow: settles on gentler slopes above a noisy snowline; in the eroded ranges it comes lower on shaded north
+      // faces and down the gullies (drifts), higher on sunny south faces and wind-scoured spurs
+      const north = E > 0.01 && nz != null ? clamp(-nz * 2.2, -1, 1) * E : 0;
+      const sl = 2250 + v * 280 - f.dry * 400 - north * 260 + gul * 320 * E;
+      const slim = 0.45 + E * smooth(0.0, -0.4, gul) * 0.12;
+      const snow = smooth(sl, sl + 300, h) * (1 - smooth(slim, slim + 0.25, slope)) * (1 - f.him);
       mix3(out, out, C.snow, snow);
       if (f.snowZ > 0.01) {
         // the White Mountains: snow from ~800 m, frozen lakes white-blue
@@ -705,6 +833,10 @@
     /* ---------------- chunk builder ---------------- */
     /** Builds all vertex data for one terrain chunk. Pure function of its request. */
     function buildChunk(req) {
+      SPC = req.size / req.n;
+      try { return buildChunk0(req); } finally { SPC = 0; }
+    }
+    function buildChunk0(req) {
       const n = req.n, size = req.size, step = size / n;
       const x0 = req.cx * size - size / 2, z0 = req.cz * size - size / 2;
       const N1g = n + 1, E = n + 3;
@@ -724,6 +856,7 @@
       const sdx = sl > 1e-4 ? sun[0] / sl : 0, sdz = sl > 1e-4 ? sun[2] / sl : 0;
       const tanE = sl > 1e-4 ? sun[1] / sl : 10;
       const DIRS = [[1, 0], [0.707, 0.707], [0, 1], [-0.707, 0.707], [-1, 0], [-0.707, -0.707], [0, -1], [0.707, -0.707]];
+      const spc0 = SPC; SPC = 1200; // the bake grid (~140 m) can't resolve gullies: sample the smoother form, much cheaper
       for (let j = 0; j < BN; j++) for (let i = 0; i < BN; i++) {
         const x = x0 + i * bs, z = z0 + j * bs;
         const h = Math.max(height(x, z), 0);
@@ -747,6 +880,7 @@
         bakeV[j * BN + i] = vis;
         bakeA[j * BN + i] = clamp(1 - (occ / 8) * 0.85, 0.42, 1);
       }
+      SPC = spc0;
       const bake = (arr, x, z) => {
         const fx = (x - x0) / bs, fz = (z - z0) / bs;
         const i = clamp(Math.floor(fx), 0, B - 1), j = clamp(Math.floor(fz), 0, B - 1);
@@ -757,7 +891,7 @@
 
       const skirtN = 4 * N1g, vcount = N1g * N1g + skirtN;
       const pos = new Float32Array(vcount * 3), nor = new Float32Array(vcount * 3), col = new Float32Array(vcount * 3);
-      const shade = new Float32Array(vcount * 2);
+      const shade = new Float32Array(vcount * 3); // baked sun visibility, ambient occlusion, eroded-mountain mask
       const heights = new Float32Array(N1g * N1g);
       const c = [0, 0, 0];
       let hasWater = false;
@@ -772,9 +906,9 @@
         pos[idx * 3] = x - req.cx * size; pos[idx * 3 + 1] = h; pos[idx * 3 + 2] = z - req.cz * size;
         nor[idx * 3] = -dx * il; nor[idx * 3 + 1] = ny; nor[idx * 3 + 2] = -dz * il;
         const f = fA[idx];
-        colorFor(c, f, ny, x, z);
+        colorFor(c, f, ny, x, z, -dx * il, -dz * il);
         col[idx * 3] = c[0]; col[idx * 3 + 1] = c[1]; col[idx * 3 + 2] = c[2];
-        shade[idx * 2] = bake(bakeV, x, z); shade[idx * 2 + 1] = bake(bakeA, x, z);
+        shade[idx * 3] = bake(bakeV, x, z); shade[idx * 3 + 1] = bake(bakeA, x, z); shade[idx * 3 + 2] = f.ero || 0;
         // water surface: rivers/lakes at their level, the sea at 0, otherwise buried under the ground
         let wy, depth, seaF = 0;
         if (f.wl > -1e8 && f.wl > h - 40) { wy = f.wl; depth = f.wl - h; }
@@ -794,7 +928,7 @@
         const src = edges[k], d = N1g * N1g + k;
         pos[d * 3] = pos[src * 3]; pos[d * 3 + 1] = pos[src * 3 + 1] - 120; pos[d * 3 + 2] = pos[src * 3 + 2];
         for (let q = 0; q < 3; q++) { nor[d * 3 + q] = nor[src * 3 + q]; col[d * 3 + q] = col[src * 3 + q]; }
-        shade[d * 2] = shade[src * 2]; shade[d * 2 + 1] = shade[src * 2 + 1];
+        shade[d * 3] = shade[src * 3]; shade[d * 3 + 1] = shade[src * 3 + 1]; shade[d * 3 + 2] = shade[src * 3 + 2];
       }
       const idxCount = n * n * 6 + 4 * n * 6;
       const index = vcount > 65535 ? new Uint32Array(idxCount) : new Uint16Array(idxCount);
@@ -885,6 +1019,10 @@
     /* ---------------- far horizon ---------------- */
     /** Coarse terrain ring for the distant horizon (beyond the streamed chunks). */
     function buildFar(req) {
+      SPC = req.spacing;
+      try { return buildFar0(req); } finally { SPC = 0; }
+    }
+    function buildFar0(req) {
       const n = req.n, sp = req.spacing, half = n * sp / 2, N1g = n + 1;
       const H = new Float32Array((n + 3) * (n + 3)), E = n + 3;
       const F = new Array(N1g * N1g);
@@ -904,7 +1042,7 @@
         nor[k * 3] = -dx * il; nor[k * 3 + 1] = il; nor[k * 3 + 2] = -dz * il;
         const f = F[k];
         if (h <= 0.5 || (f.wl > -1e8 && f.wl > h)) { c[0] = 0.05; c[1] = 0.11; c[2] = 0.15; }
-        else colorFor(c, f, il, req.cx - half + i * sp, req.cz - half + j * sp);
+        else colorFor(c, f, il, req.cx - half + i * sp, req.cz - half + j * sp, -dx * il, -dz * il);
         col[k * 3] = c[0]; col[k * 3 + 1] = c[1]; col[k * 3 + 2] = c[2];
       }
       const index = new Uint32Array(n * n * 6);
@@ -916,7 +1054,7 @@
       return { far: true, ring: req.ring || 1, cx: req.cx, cz: req.cz, pos, nor, col, index, reqId: req.reqId };
     }
 
-    return { everest: { x: EVX, z: EVZ, h: 8848.86, r: EVR, lat: 27.98806, lon: 86.92528, mN: 110900, mE: 98300.6 }, sfZone: SF, sfHeight: (x, z) => (SFD ? sfHeight(x, z) : NaN), setDEM, zones: ZONES, nyc: NY, fields, height, setAirbase, airbaseMask, setCastle, castleMask, setSites, siteMask, clearMask, buildChunk, buildFar, smooth, fbm, N1, N2, N3, mulberry32 };
+    return { everest: { x: EVX, z: EVZ, h: 8848.86, r: EVR, lat: 27.98806, lon: 86.92528, mN: 110900, mE: 98300.6 }, sfZone: SF, sfHeight: (x, z) => (SFD ? sfHeight(x, z) : NaN), setDEM, zones: ZONES, nyc: NY, fields, height, setAirbase, airbaseMask, setErode, keepMask, setCastle, castleMask, setSites, siteMask, clearMask, buildChunk, buildFar, smooth, fbm, N1, N2, N3, mulberry32 };
   }
   root.makeTerrainGen = makeTerrainGen;
 })(window.RJ = window.RJ || {});

@@ -66,6 +66,8 @@
         // ground grain near, and a macro layer far out (aerial texture at 20x the scale)
         "vec3 rjDt = (rjDet(rjT_grass_albedo, rjM_grass_albedo, rjTU) * rjWG + rjDet(rjT_snow_albedo, rjM_snow_albedo, rjTU * 1.6) * rjWS + rjDet(rjT_sand_albedo, rjM_sand_albedo, rjTU * 1.3) * rjWC + vec3(rjWR)) / rjWt;",
         "vec3 rjMacT = rjDet(rjT_rock_albedo, rjM_rock_albedo, vWP.xz / 640.0) * 0.5 + rjDet(rjT_grass_albedo, rjM_grass_albedo, vWP.xz / 260.0) * 0.5;",
+        // eroded mountains (vEro): grain is brightness only; the photos' tint made yellow and lavender blotches on rock and snow
+        "rjDt = mix(rjDt, vec3(dot(rjDt, vec3(0.3, 0.59, 0.11))), vEro * 0.85);",
         "diffuseColor.rgb *= mix(vec3(1.0), clamp(rjDt, 0.35, 1.9), rjFade * 0.8);",
         "diffuseColor.rgb *= mix(vec3(1.0), clamp(rjMacT, 0.5, 1.6), 0.8 * rjFar * (1.0 - rjWR));",
         "if (rjNear > 0.001) { vec2 rjTN = vWP.xz / 5.5;",
@@ -78,11 +80,18 @@
         "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.07, 0.97, 0.76), rjGr * 0.75);",
         // cliffs: triplanar rock at three scales, over a rock colour that is mostly regional (so the vertex colours'
         // streaks fade out) and partly the local biome tint (so cliffs still sit in their landscape)
-        "vec3 rjC1 = rjTri(rjT_cliff_albedo, vWP / 24.0, rjTW), rjC2 = rjTri(rjT_cliff_albedo, vWP / 95.0 + 0.37, rjTW), rjC3 = rjTri(rjT_rock_albedo, vWP / 420.0 + 0.71, rjTW);",
-        "vec3 rjCl3 = mix(rjC3 / rjM_rock_albedo, mix(rjC2, rjC1, 0.55) / rjM_cliff_albedo, rjFade * 0.85 + 0.15);",
+        "vec3 rjC1 = rjTri(rjT_cliff_albedo, vWP / 24.0, rjTW), rjC2 = rjTri(rjT_cliff_albedo, vWP / 95.0 + 0.37, rjTW), rjC3 = rjTri(rjT_rock_albedo, vWP / 420.0 + 0.71, rjTW) / rjM_rock_albedo;",
+        // far faces: the 420 m layer blended with a 1.3 km one at a different phase and softened, so whole mountainsides
+        // don't show a quilt of repeated tiles
+        "if (rjFade < 0.999) { vec3 rjC4 = rjTri(rjT_cliff_albedo, vWP / 1310.0 + 0.23, rjTW) / rjM_cliff_albedo; rjC3 = mix(rjC3, mix(rjC3, rjC4, 0.5), 1.0 - rjFade); rjC3 = mix(vec3(1.0), rjC3, 1.0 - 0.35 * smoothstep(2000.0, 9000.0, vVD)); }",
+        "vec3 rjCl3 = mix(rjC3, mix(rjC2, rjC1, 0.55) / rjM_cliff_albedo, rjFade * 0.85 + 0.15 * (1.0 - smoothstep(1500.0, 5000.0, vVD)));",
         "float rjLm = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));",
         "vec3 rjRockBase = mix(vec3(rjLm) * vec3(1.08, 1.0, 0.88), vec3(0.43, 0.4, 0.355) * (0.82 + 0.36 * rjMac), 0.6);",
         "vec3 rjRock = rjRockBase * clamp(rjCl3, 0.3, 2.0);",
+        // eroded mountains: bedding in the rock (where the region's rock is layered), light and dark bands that wander
+        // with the face; seen from kilometres away they give the walls scale
+        "float rjBed = vEro * smoothstep(0.35, 0.65, rjVN(vWP.xz * 0.00025 + 3.7));",
+        "rjRock *= mix(1.0, 0.8 + 0.34 * rjStrata, rjBed * 0.75);",
         "diffuseColor.rgb = mix(diffuseColor.rgb, rjRock, rjWR * (1.0 - rjSnowV * 0.85) * mix(0.75, 1.0, rjFar));",
         "#include <roughnessmap_fragment>"
       ].join("\n"))
@@ -90,7 +99,8 @@
         "#include <normal_fragment_maps>",
         "{ vec2 rjN = (rjNrm(rjT_grass_normal, rjTU) * rjWG + rjNrm(rjT_snow_normal, rjTU * 1.6) * rjWS + rjNrm(rjT_sand_normal, rjTU * 1.3) * rjWC) / rjWt;",
         "  vec3 rjSg = sign(rjWn);",
-        "  vec3 rjNC = rjTriN(rjT_cliff_normal, vWP / 24.0, rjTW, rjSg) * 0.55 * rjFade + rjTriN(rjT_cliff_normal, vWP / 95.0 + 0.37, rjTW, rjSg) * 0.5 + rjTriN(rjT_rock_normal, vWP / 420.0 + 0.71, rjTW, rjSg) * 0.6 * rjFar;",
+        // the 95 m layer fades out with distance: further away its tiles shrink to a few pixels and read as a grid
+        "  vec3 rjNC = rjTriN(rjT_cliff_normal, vWP / 24.0, rjTW, rjSg) * 0.55 * rjFade + rjTriN(rjT_cliff_normal, vWP / 95.0 + 0.37, rjTW, rjSg) * 0.5 * (1.0 - smoothstep(1500.0, 5000.0, vVD)) + rjTriN(rjT_rock_normal, vWP / 420.0 + 0.71, rjTW, rjSg) * 0.6 * rjFar;",
         "  vec3 rjNW = vec3(rjN.x, 0.0, -rjN.y) * 0.7 * rjFade * (1.0 - rjWR) + rjNC * rjWR;",
         "  if (rjNear > 0.001) { vec2 rjN2 = rjNrm(rjT_grass_normal, vWP.xz / 5.5) * rjWG + rjNrm(rjT_snow_normal, vWP.xz / 3.9) * rjWS + rjNrm(rjT_sand_normal, vWP.xz / 4.6) * rjWC;",
         "    rjNW += (vec3(rjN2.x, 0.0, -rjN2.y) * 0.6 * (1.0 - rjWR) + rjTriN(rjT_rock_normal, vWP / 6.5, rjTW, rjSg) * 0.5 * rjWR) * rjNear; }",

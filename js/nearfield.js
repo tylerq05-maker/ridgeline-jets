@@ -92,7 +92,8 @@
   }
   NF.rockGeo = rockGeo;
   NF.rockMat = function () {
-    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.93, metalness: 0, flatShading: true });
+    // boulders get no baked terrain occlusion, so full sky light made them glow pale blue against shaded slopes
+    const m = new THREE.MeshStandardMaterial({ color: 0xbdb9b0, roughness: 0.95, metalness: 0, flatShading: true, envMapIntensity: 0.35 });
     if (RJ.tex) RJ.tex.detail(m, "cliff", { space: "object", scale: 0.9, albedo: 0.85, normal: 0.9 });
     return m;
   };
@@ -155,7 +156,8 @@
     if (t.water || t.urban > 0.05 || t.ab > 0.1) return this.hide(i);
     const h = W.terrainHeight(x, z), hx = W.terrainHeight(x + 6, z), hz = W.terrainHeight(x, z + 6);
     const sl = Math.max(Math.abs(hx - h), Math.abs(hz - h)) / 6;
-    const want = RJ.smooth(0.18, 0.5, sl) * (0.35 + 0.65 * t.mtn) * 0.85 + 0.04 + t.dry * 0.06;
+    // scree lies on slopes and at the foot of cliffs, not stuck to the sheer faces themselves
+    const want = (RJ.smooth(0.18, 0.5, sl) * (0.35 + 0.65 * t.mtn) * 0.85 + 0.04 + t.dry * 0.06) * (1 - RJ.smooth(0.85, 1.25, sl));
     if (h < 1 || hash(wx * 1.7, wz * 2.3) > want) return this.hide(i);
     const big = hash(wx, wz * 3) < 0.12, s = (big ? 5 + hash(wx, wz + 9) * 7 : 1.2 + hash(wx + 9, wz) * 3.4) * (1 + sl * 0.6);
     this._e.set((hash(wx, wz + 2) - 0.5) * 0.6, hash(wx + 4, wz) * 6.28, (hash(wx + 5, wz) - 0.5) * 0.6);

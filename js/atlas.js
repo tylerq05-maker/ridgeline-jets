@@ -456,6 +456,8 @@
     if (RJ.cities) try { RJ.cities.plan(gen, A.home, sites); } catch (e) { console.warn("City placement failed", e); }
     if (RJ.airports) try { RJ.airports.plan(gen, sites); } catch (e) { console.warn("Airport placement failed", e); }
     if (RJ.gcastles) try { RJ.gcastles.plan(gen, A.home, sites); } catch (e) { console.warn("Giant castle placement failed", e); }
+    // landmarks that aren't terrain sites themselves: the eroded mountain shapes fade back to the planned ground round them
+    for (const k of ["dam", "bridge", "summit"]) { const q = P[k]; if (q) sites.push({ type: "keep", kind: "keep-" + k, x: q.x, z: q.z, r: k === "summit" ? 450 : (q.span || 400) / 2 + 250, fall: 600, noClear: true }); }
     W.castle = castle;
     W.setSites(sites);
     if (W.castleGroup) { W.scene.remove(W.castleGroup); RJ.castle.dispose(W.castleGroup); }

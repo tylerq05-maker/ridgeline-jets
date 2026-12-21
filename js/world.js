@@ -198,10 +198,10 @@
     W.terrainStd = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0.0, envMapIntensity: 0.55, side: THREE.DoubleSide });
     W.terrainStd.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec2 shade; varying vec2 vShade; varying vec3 vWP; varying vec3 vWN; varying float vVD;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvShade = shade; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * normal); vVD = -mvPosition.z;");
+        .replace("#include <common>", "#include <common>\nattribute vec3 shade; varying vec2 vShade; varying float vEro; varying vec3 vWP; varying vec3 vWN; varying float vVD;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvShade = shade.xy; vEro = shade.z; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * normal); vVD = -mvPosition.z;");
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec2 vShade; varying vec3 vWP; varying vec3 vWN; varying float vVD;\n" + GLSL_NOISE)
+        .replace("#include <common>", "#include <common>\nvarying vec2 vShade; varying float vEro; varying vec3 vWP; varying vec3 vWN; varying float vVD;\n" + GLSL_NOISE)
         .replace("#include <color_fragment>", [
           "#include <color_fragment>",
           RJ.sat ? "diffuseColor.rgb = rjSat(diffuseColor.rgb, vWP.xz);" : "",
@@ -251,8 +251,8 @@
     W.terrainLam = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     W.terrainLam.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec2 shade; varying vec2 vShade; varying vec3 vWP;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvShade = shade; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+        .replace("#include <common>", "#include <common>\nattribute vec3 shade; varying vec2 vShade; varying vec3 vWP;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvShade = shade.xy; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", "#include <common>\nvarying vec2 vShade; varying vec3 vWP;\n" + (RJ.sat ? RJ.sat.GLSL : ""))
         .replace("#include <color_fragment>", "#include <color_fragment>\n" + (RJ.sat ? "diffuseColor.rgb = rjSat(diffuseColor.rgb, vWP.xz);\n" : "") + "diffuseColor.rgb *= mix(0.5, 1.0, vShade.x) * mix(0.75, 1.0, vShade.y);");
@@ -426,7 +426,7 @@
     geo.setAttribute("position", new THREE.BufferAttribute(d.pos, 3));
     geo.setAttribute("normal", new THREE.BufferAttribute(d.nor, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(d.col, 3));
-    geo.setAttribute("shade", new THREE.BufferAttribute(d.shade, 2));
+    geo.setAttribute("shade", new THREE.BufferAttribute(d.shade, 3)); // sun visibility, AO, eroded-mountain mask
     geo.setIndex(new THREE.BufferAttribute(d.index, 1));
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, W.terrainMat);
