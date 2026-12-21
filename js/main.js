@@ -855,6 +855,12 @@
     RJ.game.mode = mode;
     try { await mode.setup((p) => setLoad(p)); }
     catch (e) { console.error(e); RJ.ui.toast("Couldn't start the flight: " + e.message); RJ.quitToMenu(); return; }
+    // big landmarks within reach of the start (the Hidden Leaf Village and its dragon) load now, not during the take-off roll
+    if (mode.player && RJ.village && RJ.village.preload) {
+      setLoad(0.97, "Loading the Hidden Leaf Village…");
+      try { await Promise.race([RJ.village.preload(mode.player.pos.x, mode.player.pos.z), new Promise((r) => setTimeout(r, 25000))]); } catch (e) { /* streams in later instead */ }
+      if (RJ.game.mode !== mode) return;
+    }
     // shader warm-up on the loading screen: the flight's materials compile here instead of stalling the first frames
     if (mode.player) { try { renderer.compile(scene, camera); } catch (e) { /* compiles on first use instead */ } }
     RJ.ui.hideAll();
@@ -1551,6 +1557,14 @@
     camera = new THREE.PerspectiveCamera(RJ.settings.fov, innerWidth / innerHeight, 0.5, 20000); RJ.camera = camera;
     camera.layers.enable(1); camera.layers.enable(RJ.LATE); camera.layers.enable(5); // 5: near-only city detail (skipped by the water reflection)
     RJ.renderer = renderer;
+    /** Get a model ready to draw before it is added to the scene: shaders compile in the background where the browser
+     *  supports it (three's compileAsync), and textures upload now, so a landmark streaming in mid-flight doesn't hitch. */
+    RJ.warmUp = async function (obj) {
+      try {
+        obj.traverse((o) => { if (!o.isMesh) return; for (const m of [].concat(o.material)) for (const k in m) { const t = m[k]; if (t && t.isTexture && renderer.initTexture) renderer.initTexture(t); } });
+        if (renderer.compileAsync) await renderer.compileAsync(obj, camera, RJ.world.scene);
+      } catch (e) { /* compiles on first draw instead */ }
+    };
     clock = new THREE.Clock();
     RJ.world.init(renderer, scene);
     RJ.world.camera = camera;
