@@ -321,6 +321,7 @@
     const t1 = new THREE.CylinderGeometry(0.35, 0.65, 6, 6); t1.translate(0, 3, 0); con.push({ geo: t1, color: trunk });
     const tiers = [[5.0, 5.2, 5.0], [4.3, 4.8, 7.6], [3.6, 4.4, 10.0], [2.9, 4.0, 12.3], [2.1, 3.6, 14.4], [1.2, 3.4, 16.4]];
     tiers.forEach(([r, h, y], k) => { const c = jag(new THREE.ConeGeometry(r, h, 9, 2), 0.22, k * 3.1); c.translate(0, y, 0); con.push({ geo: c, color: leaf }); coresC.push([0, y - h * 0.15, 0, r]); });
+    W.TREE_SCALE = 4;
     W.conifer = mergeGeos(con); foliage(W.conifer, coresC);
     // broadleaf: a crown of overlapping lumpy blobs on a forked trunk
     const brd = [], coresB = [];
@@ -466,8 +467,9 @@
       for (let i = 0; i < d.treeData.length; i += 6) (d.treeData[i + 4] < 0.5 ? con : brd).push(d.treeData[i], d.treeData[i + 1], d.treeData[i + 2], d.treeData[i + 3], d.treeData[i + 5]);
       const fillTree = (im, i, L, o) => {
         // non-uniform scale gives each instance its own silhouette: slender spruce, squat pine, tall broadleaf
-        const r7 = (L[o + 4] * 7.13) % 1, r13 = (L[o + 4] * 13.7) % 1, wS = L[o + 3] * (0.72 + r7 * 0.55);
-        _s.set(wS, L[o + 3] * (0.8 + r13 * 0.65), wS * (0.9 + r13 * 0.2));
+        // forests read at jet altitude: landscape trees are drawn 4x life size (W.TREE_SCALE)
+        const T = W.TREE_SCALE, r7 = (L[o + 4] * 7.13) % 1, r13 = (L[o + 4] * 13.7) % 1, wS = L[o + 3] * T * (0.72 + r7 * 0.55);
+        _s.set(wS, L[o + 3] * T * (0.8 + r13 * 0.65), wS * (0.9 + r13 * 0.2));
         _q.setFromAxisAngle(RJ.V3(0, 1, 0), L[o + 4] * 6.28);
         _m4.compose(_p.set(L[o] - d.cx * W.CH, L[o + 1], L[o + 2] - d.cz * W.CH), _q, _s);
         im.setMatrixAt(i, _m4);
