@@ -1,4 +1,5 @@
-/* Jet City — the Hidden Leaf Village, a giant landmark island, with a greater walled town built round it in code.
+/* Jet City — the Hidden Leaf Village, a giant landmark island, with a greater walled town built round it in code,
+ * crowds of ninja villagers and running battles.
  * Model: "Naruto hiddenly village" by kyrox (Sketchfab, CC BY 4.0; fan art of the Naruto setting). It stands on
  * its own in open ocean, scaled up to about 6 km across, so no procedural terrain cuts through it. It loads when
  * you come within ~45 km (or pick it as a Free Flight region) and is solid: a coarse height grid built from the
@@ -92,13 +93,15 @@
 
   /* ======================= THE GREATER VILLAGE (procedural, built around the model) =======================
    * The model is a round island ~3 km across whose town stands ~260 m above the sea. Around it this builds, in code
-   * (no downloads): a plateau out to ~8.5 km with sea cliffs; a walled town of a few thousand houses and shops on
-   * ring and radial streets; a great round outer wall with towers and a main gate facing the approach; a market
-   * avenue with stalls and lanterns to a tall round tower; training grounds; a carved cliff of stone faces on the
-   * far side; a river that falls from that cliff, winds through town under red bridges and drops off the plateau
-   * into the sea; forest; chimney smoke, birds, flags, and windows and lanterns that light up at night.
+   * (no downloads): a plateau out to ~8.5 km with sea cliffs and wooded hills behind; a walled town of ~8,400 houses
+   * on ring and radial streets, in districts (a dense stucco centre of round and boxy houses with water tanks, pipes,
+   * AC units, balconies, awnings, paper lanterns and sign boards in invented characters; an old timber quarter; walled
+   * clan compounds; outskirts); a round red administration tower with a big roof sign, an academy, a hospital, a food
+   * street and a market avenue; a great wall with towers and a main gate; training grounds; a river under red bridges;
+   * forest and farmland; chimney smoke, birds, flags, and windows and lanterns that light up at night. The only
+   * carved stone faces are the model's own, on its great rock. Villagers and battles: see buildLife below.
    * Cost: everything static is merged into a handful of vertex-coloured meshes split into angular sectors (so the
-   * frustum culls most of it), small details and windows are drawn only near the camera, trees are instanced.
+   * frustum culls most of it), small details, signs and windows are drawn only near the camera, trees are instanced.
    * Layout is fixed to the model (its rock lies toward ROCK_A), so it is the same for every player. */
   const ROCK_A = -0.731, GY = 258, RIN = 3060, RW = 6950, SHORE = 8350, MC = 7380;
   const A_M = ROCK_A + Math.PI, A_G = ROCK_A + Math.PI / 2; // wooded hills opposite the rock; gate between, toward the sea approach
@@ -182,6 +185,8 @@
       -0.5, 0, -0.5, -r, 1, 0, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, r, 1, 0];
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); return g;
   }
+  /** Reverse each triangle's winding (the gable and hip vertex lists above are listed inside-out). */
+  function flipGeo(g) { const a = g.attributes.position.array; for (let i = 0; i < a.length; i += 9) for (let k = 0; k < 3; k++) { const t = a[i + 3 + k]; a[i + 3 + k] = a[i + 6 + k]; a[i + 6 + k] = t; } return g; }
   function quadGeo() { const g = new THREE.PlaneGeometry(1, 1); g.translate(0, 0.5, 0); return g; } // faces +z
   let TPL = null;
   function templates() {
@@ -190,7 +195,7 @@
     TPL = {
       box: tpl(up(new THREE.BoxGeometry(1, 1, 1)), true),
       boxAll: tpl(up(new THREE.BoxGeometry(1, 1, 1))),
-      gable: tpl(gableGeo()), hip: tpl(hipGeo()),
+      gable: tpl(flipGeo(gableGeo())), hip: tpl(flipGeo(hipGeo())),
       pyr: tpl(up(new THREE.ConeGeometry(0.7071, 1, 4, 1, true).rotateY(Math.PI / 4))),
       cyl: tpl(up(new THREE.CylinderGeometry(0.5, 0.5, 1, 12, 1, false)), true),
       cyl6: tpl(up(new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1, true))),
@@ -245,7 +250,6 @@
      Row 0: 8 tall boards (64 x 128) with two stacked characters; row 1: the village's own invented emblem (a
      round seal with three peaks over a wave), and three big single characters for roof signs. White ground,
      dark strokes: the vertex colour tints the board. */
-  const SIGN_CELLS = 12;
   function signAtlas() {
     const c = document.createElement("canvas"); c.width = 512; c.height = 256;
     const x = c.getContext("2d"), R = rng(4242);
@@ -307,8 +311,8 @@
     stripe: [[0.8, 0.24, 0.14], [0.88, 0.48, 0.16], [0.18, 0.5, 0.5], [0.92, 0.92, 0.88], [0.3, 0.5, 0.3]],
     tank: [[0.86, 0.86, 0.82], [0.62, 0.72, 0.76], [0.74, 0.6, 0.44], [0.55, 0.62, 0.5], [0.8, 0.5, 0.3]],
     timber: [[0.46, 0.33, 0.22], [0.54, 0.4, 0.27], [0.4, 0.29, 0.2], [0.86, 0.82, 0.72], [0.6, 0.46, 0.32]],
-    plaster: [[0.93, 0.92, 0.88], [0.88, 0.86, 0.8], [0.9, 0.85, 0.75]],
-    tile: [[0.28, 0.3, 0.34], [0.34, 0.33, 0.33], [0.24, 0.27, 0.3], [0.38, 0.27, 0.2], [0.22, 0.32, 0.3]],
+    plaster: [[0.93, 0.92, 0.88], [0.88, 0.86, 0.8], [0.9, 0.85, 0.75], [0.86, 0.78, 0.64], [0.62, 0.48, 0.34], [0.78, 0.7, 0.58], [0.82, 0.74, 0.7]],
+    tile: [[0.2, 0.21, 0.25], [0.26, 0.25, 0.25], [0.18, 0.2, 0.24], [0.32, 0.21, 0.15], [0.17, 0.25, 0.24], [0.4, 0.18, 0.14]],
     earth: [[0.78, 0.68, 0.52], [0.7, 0.6, 0.46], [0.82, 0.74, 0.6], [0.66, 0.56, 0.42]],
     farmRoof: [[0.55, 0.45, 0.3], [0.62, 0.5, 0.32], [0.45, 0.36, 0.26], [0.7, 0.3, 0.18]],
   };
@@ -966,7 +970,7 @@
     L.cx = L.cy = L.cz = 0;
     L.qAt = (x, z, y) => { const d = Math.hypot(x - L.cx, z - L.cz, (y || 0) - L.cy); return d < 1500 ? 1 : d < 3000 ? 0.5 : d < 8000 ? 0 : -1; };
     L.q = (n) => L.qAt(n.x, n.z, n.y);
-    const R = rng(2024), GY0 = D.GY;
+    const R = rng(2024), GY0 = D.GY; // seeded: the same village for everyone
     const pick = (a) => a[Math.floor(R() * a.length)];
     /* ---- figures ---- */
     const box = (w, h, d, ty) => { const g = new THREE.BoxGeometry(w * FIG, h * FIG, d * FIG); g.translate(0, ty * FIG, 0); return g; };
@@ -1467,7 +1471,6 @@
     e.yaw = a + Math.PI; e.busy = L.t + 0.55;
     return true;
   }
-  const _later = [];
   function later(L, dt, type, a, b, dmg, kind) { (L.events || (L.events = [])).push({ t: L.t + dt, type, a, b, dmg, kind }); }
 
   /* ---- projectiles ---- */
@@ -1563,8 +1566,8 @@
         if (b.on && !b.ending) on++;
       }
       if (L.battles.length > 40) L.battles = L.battles.filter((b) => b.on);
-      if (on < 6 && L.t >= (L.nextStart || 0)) { if (startBattle(L, cx, cz)) L.nextStart = L.t + (on < 4 ? 0.5 : 2 + C.R() * 4); }
-      L.active = on;
+      for (let k = 0; k < 2 && on < 7 && (on < 5 || L.t >= (L.nextStart || 0)); k++) { if (!startBattle(L, cx, cz)) break; on++; L.nextStart = L.t + 2 + C.R() * 4; }
+      L.active = on; if (L.t > 6) L.minActive = Math.min(L.minActive == null ? 99 : L.minActive, on);
     }
     // timed events
     if (L.events) for (let i = L.events.length - 1; i >= 0; i--) { const ev = L.events[i]; if (L.t < ev.t) continue; L.events.splice(i, 1);
@@ -1612,7 +1615,7 @@
       FX.update(dt, cam, _v1.set(cx, cy, cz));
       // flickering bolts re-jag every frame
       for (const o of FX.ribbons) if (o.flick) { const f = o.flick; if (C.R() < 0.5) FX.jag(o, f.ax, f.ay, f.az, f.bx, f.by, f.bz, f.k, f.amp); }
-    }
+    } else FX.update(dt, cam, _v1.set(cx, cy, cz)); // logic-only steps still age the effects
   }
   const AURA = [[1, 0.45, 0.12], [0.3, 0.6, 1], [0.75, 0.85, 1], [0.45, 0.95, 0.6], [0.9, 0.7, 0.3]];
   function fighterFx(L, n, dt) {
@@ -1737,9 +1740,10 @@
   /** Test hook: run the villagers' logic for a while without drawing (steps of dt seconds), seen from cam. */
   V.lifeSim = function (sec, step, cam) { if (!T.life) return null; const st = step || 0.1; for (let t = 0; t < sec; t += st) lifeUpdate(T.life, cam || RJ.camera, st, false); return V.lifeReport(); };
   /** Test hook: make a standing fighter with a live opponent use a given art now; returns where it happens. */
-  V.lifeCast = function (kind) {
+  V.lifeCast = function (kind, who) {
     const L = T.life; if (!L) return null;
-    const n = L.npcs.find((f) => f.on && f.role === ROLE.FIGHT && f.hp > 0 && !f.exiting && f.battle && !f.battle.ending && f.battle.teams[1 - f.team].some((e) => e.on && e.hp > 0));
+    const ok = (f) => f && f.on && f.role === ROLE.FIGHT && f.hp > 0 && !f.exiting && f.battle && !f.battle.ending && f.battle.teams[1 - f.team].some((e) => e.on && e.hp > 0);
+    const n = ok(who) ? who : L.npcs.find(ok);
     if (!n) return null;
     const e = n.battle.teams[1 - n.team].find((f) => f.on && f.hp > 0); n.target = e; n.busy = 0; n.pending = null;
     if (kind === "logswap") { e.swapCd = 0; const r = L.ctx.R; L.ctx.R = () => 0.01; hit(L, e, n, 1, "melee"); L.ctx.R = r; }
@@ -1750,7 +1754,7 @@
   V.lifeReport = function () {
     const L = T.life; if (!L) return null;
     const by = {}; for (const n of L.npcs) if (n.on) { const k = ROLE_NAMES[n.role]; by[k] = (by[k] || 0) + 1; }
-    return { roles: by, battles: L.battles.filter((b) => b.on && !b.ending).length, battlesTotal: L.battleSeq || 0, techs: L.techCount, watchdog: L.watchdog, maxStuck: +L.maxStuck.toFixed(2), stuckWho: L.stuckWho ? ROLE_NAMES[L.stuckWho.role] + "/" + L.stuckWho.pose : null, curStuck: +(L.curStuck || 0).toFixed(2), below: L.below, tiers: L.tierCount, fx: { glow: L.fx.glow.n, smoke: L.fx.smoke.n, ribbons: L.fx.ribbons.length, rings: L.fx.rings.length }, stats: L.stats, t: +L.t.toFixed(1) };
+    return { roles: by, battles: L.battles.filter((b) => b.on && !b.ending).length, minBattles: L.minActive, battlesTotal: L.battleSeq || 0, techs: L.techCount, watchdog: L.watchdog, maxStuck: +L.maxStuck.toFixed(2), stuckWho: L.stuckWho ? ROLE_NAMES[L.stuckWho.role] + "/" + L.stuckWho.pose : null, curStuck: +(L.curStuck || 0).toFixed(2), below: L.below, tiers: L.tierCount, fx: { glow: L.fx.glow.n, smoke: L.fx.smoke.n, ribbons: L.fx.ribbons.length, rings: L.fx.rings.length }, stats: L.stats, t: +L.t.toFixed(1) };
   };
   /** Solid for aircraft: the land and everything built on it. */
   function townSolid(p) {
