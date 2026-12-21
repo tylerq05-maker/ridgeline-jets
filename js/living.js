@@ -259,6 +259,17 @@
   }
   L.solidAt = (p) => { const S = SOL.get(sk(p.x, p.z)); return !!S && K().inSolids(S, p); };
 
+  /** The Hidden Leaf Village stands on its own island: a corridor that would cross it bends round it instead. */
+  function aroundVillage(P) {
+    const vs = RJ.village && RJ.village.siteFor ? RJ.village.siteFor() : null, RV = 12500;
+    if (!vs || !P.some((p, i) => i && segDist(vs, P[i - 1], p) < RV)) return P;
+    const Q = [P[0]];
+    for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 800)); for (let k = 1; k <= n; k++) Q.push({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n }); }
+    for (let i = 1; i < Q.length - 1; i++) { const p = Q[i], dx = p.x - vs.x, dz = p.z - vs.z, d = Math.hypot(dx, dz) || 1; if (d < RV) { p.x = vs.x + (dx / d) * RV; p.z = vs.z + (dz / d) * RV; } }
+    for (let it = 0; it < 2; it++) for (let i = 1; i < Q.length - 1; i++) { const p = Q[i], dx = p.x - vs.x, dz = p.z - vs.z; if (Math.hypot(dx, dz) > RV + 3000) continue; const mx = (Q[i - 1].x + Q[i + 1].x) / 2, mz = (Q[i - 1].z + Q[i + 1].z) / 2, md = Math.hypot(mx - vs.x, mz - vs.z); if (md >= RV) { p.x = (p.x + mx) / 2; p.z = (p.z + mz) / 2; } }
+    return Q;
+  }
+  function segDist(c, a, b) { const vx = b.x - a.x, vz = b.z - a.z, L = vx * vx + vz * vz || 1; let t = ((c.x - a.x) * vx + (c.z - a.z) * vz) / L; t = t < 0 ? 0 : t > 1 ? 1 : t; return Math.hypot(c.x - a.x - vx * t, c.z - a.z - vz * t); }
   function buildCorridors() {
     const N = nodes(); if (N.length < 2) return;
     mats();
@@ -267,7 +278,7 @@
       // start and end where each city's metro ring meets the open country
       A.sx = A.x + ux * A.r * 0.92; A.sz = A.z + uz * A.r * 0.92; B.sx = B.x - ux * B.r * 0.92; B.sz = B.z - uz * B.r * 0.92;
       if (Math.hypot(B.sx - A.sx, B.sz - A.sz) < 1500 || D < A.r * 0.6 + B.r * 0.6) continue; // the cities already touch
-      const P = route(A, B, N) || [{ x: A.sx, z: A.sz }, { x: B.sx, z: B.sz }];
+      const P = aroundVillage(route(A, B, N) || [{ x: A.sx, z: A.sz }, { x: B.sx, z: B.sz }]);
       const road = profile(P, 30, { sea: 7, win: 330, grade: 0.05, lift: 1.2 });
       // the railway runs 45 m to the right of the motorway, with its own gentler profile (2.5 %)
       const PR = []; for (let i = 0; i < road.length; i += 4) { const p = road[i]; PR.push({ x: p.x + p.uz * 45, z: p.z - p.ux * 45 }); }
