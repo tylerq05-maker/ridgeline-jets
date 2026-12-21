@@ -162,10 +162,12 @@
     const win = Math.max(1, Math.round(o.win / STEP));
     // running sums for a fast moving average
     const cs = new Float64Array(S.length + 1); for (let i = 0; i < S.length; i++) cs[i + 1] = cs[i] + base[i];
-    for (let i = 0; i < S.length; i++) { const a = Math.max(0, i - win), b = Math.min(S.length, i + win + 1); S[i].y = (cs[b] - cs[a]) / (b - a); }
+    // smoothed, but never more than 45 m above the ground or sea: a nearby peak must not lift the deck into the sky
+    for (let i = 0; i < S.length; i++) { const a = Math.max(0, i - win), b = Math.min(S.length, i + win + 1); S[i].y = Math.min((cs[b] - cs[a]) / (b - a), base[i] + 45); }
+    // grade limit by lowering (cuts and tunnels into rising ground) rather than raising (stilts kilometres high)
     const gr = STEP * o.grade;
-    for (let i = 1; i < S.length; i++) S[i].y = Math.max(S[i].y, S[i - 1].y - gr);
-    for (let i = S.length - 2; i >= 0; i--) S[i].y = Math.max(S[i].y, S[i + 1].y - gr);
+    for (let i = 1; i < S.length; i++) S[i].y = Math.min(S[i].y, S[i - 1].y + gr);
+    for (let i = S.length - 2; i >= 0; i--) S[i].y = Math.min(S[i].y, S[i + 1].y + gr);
     for (const p of S) { p.y += o.lift; p.tun = p.g - p.y > 8; }
     // headings and right-hand normals
     for (let i = 0; i < S.length; i++) { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; S[i].ux = (b.x - a.x) / l; S[i].uz = (b.z - a.z) / l; }
