@@ -7,7 +7,7 @@
   "use strict";
   const V = (RJ.village = { ready: false });
   const URL = "assets/landmarks/leaf.glb", SIZE = 6000, GRID = 128, LOAD_R = 45000;
-  let site = null, loading = null, grid = null;
+  let site = null, loading = null, grid = null, lowWait = false;
 
   /** An open-ocean spot: deep water for 5 km all round, clear of the cities and the NYC / SF zones. */
   function findSite() {
@@ -29,9 +29,12 @@
     return site;
   }
 
-  function load() {
-    if (loading || !findSite() || !RJ.models || !RJ.models.load) return loading;
-    loading = RJ.models.load(URL, { low: true }).then(async (scene) => {
+  function load(urgent) { // urgent: the loading screen is waiting, so skip the models' low-priority hold-back
+    if ((loading && !(urgent && lowWait)) || !findSite() || !RJ.models || !RJ.models.load) return loading;
+    lowWait = !urgent; // an urgent call overtakes a load still parked behind the low-priority hold-back
+    loading = RJ.models.load(URL, { low: !urgent }).then(async (scene) => {
+      lowWait = false;
+      if (V.group) return; // the other (urgent or parked) load got there first
       const m = scene.clone(true);
       m.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3());
@@ -41,6 +44,7 @@
       g.scale.setScalar(s); g.position.set(site.x, -6, site.z); // its base just under the waves
       g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; o.frustumCulled = true; if (RJ.models.litMesh) RJ.models.litMesh(o); } }); // the file is unlit
       if (RJ.warmUp) await RJ.warmUp(g); // shaders and textures ready before it appears: no hitch mid-flight
+      if (V.group) return;
       RJ.world.scene.add(g);
       g.updateMatrixWorld(true);
       // coarse height grid (world metres) for collisions
@@ -56,7 +60,7 @@
       });
       grid = { H, half, cs };
       V.group = g; V.ready = true; V.top = box.max.y * s - 6;
-      V.dragonP = perchDragon();
+      V.dragonP = perchDragon(urgent);
     }).catch((e) => console.warn("Hidden Leaf Village unavailable", e && e.message ? e.message : e));
     return loading;
   }
@@ -64,17 +68,19 @@
   /* The black dragon ("Black Dragon with Idle Animation" by 3DHaupt, CC BY-NC 4.0): perched huge on the highest
      point of the village's cliff, playing its own idle animation. */
   let mixer = null, last = 0;
-  function perchDragon() {
+  function perchDragon(urgent) {
     let k = 0; for (let i = 1; i < grid.H.length; i++) if (grid.H[i] > grid.H[k]) k = i;
     const x = site.x - grid.half + ((k % GRID) + 0.5) * grid.cs, z = site.z - grid.half + (Math.floor(k / GRID) + 0.5) * grid.cs, y = grid.H[k];
-    return RJ.models.load("assets/landmarks/dragon.glb", { low: true }).then(async (scene) => {
+    return RJ.models.load("assets/landmarks/dragon.glb", { low: !urgent }).then(async (scene) => {
       const d = scene; // used once: the skinned mesh keeps its own skeleton
       d.updateMatrixWorld(true);
       const b = new THREE.Box3().setFromObject(d), sz = b.getSize(new THREE.Vector3()), s = 220 / Math.max(sz.x, sz.z);
       const g = new THREE.Group(); g.add(d); d.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
       g.scale.setScalar(s); g.position.set(x, y - 4, z); g.rotation.y = Math.atan2(x - site.x, z - site.z) + Math.PI; // facing out to sea
       d.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
+      if (V.dragon) return;
       if (RJ.warmUp) await RJ.warmUp(g);
+      if (V.dragon) return;
       RJ.world.scene.add(g); V.dragon = g;
       if (scene.animations && scene.animations.length) { mixer = new THREE.AnimationMixer(d); mixer.clipAction(scene.animations[0]).play(); }
     }).catch((e) => console.warn("Dragon unavailable", e && e.message ? e.message : e));
@@ -90,7 +96,7 @@
    *  so neither streams in mid-flight. Resolves when both are in the scene (or straight away when out of range). */
   V.preload = function (x, z) {
     const s = findSite(); if (!s || Math.hypot(x - s.x, z - s.z) > LOAD_R) return Promise.resolve();
-    const p = load(); if (!p) return Promise.resolve();
+    const p = load(true); if (!p) return Promise.resolve();
     return p.then(() => V.dragonP);
   };
   /** Solid ground for aircraft (flight.js). */
