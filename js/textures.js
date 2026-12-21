@@ -48,10 +48,11 @@
   const TRI = "vec3 rjTri(sampler2D t, vec3 p, vec3 w) { return texture2D(t, p.zy).rgb * w.x + texture2D(t, p.xz).rgb * w.y + texture2D(t, p.xy).rgb * w.z; }\n" +
     "vec3 rjTriN(sampler2D t, vec3 p, vec3 w, vec3 sg) { vec2 a = texture2D(t, p.zy).rg * 2.0 - 1.0, b = texture2D(t, p.xz).rg * 2.0 - 1.0, c = texture2D(t, p.xy).rg * 2.0 - 1.0;\n" +
     "  return vec3(0.0, a.y, a.x * sg.x) * w.x + vec3(b.x, 0.0, b.y * sg.y) * w.y + vec3(c.x * sg.z, c.y, 0.0) * w.z; }\n";
+  T.hq = { value: 0 }; // 1 on High / Ultra (world.setQuality): extra far-rock layer
   T.terrain = function (sh) {
-    T.load(); bind(sh, TERR);
+    T.load(); bind(sh, TERR); sh.uniforms.rjHQ = T.hq;
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\n" + decl(TERR) + DET + TRI)
+      .replace("#include <common>", "#include <common>\nuniform float rjHQ;\n" + decl(TERR) + DET + TRI)
       .replace("#include <roughnessmap_fragment>", [
         "float rjFar = 1.0 - smoothstep(2500.0, 14000.0, vVD);",
         // close-up layer: within a few hundred metres the ground gets a second, much finer grain (a few metres per tile)
@@ -82,8 +83,9 @@
         // streaks fade out) and partly the local biome tint (so cliffs still sit in their landscape)
         "vec3 rjC1 = rjTri(rjT_cliff_albedo, vWP / 24.0, rjTW), rjC2 = rjTri(rjT_cliff_albedo, vWP / 95.0 + 0.37, rjTW), rjC3 = rjTri(rjT_rock_albedo, vWP / 420.0 + 0.71, rjTW) / rjM_rock_albedo;",
         // far faces: the 420 m layer blended with a 1.3 km one at a different phase and softened, so whole mountainsides
-        // don't show a quilt of repeated tiles
-        "if (rjFade < 0.999) { vec3 rjC4 = rjTri(rjT_cliff_albedo, vWP / 1310.0 + 0.23, rjTW) / rjM_cliff_albedo; rjC3 = mix(rjC3, mix(rjC3, rjC4, 0.5), 1.0 - rjFade); rjC3 = mix(vec3(1.0), rjC3, 1.0 - 0.35 * smoothstep(2000.0, 9000.0, vVD)); }",
+        // don't show a quilt of repeated tiles (High / Ultra)
+        "if (rjFade < 0.999 && rjHQ > 0.5) { vec3 rjC4 = rjTri(rjT_cliff_albedo, vWP / 1310.0 + 0.23, rjTW) / rjM_cliff_albedo; rjC3 = mix(rjC3, mix(rjC3, rjC4, 0.5), 1.0 - rjFade); }",
+        "rjC3 = mix(vec3(1.0), rjC3, 1.0 - 0.35 * smoothstep(2000.0, 9000.0, vVD));",
         "vec3 rjCl3 = mix(rjC3, mix(rjC2, rjC1, 0.55) / rjM_cliff_albedo, rjFade * 0.85 + 0.15 * (1.0 - smoothstep(1500.0, 5000.0, vVD)));",
         "float rjLm = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));",
         "vec3 rjRockBase = mix(vec3(rjLm) * vec3(1.08, 1.0, 0.88), vec3(0.43, 0.4, 0.355) * (0.82 + 0.36 * rjMac), 0.6);",

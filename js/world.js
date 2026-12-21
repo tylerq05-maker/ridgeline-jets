@@ -156,6 +156,7 @@
     }
     W.terrainMat = W.Q.std ? W.terrainStd : W.terrainLam;
     W.terrainMat.needsUpdate = true;
+    if (RJ.tex && RJ.tex.hq) RJ.tex.hq.value = q === "high" || q === "ultra" ? 1 : 0;
     resetChunks(); W.far.center = null;
     if (W.skyMesh) W.skyMesh.scale.setScalar(W.viewRange * 0.92);
     if (W.camera) { W.camera.far = W.viewRange * 1.05 + 2000; W.camera.updateProjectionMatrix(); }
