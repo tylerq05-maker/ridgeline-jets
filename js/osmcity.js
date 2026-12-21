@@ -43,7 +43,10 @@
     OSM.status[id] = "loading";
     const t0 = performance.now();
     const p = Promise.all([fetch(OSM.base + id + ".json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
-      fetch(OSM.base + id + ".bin").then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })])
+      // hosts that won't serve .bin (the Claude app) get a base64 text copy: <city>.bin.b64.txt
+      fetch(OSM.base + id + ".bin").then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .catch(() => fetch(OSM.base + id + ".bin.b64.txt").then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); })
+          .then((t) => { const b = atob(t.trim()), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; }))])
       .then(([meta, buf]) => { OSM.status[id] = "ready"; const d = { meta, U: new Uint16Array(buf), I: new Int16Array(buf), bytes: buf.byteLength, ms: Math.round(performance.now() - t0) }; OSM.files[id] = d; return d; })
       .catch((e) => { OSM.status[id] = "failed"; console.warn("OSM data for " + id + " failed to load; keeping the procedural city", e); throw e; });
     OSM.files[id] = p;

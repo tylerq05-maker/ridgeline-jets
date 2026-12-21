@@ -95,6 +95,34 @@ sites. Sixth Avenue's centreline is now clear of buildings from 52nd to 30th Str
 * New York's street furniture (lights, signals, trees, parked cars) is skipped where it would stand inside a
   real building.
 
+## Measurements (headless Chromium, SwiftShader software GL, 1280×720, Medium)
+
+Software rendering takes 1–5 s per frame, so whole-frame timings say little; draw calls, triangles and OSM's own
+CPU time per frame are the useful numbers. Whole frame = every pass, shadows included.
+
+| View (New York) | Original: calls / triangles | OSM: calls / triangles | OSM layer alone |
+|---|---|---|---|
+| Street level, Sixth Ave, 55 m | 1 524 / 6.70 M | 1 538 / 5.57 M | 96 calls / 0.66 M tris |
+| Overview, 2.2 km up | 1 650 / 5.66 M | 1 580 / 4.13 M | 67 / 0.17 M |
+| Downtown, 180 m | 1 483 / 5.78 M | 1 433 / 5.31 M | 92 / 0.31 M |
+
+Tokyo (original procedural city vs OSM): 10.4 M vs 8.2 M triangles from 1 km out, 10.7 M vs 8.4 M at street level.
+
+OSM streaming cost per frame while flying low up Manhattan from a cold start: 3.4 ms on average, 4.3 ms worst
+(budget 3 ms plus hand-over). In forced full builds (screenshots) single steps of 20–30 ms still occurred on this
+heavily loaded machine; these are likely large-array growth / garbage collection and are not measured on a real GPU.
+
+Race gates checked against the real buildings (none inside, none within 15 m): Tokyo 19, Dubai 18, Rio 17,
+SF Bay Run 9, Chicago 19, Tampa 18; the New York Skyline Run gates go through `clearPoints`.
+
+Before/after sheets: `nyc.jpg`, `sf.jpg`, `tokyo.jpg`, `dubai.jpg`, `rio.jpg`, `hk.jpg`, `chicago.jpg`, `tampa.jpg`.
+
+## Claude app (artifact) build
+
+Same code and data. The artifact host does not serve `.bin`, so it carries `<city>.bin.b64.txt` copies (10.6 MB in
+all) and `osmcity.js` falls back to them. Checked locally on three.js r128 (no shader or script errors, New York
+built).
+
 ## Limitations
 
 * Heights: New York has a real height on 94 % of buildings; Tokyo (85 %) and Dubai (86 %) rely mostly on
@@ -103,5 +131,7 @@ sites. Sixth Avenue's centreline is now clear of buildings from 52nd to 30th Str
 * Bridges, elevated highways and tunnels from OSM are not drawn (the game's own bridges remain).
 * The procedural cities' coastlines are generated, so the real waterfront only approximately meets the game's
   sea; buildings that would stand in the game's water or on its hills are dropped.
+* Chicago and Tampa cover only their downtowns (9.7 and 6.5 km²); the procedural towers still fill the rest.
+* Where OSM buildings are dropped (water, hills, landmark sites) the paved core can look empty.
 * The game's own street-grid traffic and the cities' elevated rail lines avoid the OSM cores, so those cores have
   less street traffic than before.
