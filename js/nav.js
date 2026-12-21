@@ -61,55 +61,93 @@
   const toWorld = (sx, sy) => ({ x: view.cx + (sx - innerWidth / 2) * mpp(), z: view.cz + (sy - innerHeight / 2) * mpp() });
   const toScreen = (x, z) => ({ x: innerWidth / 2 + (x - view.cx) / mpp(), y: innerHeight / 2 + (z - view.cz) / mpp() });
 
-  /* ---------------- terrain image: sampled progressively so opening the map never stalls a frame ---------------- */
+  /* ---------------- terrain image: sampled progressively so opening the map never stalls a frame ----------------
+     Two passes: a coarse image appears at once, then a sharp one (about 3x finer) fills in over it a few rows a frame.
+     Colours follow the world's own fields: forest, desert, canyon rock, bare cliffs, snow and ice, shallow and deep
+     water, with relief shading lit from the north-west and crisp coastlines. */
+  let coarse = null, fine = null, fineCv = null, fineCtx = null;
+  function makeJob(gw, cvs, c2) {
+    const gh = Math.max(1, Math.round(gw * innerHeight / innerWidth)), step = mpp() * innerWidth / gw;
+    cvs.width = gw; cvs.height = gh;
+    return { gw, gh, step, x0: view.cx - innerWidth / 2 * mpp(), z0: view.cz - innerHeight / 2 * mpp(), row: 0, done: 0,
+      F: new Array(gw * (gh + 1)), img: c2.createImageData(gw, gh), cv: cvs, cx: c2 };
+  }
   function requestTerrain() {
-    const gw = Math.round(RJ.clamp(innerWidth / 4, 120, 320)), gh = Math.round(gw * innerHeight / innerWidth);
-    const m = mpp() * innerWidth / gw;
-    job = { gw, gh, x0: view.cx - innerWidth / 2 * mpp(), z0: view.cz - innerHeight / 2 * mpp(), step: m, row: 0, H: new Float32Array(gw * gh), wet: new Uint8Array(gw * gh), snapshot: { ...view } };
-    terr.width = gw; terr.height = gh;
-    job.img = tctx.createImageData(gw, gh);
+    if (!fineCv) { fineCv = document.createElement("canvas"); fineCtx = fineCv.getContext("2d"); }
+    coarse = makeJob(Math.round(RJ.clamp(innerWidth / 4, 120, 320)), terr, tctx);
+    fine = null; job = coarse;
+  }
+  const mix = (c, d, t) => { c[0] += (d[0] - c[0]) * t; c[1] += (d[1] - c[1]) * t; c[2] += (d[2] - c[2]) * t; };
+  const C = { grass: [98, 132, 70], lush: [70, 118, 58], forest: [38, 72, 40], dry: [196, 170, 118], canyon: [176, 104, 70],
+    rock: [124, 116, 108], dark: [78, 72, 68], snow: [240, 244, 250], ice: [214, 232, 246], city: [150, 148, 144], sand: [214, 200, 156],
+    shallow: [70, 168, 178], sea: [34, 90, 140], deep: [14, 40, 84], lake: [48, 112, 150] };
+  function colour(J, i, j) {
+    const gw = J.gw, F = J.F, f = F[j * gw + i];
+    const fl = F[j * gw + Math.max(0, i - 1)], fr = F[j * gw + Math.min(gw - 1, i + 1)];
+    const fu = F[Math.max(0, j - 1) * gw + i], fd = F[(j + 1) * gw + i] || f;
+    const dx = (fr.h - fl.h) / (2 * J.step), dz = (fd.h - fu.h) / (2 * J.step), slope = Math.hypot(dx, dz);
+    const c = [0, 0, 0];
+    if (f.wet) {
+      if (f.lake) { c[0] = C.lake[0]; c[1] = C.lake[1]; c[2] = C.lake[2]; }
+      else { const d = RJ.clamp(-f.h / 900, 0, 1); c[0] = C.shallow[0]; c[1] = C.shallow[1]; c[2] = C.shallow[2]; mix(c, C.sea, RJ.smooth(0.0, 0.12, d)); mix(c, C.deep, RJ.smooth(0.15, 1, d)); }
+      // coastline: a fine dark edge where water meets land
+      if (!fl.wet || !fr.wet || !fu.wet || !fd.wet) { c[0] *= 0.62; c[1] *= 0.66; c[2] *= 0.7; }
+      return c;
+    }
+    c[0] = C.grass[0]; c[1] = C.grass[1]; c[2] = C.grass[2];
+    mix(c, C.lush, RJ.clamp(f.forest * 0.6, 0, 1));
+    mix(c, C.dry, RJ.clamp(f.dry * 1.3, 0, 1));
+    mix(c, C.forest, RJ.clamp((f.forest - 0.25) * 1.4, 0, 0.9) * (1 - RJ.smooth(1900, 2400, f.h)));
+    mix(c, C.canyon, RJ.clamp(f.canyon, 0, 1) * 0.8);
+    if (f.h < 6) mix(c, C.sand, 0.55);
+    mix(c, C.rock, RJ.clamp(RJ.smooth(0.35, 0.9, slope) + RJ.smooth(2100, 2900, f.h) * 0.7 + (f.rocky || 0) * 0.3, 0, 1));
+    mix(c, C.dark, RJ.clamp(f.ash, 0, 1) * 0.85 + RJ.smooth(1.1, 2.2, slope) * 0.2);
+    const snow = Math.max(RJ.smooth(2500, 3300, f.h), f.snowZ * RJ.smooth(400, 1400, f.h), f.glac || 0) * (1 - RJ.smooth(0.7, 1.25, slope));
+    mix(c, f.glac > 0.5 ? C.ice : C.snow, RJ.clamp(snow, 0, 1));
+    mix(c, C.city, RJ.clamp(Math.max(f.urban || 0, f.nyc || 0, f.sf || 0), 0, 1) * 0.75);
+    // relief: lit from the north-west, exaggerated a little when zoomed out so ranges still read
+    const ex = RJ.clamp(J.step / 60, 1.2, 4), nx = -dx * ex, nz = -dz * ex, nl = Math.hypot(nx, 1, nz);
+    const lit = (nx * -0.55 + 1 * 0.62 + nz * -0.55) / nl / 0.62;
+    const sh = RJ.clamp(0.52 + 0.55 * lit, 0.5, 1.25);
+    c[0] *= sh; c[1] *= sh; c[2] *= sh;
+    return c;
+  }
+  function sampleRow(J, j) {
+    const gen = RJ.world.gen, z = J.z0 + (j + 0.5) * J.step;
+    for (let i = 0; i < J.gw; i++) {
+      const f = gen.fields(J.x0 + (i + 0.5) * J.step, z);
+      J.F[j * J.gw + i] = { h: f.h, wet: f.h < 0.5 || (f.wl > -1e8 && f.wl > f.h) ? 1 : 0, lake: f.h >= 0.5 && f.wl > -1e8 && f.wl > f.h,
+        forest: f.forest, dry: f.dry, canyon: f.canyon, ash: f.ash, snowZ: f.snowZ, glac: f.glac, rocky: f.rocky, urban: f.urban, nyc: f.nyc, sf: f.sf };
+    }
   }
   function workTerrain(budget) {
-    if (!job || job.row >= job.gh) return;
-    const gen = RJ.world.gen, t0 = performance.now();
-    const { gw, gh, H, wet, img } = job;
-    while (job.row < gh && performance.now() - t0 < budget) {
-      const j = job.row, z = job.z0 + (j + 0.5) * job.step;
-      for (let i = 0; i < gw; i++) {
-        const f = gen.fields(job.x0 + (i + 0.5) * job.step, z);
-        H[j * gw + i] = f.h; wet[j * gw + i] = f.h < 0.5 || (f.wl > -1e8 && f.wl > f.h) ? 1 : 0;
-        f._snow = f.snowZ;
-        job.dry = job.dry || new Float32Array(gw * gh); job.dry[j * gw + i] = f.dry;
+    const t0 = performance.now();
+    while (performance.now() - t0 < budget) {
+      const J = job; if (!J) return;
+      if (J.row < J.gh) { sampleRow(J, J.row); J.row++; }
+      // colour the row above once its lower neighbour exists (central differences for the shading)
+      while (J.done < J.gh && (J.done < J.row - 1 || J.row >= J.gh)) {
+        const j = J.done, d = J.img.data;
+        for (let i = 0; i < J.gw; i++) { const c = colour(J, i, j), o = (j * J.gw + i) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; }
+        J.done++;
       }
-      // colour this row now that its heights (and the row above) exist
-      for (let i = 0; i < gw; i++) {
-        const k = j * gw + i, h = H[k], o = k * 4;
-        const hl = H[j * gw + Math.max(0, i - 1)], hu = j > 0 ? H[k - gw] : h;
-        const shade = RJ.clamp(1 + ((hl - h) + (hu - h)) / Math.max(job.step, 1) * 1.6, 0.45, 1.35);
-        let r, g, b;
-        if (wet[k]) { const dpt = RJ.clamp(-h / 600, 0, 1); r = 40 - dpt * 20; g = 92 - dpt * 40; b = 140 - dpt * 40; }
-        else {
-          const dry = job.dry[k];
-          const lowC = [80 + dry * 110, 118 + dry * 40, 62 + dry * 10];
-          const t1 = RJ.smooth(300, 2200, h), t2 = RJ.smooth(2600, 3600, h);
-          r = lowC[0] + (128 - lowC[0]) * t1; g = lowC[1] + (120 - lowC[1]) * t1; b = lowC[2] + (110 - lowC[2]) * t1;
-          r += (238 - r) * t2; g += (242 - g) * t2; b += (248 - b) * t2;
-          r *= shade; g *= shade; b *= shade;
-        }
-        img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255;
+      if (J.done >= J.gh) {
+        J.cx.putImageData(J.img, 0, 0); J.put = J.done;
+        if (J === coarse && !fine) { fine = makeJob(Math.round(RJ.clamp(innerWidth / 1.4, 320, 1100)), fineCv, fineCtx); job = fine; }
+        else { job = null; return; }
       }
-      job.row++;
     }
-    tctx.putImageData(img, 0, 0);
+    if (job && job.done > (job.put || 0)) { job.cx.putImageData(job.img, 0, 0, 0, job.put || 0, job.gw, job.done - (job.put || 0)); job.put = job.done; }
   }
 
   function draw() {
     const W = innerWidth, H = innerHeight;
     ctx.fillStyle = "#0b1016"; ctx.fillRect(0, 0, W, H);
-    if (job) {
-      const a = toScreen(job.x0, job.z0), s = job.step / mpp();
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(terr, a.x, a.y, job.gw * s, job.gh * s);
+    ctx.imageSmoothingEnabled = true;
+    for (const J of [coarse, fine]) {
+      if (!J || !J.done) continue;
+      const a = toScreen(J.x0, J.z0), k = J.step / mpp();
+      ctx.drawImage(J.cv, 0, 0, J.gw, J.done, a.x, a.y, J.gw * k, J.done * k);
     }
     // grid every 10 miles (or 2 when zoomed in)
     const gs = view.span > 150000 ? 50 * MI : view.span > 30000 ? 10 * MI : 2 * MI;
@@ -119,15 +157,29 @@
     for (let x = Math.ceil(tl.x / gs) * gs; x < br.x; x += gs) { const p = toScreen(x, 0); ctx.moveTo(p.x, 0); ctx.lineTo(p.x, H); }
     for (let z = Math.ceil(tl.z / gs) * gs; z < br.z; z += gs) { const p = toScreen(0, z); ctx.moveTo(0, p.y); ctx.lineTo(W, p.y); }
     ctx.stroke();
-    // landmarks
-    ctx.font = "12px system-ui, sans-serif"; ctx.textAlign = "left";
+    // landmarks: cities first and larger, outlined labels, and no label drawn over another
+    const marks = [], apNames = new Set(RJ.airports && RJ.airports.all ? RJ.airports.all().map((ap) => ap.name) : []);
     for (const lm of (RJ.atlas && RJ.atlas.list) || []) {
       const mk = lm.marker || (lm.s && { x: lm.s.x, z: lm.s.z });
-      if (!mk || !lm.def) continue;
+      if (!mk || !lm.def || apNames.has(lm.def.name)) continue; // airports draw their own symbol and name
       const p = toScreen(mk.x, mk.z);
-      if (p.x < -50 || p.y < -50 || p.x > W + 50 || p.y > H + 50) continue;
-      ctx.fillStyle = "#ffd27a"; ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillText(lm.def.name, p.x + 8, p.y + 5); ctx.fillStyle = "#fff4dc"; ctx.fillText(lm.def.name, p.x + 7, p.y + 4);
+      if (p.x < -60 || p.y < -60 || p.x > W + 60 || p.y > H + 60) continue;
+      marks.push({ p, name: lm.def.name, big: lm.def.icon === "city" || /city|york|francisco|village/i.test(lm.def.name) });
+    }
+    marks.sort((m1, m2) => m2.big - m1.big);
+    const boxes = [], hit = (r) => boxes.some((q) => r.x < q.x + q.w && r.x + r.w > q.x && r.y < q.y + q.h && r.y + r.h > q.y);
+    ctx.textAlign = "left"; ctx.lineJoin = "round";
+    for (const m of marks) {
+      const fs = m.big ? 15 : 12;
+      ctx.font = `${m.big ? 700 : 600} ${fs}px system-ui, sans-serif`;
+      const w = ctx.measureText(m.name).width, r = { x: m.p.x + 8, y: m.p.y - fs * 0.75, w: w + 4, h: fs + 4 };
+      // the dot always shows; the name only where there's room for it
+      ctx.fillStyle = m.big ? "#ffcf5a" : "#ffe3a3"; ctx.strokeStyle = "rgba(10,8,4,0.85)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(m.p.x, m.p.y, m.big ? 5.5 : 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (hit(r)) continue;
+      boxes.push(r);
+      ctx.lineWidth = 3.5; ctx.strokeStyle = "rgba(8,12,16,0.85)"; ctx.strokeText(m.name, m.p.x + 9, m.p.y + fs * 0.35);
+      ctx.fillStyle = m.big ? "#fff6dc" : "#f2ead8"; ctx.fillText(m.name, m.p.x + 9, m.p.y + fs * 0.35);
     }
     if (RJ.airports) RJ.airports.mapDraw(ctx, toScreen, mpp(), W, H);
     const pl = player();
@@ -148,8 +200,16 @@
     }
     // scale bar
     const bar = gs / mpp();
-    ctx.fillStyle = "#e8f2ff"; ctx.fillRect(20, H - 30, bar, 3);
-    ctx.font = "12px system-ui, sans-serif"; ctx.fillText(`${Math.round(gs / MI)} mi`, 20, H - 38);
+    ctx.fillStyle = "rgba(8,12,16,0.6)"; ctx.fillRect(12, H - 52, bar + 16, 34);
+    ctx.fillStyle = "#e8f2ff"; ctx.fillRect(20, H - 28, bar, 3); ctx.fillRect(20, H - 33, 2, 8); ctx.fillRect(20 + bar - 2, H - 33, 2, 8);
+    ctx.font = "600 12px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.fillText(`${Math.round(gs / MI)} mi`, 20, H - 38);
+    // north arrow
+    ctx.save(); ctx.translate(W - 34, 78);
+    ctx.fillStyle = "rgba(8,12,16,0.6)"; ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ff6a5a"; ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(6, 2); ctx.lineTo(-6, 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#e8f2ff"; ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(6, 2); ctx.lineTo(-6, 2); ctx.closePath(); ctx.fill();
+    ctx.font = "700 10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText("N", 0, -22 + 30 - 30);
+    ctx.restore(); ctx.textAlign = "left";
     $("map-info").textContent = info(pl);
     $("map-ap").textContent = `AUTOPILOT: ${N.auto ? "ON" : "OFF"}`;
     $("map-ap").classList.toggle("on", N.auto);
@@ -169,6 +229,7 @@
     return `Waypoint ${fmtD(w.d)} · bearing ${String(Math.round(w.brg)).padStart(3, "0")}° · ETA ${fmtT(w.eta)} at ${Math.round(pl.speed * MPH)} mph`;
   }
 
+  N._work = (ms) => workTerrain(ms); N._busy = () => !!job; // tests: drive the map's sampling directly
   /* ---------------- API ---------------- */
   N.toggle = function (on) {
     build();
