@@ -1069,7 +1069,7 @@
     "    float f1 = float(i + 1) / 26.0; float t1 = tmin + (tmax - tmin) * f1 * f1; float ds = t1 - tp; float t = 0.5 * (tp + t1); tp = t1;",
     "    vec3 p = o + d * t; float h = length(p) - A_R0; float hr = exp(-h / 8000.0) * ds, hm = exp(-h / 1200.0) * ds;",
     "    oR += hr; oM += hm; oO += aOzo(h) * ds;",
-    "    vec2 l = aRsi(p, s, A_RA); float dl = l.y / 6.0; float lR = 0.0, lM = 0.0, lO = 0.0; float ok = 1.0;",
+    "    vec2 l = aRsi(p, s, A_RA); float dl = max(l.y, 0.0) / 6.0; float lR = 0.0, lM = 0.0, lO = 0.0; float ok = 1.0;",
     // the Earth's shadow has a soft edge (the sun is a disc and the air bends light round it)
     "    float b = dot(p, s); if (b < 0.0) ok = smoothstep(-9000.0, 9000.0, length(p - s * b) - A_R0);",
     "    if (ok > 0.0) for (int j = 0; j < 6; j++) { vec3 q = p + s * (dl * (float(j) + 0.5)); float hl = max(length(q) - A_R0, 0.0); lR += exp(-hl / 8000.0) * dl; lM += exp(-hl / 1200.0) * dl; lO += aOzo(hl) * dl; }",
@@ -1158,6 +1158,7 @@
         "", "void main(){ vec2 u = clamp((vU * 128.0 - 0.5) / 127.0, 0.0, 1.0); float az = u.x * 3.14159265, w = u.y * 2.0 - 1.0, el = clamp(sign(w) * w * w * 1.5708 + dip, -1.5707, 1.5707);",
         "  vec3 d = vec3(cos(az) * cos(el), sin(el), sin(az) * cos(el)), s = vec3(sqrt(max(1.0 - sy * sy, 0.0)), sy, 0.0);",
         "  vec3 c = atmos(alt, d, s, mieB, psi, gnd); float l = dot(c, vec3(0.3, 0.59, 0.11)) * X; c *= X / (1.0 + 0.42 * max(l - 0.45, 0.0));",
+        "  if (!(c.r + c.g + c.b < 6.0e4)) c = vec3(0.0);", // the table is read smoothly: one bad texel would show as a patch
         "  gl_FragColor = vec4(pow(max(c, 0.0), vec3(1.0 / 2.2)), 1.0); }"].join("\n")
     });
     const sc = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; sc.add(q);
@@ -1236,14 +1237,14 @@
         "    vec3 stc = mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.86, 0.68), smoothstep(0.55, 0.95, r.y));",
         "    vec3 st = stc * mag * smoothstep(0.115, 0.03, length(off)) * 2.2;",
         // the Milky Way: a mottled band with a dark rift, tilted across the sky
-        "    vec3 gp = vec3(0.42, 0.55, 0.72); float gl = dot(d, gp); vec3 gx = normalize(cross(gp, vec3(0.0, 1.0, 0.0))), gy = cross(gp, gx); vec2 mu = vec2(atan(dot(d, gx), dot(d, gy)) * 0.55, gl * 0.9);",
+        "    vec3 gp = vec3(0.42, 0.55, 0.72); float gl = dot(d, gp); vec3 gx = normalize(cross(gp, vec3(0.0, 1.0, 0.0))), gy = cross(gp, gx); vec2 mu = vec2(atan(dot(d, gx), dot(d, gy) + 1e-5) * 0.55, gl * 0.9);",
         "    vec4 m1 = texture2D(gNoise, mu * vec2(0.5, 1.0) + 0.2), m2 = texture2D(gNoise, mu * vec2(1.6, 3.0) + 0.6); float band = exp(-gl * gl * 26.0);",
         "    float rift = smoothstep(0.35, 0.75, m1.r * 0.6 + m2.g * 0.4) * exp(-pow(gl + 0.03 - (m1.g - 0.5) * 0.12, 2.0) * 240.0);",
         "    st += mix(vec3(0.20, 0.24, 0.36), vec3(0.36, 0.30, 0.28), m1.b) * band * (0.25 + 0.75 * m1.r * m2.r * 1.6) * (1.0 - rift * 0.85) * 0.55;",
         "    c += st * starVis * smoothstep(0.0, 0.22, h - skyDip + space * 0.2) * (1.0 - gray); }",
         // moon: a disc with maria, lit limb and a soft halo
         "  if (night > 0.01) { vec3 md = normalize(moonDir); float mc = dot(d, md), ma = acos(clamp(mc, -1.0, 1.0)) / 0.0125;",
-        "    if (ma < 1.0) { vec3 mx = normalize(cross(md, vec3(0.0, 1.0, 0.0))); vec2 mp = vec2(dot(d, mx), dot(d, cross(mx, md))) / 0.0125; float mr = texture2D(gNoise, mp * 0.13 + 0.4).r; c = mix(c, vec3(0.98, 0.97, 0.92) * (0.62 + 0.5 * smoothstep(0.25, 0.7, mr)) * (1.0 - 0.25 * ma * ma) * 1.35, smoothstep(1.0, 0.9, ma) * night * (1.0 - envPass * 0.7)); }",
+        "    if (ma < 1.0) { vec3 mx = normalize(cross(md, vec3(0.0, 1.0, 0.0)) + vec3(1e-5, 0.0, 0.0)); vec2 mp = vec2(dot(d, mx), dot(d, cross(mx, md))) / 0.0125; float mr = texture2D(gNoise, mp * 0.13 + 0.4).r; c = mix(c, vec3(0.98, 0.97, 0.92) * (0.62 + 0.5 * smoothstep(0.25, 0.7, mr)) * (1.0 - 0.25 * ma * ma) * 1.35, smoothstep(1.0, 0.9, ma) * night * (1.0 - envPass * 0.7)); }",
         "    c += (vec3(0.26, 0.31, 0.44) * exp(-max(ma - 1.0, 0.0) * 0.28) * 0.7 + vec3(0.05, 0.07, 0.12) * pow(max(mc, 0.0), 6.0)) * night * (1.0 - gray * 0.7); }",
         // high clouds, lit by the same sky: cirrus streaks combed by the wind, and altocumulus fields with real gaps
         "  if (h > 0.0 && alt < 9500.0) {",
@@ -1261,7 +1262,9 @@
         "      c = mix(c, mix(hc * 0.80, hc * 0.45 + vec3(0.60), sh) * lit + glow * (0.35 + 0.8 * sh) + sunCol * rim * 0.35, ac * 0.85); } }",
         "  c = mix(c, vec3(0.85, 0.88, 1.0), flash);",
         "  c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;",
-        "  gl_FragColor = linearToOutputTexel(vec4(c, 1.0));",
+        // the dither can take black below zero, and a bad pixel here would travel on into the reflections and the light
+        "  if (!(c.r + c.g + c.b < 6.0e4)) c = vec3(0.0);",
+        "  gl_FragColor = linearToOutputTexel(vec4(max(c, 0.0), 1.0));",
         "}"
       ].join("\n")
     });

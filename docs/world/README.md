@@ -52,6 +52,9 @@ Medium, Smooth and High: 2 or more runs each. Low: 3.
   969 → 1,037 from the end of lap one to the end of lap two.
 - three r170 (website) and r128 (Claude app) both render. The final r128 check used the app's own page and files: nine
   views at Medium and Low, the ninja village and three airport runways, no console errors.
+- **Broken pixels**: `tools/world/nan.js` looks for NaN, infinite and negative pixels in the sky (11 sun heights, 4
+  altitudes, 2 weathers, 8 directions) and in finished frames, and for see-through materials that make three.js draw the
+  scene twice. None found on r170 or r128, after guards were added where a graphics card may misbehave.
 - Not looked at in the new light: the beast arenas, and reflections on High and Ultra.
 
 ## Known limits

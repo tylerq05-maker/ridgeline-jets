@@ -156,6 +156,7 @@
         "  }",
         "  col = mix(col, flashCol, flash);",
         "  col *= exposure;",
+        "  if (!(col.r + col.g + col.b < 6.0e4)) col = vec3(0.0);", // an overflowed or NaN pixel stays one dark pixel
         "  col = tone(col);",
         "  float l = dot(col, vec3(0.2126, 0.7152, 0.0722));",
         "  col = mix(vec3(l), col, saturation);",

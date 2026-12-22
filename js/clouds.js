@@ -310,6 +310,7 @@
     "  float fm = dot(rd.xz, fogSunDir.xz) / max(length(rd.xz) * length(fogSunDir.xz), 0.001);",
     "  col = mix(col, (fogCol + (fogB + fogC * fm) * fm) * (1.0 - T), clamp(fogF, 0.0, 0.96));",
     "  float far = smoothstep(slab.w * 0.6, slab.w * 0.97, dist); col *= 1.0 - far; T = mix(T, 1.0, far);",
+    "  if (!(col.r + col.g + col.b + T < 6.0e4)) { col = vec3(0.0); T = 1.0; }", // never into the history
     "  gl_FragColor = vec4(col, T);",
     "}"
   ].join("\n");
@@ -342,7 +343,7 @@
     "  vec2 puv = cp.xy / cp.w * 0.5 + 0.5;",
     "  float ok = (cp.w > 0.0 && puv.x > 0.0 && puv.y > 0.0 && puv.x < 1.0 && puv.y < 1.0) ? histW : 0.0;",
     "  vec4 hist = clamp(texture2D(tHist, puv), mn, mx);",
-    "  gl_FragColor = mix(cur, hist, ok);",
+    "  cur = mix(cur, hist, ok); gl_FragColor = cur.r + cur.g + cur.b + cur.a < 6.0e4 ? cur : vec4(0.0, 0.0, 0.0, 1.0);",
     "}"
   ].join("\n");
   const COMPOSITE = [
