@@ -40,7 +40,7 @@
   /* The base map scatters rocky islets over this sea. Those under the village's own land would stick up through its streets,
    * so the moment the landmark sites are set, the footprint joins them as plain sea floor. It goes first in the list: every
    * other site still shapes its own ground on top. The spot itself is chosen before, on the untouched map. */
-  { const W = RJ.world, set = W && W.setSites; if (set) W.setSites = function (list) { set.call(W, list); let s = null; try { s = list && list.length ? findSite() : null; } catch (e) { /* planned later */ } if (s) set.call(W, [{ type: "flat", kind: "village", x: s.x, z: s.z, r: 8700, fall: 700, elev: -70 }].concat(list)); }; }
+  { const W = RJ.world, set = W && W.setSites; if (set) W.setSites = function (list) { set.call(W, list); let s = null; try { s = list && list.length ? findSite() : null; } catch (e) { /* planned later */ } if (s) set.call(W, [{ type: "flat", kind: "village", x: s.x, z: s.z, r: 8700, fall: 700, elev: -70 }, { type: "flat", kind: "village-gate", x: s.x + RJ.vland.FX * 9500 - RJ.vland.UX * 300, z: s.z + RJ.vland.FZ * 9500 - RJ.vland.UZ * 300, r: 550, fall: 450, elev: -60 }].concat(list)); }; }
 
   V.siteFor = () => { try { return findSite(); } catch (e) { return null; } };
   function load(urgent) { // urgent: the loading screen is waiting, so skip the models' low-priority hold-back
