@@ -1,4 +1,4 @@
-/* Ridgeline Jets — the giant castles: nine downloaded castles (Sketchfab, CC BY 4.0; credits in assets/CREDITS-A.md
+/* Ridgeline Jets — the giant castles: eight downloaded castles (Sketchfab, CC BY 4.0; credits in assets/CREDITS-A.md
  * and on the main menu) blown up to landmark scale, 500 m to 1.1 km tall, and scattered round the map as places of
  * their own. Highkeep (js/castle.js) is untouched.
  *
@@ -38,9 +38,6 @@
     { id: "tidewatch", lift: 1.6, name: "Tidewatch Sea Keep", sub: "A cliff fortress rising a kilometre out of the sea", kind: "sea", bear: 220,
       box: [-443.2, -93.4, -450.2, 439.7, 377.4, 465.9], g: -11, H: 1000,
       credit: { title: "Fantasy Sea Keep", author: "JesseL", url: SF_LINK + "fantasy-sea-keep-daa54937ce844ed390101fa9318843ba" } },
-    { id: "altavetta", apron: 0x7a7064, name: "Rocca Altavetta", sub: "A ruined hilltop rocca crowning a mountain", kind: "summit", bear: 260,
-      box: [-1.663, -0.315, -1.619, 2.378, 1.224, 1.577], g: 0.35, H: 850,
-      credit: { title: "Castle of Rocca Calascio", author: "333DDD", url: SF_LINK + "castle-of-rocca-calascio-a2c736d016994ca7b90561516ded119a" } },
     { id: "sunring", apron: 0x5b6040, name: "Sunring Fortress", sub: "A round Gothic castle on a forested hill", kind: "hill", bear: 300,
       box: [-23.85, 11.37, -26.65, 25.31, 28.55, 26.01], g: 18.9, H: 650,
       credit: { title: "Bellver castle", author: "333DDD", url: SF_LINK + "bellver-castle-70ef075a31ef44ac97bc1459baee7a18" } },
@@ -65,7 +62,7 @@
     const tokyo = RJ.cities && RJ.cities.sites && RJ.cities.sites.tokyo;
     const placed = [];
     // fixed ring-and-bearing search: identical on every machine
-    const order = ["tidewatch", "altavetta", "cranepeak", "hearthvale", "stormspire", "emberspire", "silverspire", "ironmoat", "sunring"];
+    const order = ["tidewatch", "cranepeak", "hearthvale", "stormspire", "emberspire", "silverspire", "ironmoat", "sunring"];
     for (const id of order) {
       const d = GC.DEFS.find((q) => q.id === id), R = d.R;
       const want = d.bear * Math.PI / 180;
@@ -242,7 +239,7 @@
     obj.traverse((m) => {
       if (!m.isMesh) return;
       m.castShadow = true; m.receiveShadow = true;
-      // unlit exports (Sunring, Altavetta) ignored the sun and glowed at night: give them real shading
+      // unlit exports (Sunring) ignored the sun and glowed at night: give them real shading
       if (RJ.models.litMesh) RJ.models.litMesh(m);
       const ms = Array.isArray(m.material) ? m.material : [m.material];
       for (const mt of ms) { if (!mt || mt.userData.gcLift) continue; mt.userData.gcLift = 1; if (mt.color) mt.color.multiplyScalar(lift); if (mt.metalness > 0.3 && !mt.metalnessMap) mt.metalness = 0.1; if (mt.roughness < 0.5 && !mt.roughnessMap) mt.roughness = 0.75; if (mt.map) mt.map.anisotropy = 4; }

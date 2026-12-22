@@ -133,6 +133,5 @@ at long range. Some are brightened in-game (their albedo is much darker than the
 - Ironmoat Bastion — "Medieval Castle" by Uğur Yakışık — https://sketchfab.com/3d-models/medieval-castle-2964776c3847493ba908fd192e071ca3 (64k triangles)
 - Hearthvale Hold — "Medieval castle with village" by Iso Game Lab — https://sketchfab.com/3d-models/medieval-castle-with-village-5109b5e46e064790badecedf8f6d2ef6 (50k triangles)
 - Tidewatch Sea Keep — "Fantasy Sea Keep" by JesseL — https://sketchfab.com/3d-models/fantasy-sea-keep-daa54937ce844ed390101fa9318843ba (168k → ~95k triangles; the file's sky dome, sea and sand discs removed)
-- Rocca Altavetta — "Castle of Rocca Calascio" by 333DDD — https://sketchfab.com/3d-models/castle-of-rocca-calascio-a2c736d016994ca7b90561516ded119a (831k → ~119k triangles)
 - Sunring Fortress — "Bellver castle" by 333DDD — https://sketchfab.com/3d-models/bellver-castle-70ef075a31ef44ac97bc1459baee7a18 (541k → 110k triangles)
 - Crane Peak Castle — "Japanese Castle" by Zorodroger — https://sketchfab.com/3d-models/japanese-castle-a37d9de4c8dc4f2da25698bb2028b10a (344k → ~90k triangles)
