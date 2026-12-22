@@ -116,7 +116,7 @@
     "  if (rjCloudSun.w < 0.5 || wp.y > rjCloudSun.z) return 1.0;",
     "  vec2 q = wp.xz + rjCloudSun.xy * (rjCloudSun.z - wp.y) - rjCloudXf.xy;",
     "  vec4 w = texture2D(rjCloudTex, q * rjCloudXf.z);",
-    "  float c = (w.r + (texture2D(rjCloudTex, q * rjCloudXf.z * 0.23 + 0.31).g - 0.5) * 0.55 - 0.5 + 1.1 * rjCloudP.x) * 1.7 + w.b * rjCloudP.y * 0.9;",
+    "  float c = (w.r + (texture2D(rjCloudTex, q * rjCloudXf.z * 0.23 + 0.31).g - 0.5) * 0.55 - 0.5 + 1.1 * rjCloudP.x) * 1.7 + smoothstep(0.575, 1.0, w.b) * rjCloudP.y * 0.9;",
     "  return 1.0 - smoothstep(0.12, 0.5, c) * rjCloudXf.w;",
     "}"
   ].join("\n");
@@ -171,7 +171,7 @@
       if (W.sun.shadow.map) { W.sun.shadow.map.dispose(); W.sun.shadow.map = null; }
       sc.updateProjectionMatrix();
     }
-    W.terrainMat = W.Q.std ? W.terrainStd : W.terrainLam || (W.terrainLam = RJ.ground.nearMaterial(W, { low: true })); RJ.ground.setLite(!W.Q.std);
+    W.terrainMat = W.Q.std ? W.terrainStd : W.terrainLam || (W.terrainLam = RJ.ground.nearMaterial(W, { low: true })); RJ.ground.setLite(!W.Q.std, q === "high" || q === "ultra");
     W.terrainMat.needsUpdate = true;
     if (RJ.tex && RJ.tex.hq) RJ.tex.hq.value = q === "high" || q === "ultra" ? 1 : 0;
     resetChunks(); W.far.center = W.farB.center = null;
@@ -529,6 +529,7 @@
       if (left > 0) await new Promise((r) => setTimeout(r, W.workers.length ? 16 : 0));
     }
     for (let i = 0; i < 60; i++) hazeStandIns(9); // light the landmarks' far stand-ins now, so their shaders are built while loading
+    hazeDraw();
   };
 
   /* ======================= WATERFALLS ======================= */
@@ -960,9 +961,9 @@
   W.far2 = { mesh: null, center: null, pending: false, reqId: 0 };
   W.farB = { mesh: null, center: null, pending: false, reqId: 0 };
   const RINGS = [
-    { r: W.far, ring: 1, order: -5, move: 3600, key: true, n: () => W.Q.farN, sp: () => W.Q.farSpacing },
+    { r: W.far, ring: 1, order: -7, move: 3600, key: true, n: () => W.Q.farN, sp: () => W.Q.farSpacing },
     { r: W.farB, ring: 3, order: -6, move: 9000, key: true, n: () => W.Q.farBN, sp: () => 900 },
-    { r: W.far2, ring: 2, order: -7, move: 60000, n: () => 150, sp: () => 5200 }
+    { r: W.far2, ring: 2, order: -5, move: 60000, n: () => 150, sp: () => 5200 }
   ];
   function applyFar(d) {
     const S = RINGS.find((q) => q.ring === d.ring), F = S.r;
@@ -1199,6 +1200,15 @@
     }
   }
   W.hazeStandIns = hazeStandIns;
+  /** three r128 builds a shader only when it first draws it: draw every stand-in once, during loading, into a tiny hidden target. */
+  function hazeDraw() {
+    const R = W.renderer; if (!R || R.compileAsync) return;
+    const LY = 29, cam = new THREE.PerspectiveCamera(60, 1, 1, 9e5), rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType }), ms = [], up = new Map(), old = R.getRenderTarget(), sm = R.shadowMap.autoUpdate; cam.layers.set(LY);
+    for (const c of W.scene.children) if (c.userData.rjHz) c.traverse((o) => { if (!o.isMesh || !o.material.customProgramCacheKey || o.material.customProgramCacheKey() !== "rjHazeFlat") return; ms.push([o, o.frustumCulled]); for (let q = o; q && q !== W.scene; q = q.parent) if (!up.has(q)) up.set(q, q.visible); });
+    for (const [q] of up) q.visible = true; for (const [o] of ms) { o.frustumCulled = false; o.layers.enable(LY); } R.shadowMap.autoUpdate = false;
+    try { R.setRenderTarget(rt); R.render(W.scene, cam); } catch (e) { /* built on first sight instead */ }
+    R.setRenderTarget(old); R.shadowMap.autoUpdate = sm; for (const [q, v] of up) q.visible = v; for (const [o, f] of ms) { o.frustumCulled = f; o.layers.disable(LY); } rt.dispose(); W.hazeDrawn = ms.length;
+  }
   function initSky() {
     initSkyLut();
     W.skyMat = new THREE.ShaderMaterial({
@@ -1392,6 +1402,11 @@
     applyLighting(true);
   };
 
+  /** A grey sky belongs to the air under the deck: climb out of the top and it turns blue again, and the cloud tops stand in the full sun. */
+  function clearAbove(y) {
+    const wx = W.wx(), k = W.aboveDeck = RJ.smooth(wx.alt[1] + 1200, wx.alt[1] + 5500, y), f = 1 - 0.92 * k, U = W.skyMat.uniforms;
+    SKY.gray = (wx.gray || 0) * f; SKY.dark = (wx.dark || 0) * f; U.gray.value = SKY.gray; U.dark.value = SKY.dark; U.haze.value = wx.haze * (1 - 0.75 * k);
+  }
   /** Haze colour from the sky just above the true horizon at the camera's altitude, toward, across and away from the sun. */
   const HAZE = { alt: 0 };
   function fitHaze(alt) {
@@ -1457,7 +1472,7 @@
     U.ground.value.setRGB(...t.hg).multiplyScalar(1.6);
     W.horizonColor = new THREE.Color().setRGB(...hor);
     W.baseFog = { color: W.horizonColor.clone(), near: W.workers && W.workers.length ? 1e6 : W.viewRange * 0.62, far: W.workers && W.workers.length ? 2e6 : W.viewRange * 0.98 };
-    fitHaze(W.camera ? W.camera.position.y : 0);
+    clearAbove(W.camera ? W.camera.position.y : 0); fitHaze(W.camera ? W.camera.position.y : 0);
     W.scene.fog.color.copy(W.baseFog.color); W.scene.fog.near = W.baseFog.near; W.scene.fog.far = W.baseFog.far;
     W.renderer.setClearColor(W.horizonColor);
     // atmosphere shared uniforms
@@ -1540,10 +1555,12 @@
     W.waterU = { gWave: { value: waveTex() }, skyLut: u.skyLut, skyDip: u.skyDip, rjPhys: u.physW, rjGray: u.gray, rjDark: u.dark, rjSkyTop: u.top, rjSkyHor: u.horizon, rjTime: { value: 0 } };
     W.GLSL_SEA = "uniform sampler2D gWave; uniform float rjPhys; uniform float rjGray; uniform float rjDark; uniform vec3 rjSkyTop; uniform vec3 rjSkyHor; uniform float rjTime;\n" + SKY_LOOK + [
       "", "vec3 rjSkyR(vec3 d, vec3 sd){ vec3 c = mix(rjSkyHor, rjSkyTop, pow(max(d.y, 0.0), 0.5)); if (rjPhys > 0.001) { vec3 ph = skyLook(d, sd); ph = mix(ph, vec3(dot(ph, vec3(0.3, 0.59, 0.11))), rjGray) * (1.0 - rjDark * 0.45); c = mix(c, ph, rjPhys); } return c; }",
-      "vec2 rjWaves(vec2 p, float ss){ float t = rjTime;",
+      "vec2 rjWaves(vec2 p, float ss, float dist){ float t = rjTime, kc = 1.0 - smoothstep(4500.0, 7000.0, dist), ke = 1.0 - smoothstep(1400.0, 2600.0, dist);",
       "  vec2 a = texture2D(gWave, p / 1270.0 - vec2(0.8, 0.58) * t * 0.0075).rg - 0.5, b = texture2D(gWave, vec2(p.x * 0.88 - p.y * 0.47, p.y * 0.88 + p.x * 0.47) / 283.0 - vec2(t * 0.020, t * 0.011)).ba - 0.5;",
-      "  vec2 c = texture2D(gWave, vec2(p.x * 0.82 + p.y * 0.57, p.y * 0.82 - p.x * 0.57) / 67.0 - vec2(t * 0.036, t * 0.05)).rg - 0.5, e = texture2D(gWave, p.yx / 19.0 - vec2(t * 0.07, -t * 0.06)).ba - 0.5;",
-      "  return (a * 0.16 + b * 0.24) * ss + c * 0.34 * mix(1.0, ss, 0.5) + e * 0.34; }",
+      "  vec2 c = vec2(0.0), e = vec2(0.0); if (kc > 0.0) c = texture2D(gWave, vec2(p.x * 0.82 + p.y * 0.57, p.y * 0.82 - p.x * 0.57) / 67.0 - vec2(t * 0.036, t * 0.05)).rg - 0.5; if (ke > 0.0) e = texture2D(gWave, p.yx / 19.0 - vec2(t * 0.07, -t * 0.06)).ba - 0.5;",
+      "  return (a * 0.16 + b * 0.24) * ss + c * 0.34 * kc * mix(1.0, ss, 0.5) + e * 0.34 * ke; }",
+      // the two short trains average out beyond a few km
+      "vec2 rjWavesFar(vec2 p, float lw){ float t = rjTime; vec2 a = texture2DLodEXT(gWave, p / 1270.0 - vec2(0.8, 0.58) * t * 0.0075, lw - 2.31).rg - 0.5, b = texture2DLodEXT(gWave, vec2(p.x * 0.88 - p.y * 0.47, p.y * 0.88 + p.x * 0.47) / 283.0 - vec2(t * 0.020, t * 0.011), lw - 0.15).ba - 0.5; return a * 0.16 + b * 0.24; }",
       // P point, V toward the eye, body water colour, sunL sunlight; N normal out
       "vec3 rjSea(vec3 P, vec3 V, float dist, vec2 g, float calm, vec3 body, vec3 sunL, vec3 sd, out vec3 N, out vec3 R, out float fres){",
       "  float fp = dist * 0.0013 / max(0.05, abs(V.y)), rough = clamp(log2(1.0 + fp * 1.6) * 0.17, 0.0, 1.0) * calm;",
@@ -1604,7 +1621,7 @@
         "  vec2 p = vW.xz;",
         // swell scales with the sea state (wind); a storm sea is long, steep and streaked with foam
         "  float ss = sea * vInfo.y + (1.0 - vInfo.y);",
-        "  vec2 g = rjWaves(p, ss);",
+        "  vec2 g = rjWaves(p, ss, dist);",
         // rain: expanding rings in a grid of random cells, close to the camera only
         "  if (rain > 0.02 && dist < 600.0) {",
         "    vec2 c = floor(p * 0.6), f = fract(p * 0.6) - 0.5; float hs = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5);",
@@ -1782,10 +1799,12 @@
         // whole cumulus from the atlas: info = width, shape + mirror, brightness, opacity; local.x = height / width
         "#ifdef ATLAS",
         "  { vec3 V = normalize(camPos - c), R = normalize(cross(vec3(0.0, 1.0, 0.0), V) + vec3(1e-4, 0.0, 0.0)), U = cross(V, R); float w = info.x, id = floor(info.y * 0.5), fl = mod(info.y, 2.0) > 0.5 ? -1.0 : 1.0, ay = abs(V.y);",
-        "    vec3 wp = c + R * position.x * w + U * position.y * w * mix(local.x, 1.0, ay); vec4 mvPosition = viewMatrix * vec4(wp, 1.0); gl_Position = projectionMatrix * mvPosition;",
+        "    vec3 wp = c + R * position.x * w + U * position.y * w * mix(local.x, 1.0, ay); vec4 mvPosition = viewMatrix * vec4(wp, 1.0), cc = projectionMatrix * vec4(0.0, 0.0, min((viewMatrix * vec4(c, 1.0)).z, -w * 0.05), 1.0); gl_Position = projectionMatrix * mvPosition;",
+        // one depth for the whole sprite, the same one the sprites are sorted by: two neighbours overlap cleanly instead of cutting through each other
+        "    gl_Position.z = min(cc.z / cc.w, 0.99999) * gl_Position.w;",
         "    vec2 q = vec2(position.x * fl + 0.5, position.y + 0.5) * 0.98 + 0.01; vCell = vec4((q.x + id) * 0.25, q.y * 0.5, (q.x + id) * 0.25, q.y * 0.5 + 0.5); vTop = smoothstep(0.50, 0.62, ay);",
         "    vL = vec3(dot(sunDir, R) * fl, dot(sunDir, U), dot(sunDir, V)); vUv = uv; vShade = info.z; vSunQ = vL; vSide = V.y;",
-        "    float d = distance(c, camPos), a = info.w * smoothstep(w * 0.12, w * 0.6, d) * (1.0 - smoothstep(field * 0.40, field * 0.49, length(c.xz - camPos.xz)));",
+        "    float d = distance(c, camPos), a = info.w * smoothstep(w * 0.12, w * 0.45, d) * (1.0 - smoothstep(field * 0.40, field * 0.49, length(c.xz - camPos.xz)));",
         "    for (int i = 0; i < 2; i++) { vec4 hh = holes[i]; if (hh.w > 1.0) a *= smoothstep(hh.w * 0.5, hh.w, distance(c, hh.xyz)); }",
         "    vAlpha = a;",
         // the main camera ends at the edge of the detailed world: clouds beyond it are drawn with the backdrop
@@ -1793,7 +1812,11 @@
         "#ifdef FARPART",
         "    beyond = 1.0 - beyond;",
         "#endif",
-        "    if (beyond > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);",
+        // a sprite whose every pixel would be thrown away (faded out close by, or too thin for the solid cores) is not drawn at all
+        "#ifdef CORE",
+        "    if (a < 0.89) beyond = 1.0;",
+        "#endif",
+        "    if (beyond > 0.5 || a < 0.03) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);",
         // haze is linear in the colour, so its two terms are worked out at the corners instead of in every pixel
         "    { vec3 D = wp - camPos; float L = length(D); vFa = rjFogMix(vec3(0.0), D, L, fogColor); vFb = rjFogMix(vec3(1.0), D, L, fogColor) - vFa; }",
         "#include <fog_vertex>",
@@ -1825,11 +1848,11 @@
         "#endif",
         "void main(){",
         "#ifdef ATLAS",
-        "  { vec4 t = vTop <= 0.0 ? texture2D(atlas, vCell.xy) : vTop >= 1.0 ? texture2D(atlas, vCell.zw) : mix(texture2D(atlas, vCell.xy), texture2D(atlas, vCell.zw), vTop); float a = t.a * vAlpha; if (a < 0.02) discard;",
+        "  { vec4 t = vTop <= 0.0 ? texture2D(atlas, vCell.xy) : vTop >= 1.0 ? texture2D(atlas, vCell.zw) : mix(texture2D(atlas, vCell.xy), texture2D(atlas, vCell.zw), vTop); float a = t.a * vAlpha; if (a < 0.03) discard;",
         "#ifdef CORE",
-        "    if (a < 0.93) discard; a = 1.0;",
+        "    if (a < 0.89) discard; a = 1.0;",
         "#endif",
-        "    vec3 l = abs(vL); float k = (l.x * (vL.x > 0.0 ? t.r : t.g) + l.y * (vL.y > 0.0 ? t.b : 0.55 - 0.4 * t.b) + l.z * (vL.z > 0.0 ? 0.45 + 0.55 * t.b : 0.12 + 0.55 * (1.0 - t.a))) / (l.x + l.y + l.z);",
+        "    vec3 l = abs(vL); float k = (l.x * (vL.x > 0.0 ? t.r : t.g) + l.y * (vL.y > 0.0 ? t.b : 0.55 - 0.4 * t.b) + l.z * (vL.z > 0.0 ? 0.45 + 0.55 * t.b : 0.12 + 0.30 * (1.0 - t.a))) / (l.x + l.y + l.z);",
         "    float ao = mix(0.55 + 0.45 * t.b, 1.0, vTop * 0.6) * (vSide < 0.0 ? 1.0 - 0.35 * vTop : 1.0);",
         "    gl_FragColor = vec4(((shade * 0.86 + ambTop * 0.10) * ao + lit * k * 0.72 * vShade) * vFb + vFa, a);",
         "    return; }",
@@ -1871,12 +1894,12 @@
     W.scene.add(W.clouds);
     W.cloudsFar = new THREE.Mesh(W.cloudGeo, makeCloudMaterial(tex, true)); W.cloudsFar.material.uniforms = W.cloudMat.uniforms; W.cloudsFar.material.defines.FARPART = ""; W.cloudsFar.material.defines.ATLAS = "";
     W.cloudsFar.frustumCulled = false; W.cloudsFar.renderOrder = 5; W.cloudsFar.layers.set(W.BACK); W.cloudsFar.visible = false; W.scene.add(W.cloudsFar);
-    // Low: the solid cores of the sprites go first, nearest first and with depth, so whatever lies behind them is never blended
+    // Low: the solid cores of the sprites go first, nearest first and with depth, so neither the land nor the clouds behind them are ever worked out
     W.cloudCoreGeo = quadInstGeo(); W.cloudCoreGeo.instanceCount = 0;
     for (const host of [W.clouds, W.cloudsFar]) {
       const m = makeCloudMaterial(tex, true); m.uniforms = W.cloudMat.uniforms; m.defines.ATLAS = m.defines.CORE = ""; if (host === W.cloudsFar) m.defines.FARPART = "";
-      m.depthWrite = true; m.blending = THREE.NoBlending; m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -4;
-      const c = new THREE.Mesh(W.cloudCoreGeo, m); c.frustumCulled = false; c.renderOrder = 4.9; c.layers.mask = host.layers.mask; c.name = "cloud-cores"; host.add(c);
+      m.depthWrite = true; m.transparent = false; m.blending = THREE.NoBlending; m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -4;
+      const c = new THREE.Mesh(W.cloudCoreGeo, m); c.frustumCulled = false; c.renderOrder = -8; c.layers.mask = host.layers.mask; c.name = "cloud-cores"; host.add(c);
     }
     // valley mist: low clouds placed in real valleys around the camera
     W.mistMat = makeCloudMaterial(tex, false);
@@ -1934,12 +1957,17 @@
     for (let k = 0; k < towers; k++) {
       const cx = (rnd() - 0.5) * W.FIELD * 0.8, cz = (rnd() - 0.5) * W.FIELD * 0.8;
       const base = 1300 + rnd() * 400, topY = 8000 + rnd() * 3000, R = 1300 + rnd() * 700;
+      if (atlas) {
+        // rounded heads piled up into a trunk, each large enough to melt into its neighbours, under a broad anvil
+        const H = topY - base; for (let p = 0; p < 13; p++) { const f = p / 12, a = p * 2.4 + rnd(), r = R * (0.62 - f * 0.22), w = R * (3.7 - f * 0.5 + rnd() * 0.7); whole(cx + Math.cos(a) * r, base + R * 0.4 + f * (H - R * 0.75), cz + Math.sin(a) * r, w, 0.95, 0.86 + f * 0.14, 0.98); }
+        for (let p = 0; p < 7; p++) { const a = p * 0.9 + rnd() * 0.5, r = p ? R * 1.35 : 0; whole(cx + Math.cos(a) * r, topY - R * 0.4 + rnd() * 260, cz + Math.sin(a) * r, R * (p ? 3.3 : 4.6), p ? 0.42 : 0.5, 1, 0.97); }
+      }
       for (let y = base; y < topY; y += 520) {
         const f = (y - base) / (topY - base);
         const rad = R * (1 - f * 0.35) + (f > 0.82 ? (f - 0.82) * 9000 : 0);
         const n = 6 + Math.round(rad / 300);
         W.clusters.push({ x: cx, y, z: cz, rx: rad * 1.05, ry: 380, rz: rad * 1.05 });
-        if (atlas) { for (let p = 0; p < 2; p++) { const a = rnd() * 6.28; whole(cx + Math.cos(a) * rad * 0.35, y + rnd() * 260, cz + Math.sin(a) * rad * 0.35, rad * 2.5, f > 0.82 ? 0.34 : 0.8, 0.8 + f * 0.2, 0.97); } continue; }
+        if (atlas) continue;
         for (let p = 0; p < n; p++) {
           const a = rnd() * 6.28, rr = Math.sqrt(rnd()) * rad;
           addPuff(cx + Math.cos(a) * rr, y + rnd() * 300, cz + Math.sin(a) * rr, Math.cos(a), f * 2 - 1, Math.sin(a), 650 + rnd() * 700, RJ.clamp(0.15 + f * 0.9, 0, 1), 0.95);
@@ -1949,11 +1977,11 @@
     // stratus deck
     const strat = wx.stratus || 0;
     if (strat > 0) {
-      const n = Math.round((atlas ? 460 : 700) * strat * scale);
+      const n = Math.round((atlas ? 370 : 700) * strat * scale);
       const y0 = wx.sea ? wx.alt[0] : wx.alt[0] - 200;
       for (let k = 0; k < n; k++) {
         const x = (rnd() - 0.5) * W.FIELD, z = (rnd() - 0.5) * W.FIELD, y = y0 + rnd() * 220;
-        if (atlas) { whole(x, y, z, 3400 + rnd() * 2600, 0.30, 0.85, 0.96); }
+        if (atlas) { whole(x, y, z, 3700 + rnd() * 2700, 0.30, 0.85, 0.96); }
         else addPuff(x, y, z, 0, rnd() * 0.6 - 0.3, 0, 900 + rnd() * 900, 0.35 + rnd() * 0.3, 0.55 + strat * 0.3);
         if (k % 3 === 0) W.clusters.push({ x, y: y + 100, z, rx: 900, ry: 260, rz: 900 });
       }
@@ -1961,7 +1989,7 @@
     W.cloudGeo.setAttribute("offset", new THREE.InstancedBufferAttribute(new Float32Array(offs), 3));
     W.cloudGeo.setAttribute("info", new THREE.InstancedBufferAttribute(new Float32Array(info), 4));
     W.cloudGeo.setAttribute("local", new THREE.InstancedBufferAttribute(new Float32Array(local), 3));
-    W.cloudGeo.instanceCount = offs.length / 3; delete W.cloudGeo._maxInstanceCount; // three keeps the first count it saw
+    W.cloudGeo.instanceCount = offs.length / 3; csT = 0; delete W.cloudGeo._maxInstanceCount; // a fresh field is sorted at once; three keeps the first count it saw
     W.cloudBase = Math.min(wx.alt[0], strat ? wx.alt[0] - 200 : 1e9, towers ? 1300 : 1e9);
     W.cloudTop = towers ? 11000 : wx.alt[1] + 500;
     W.cloudMid = (wx.alt[0] + wx.alt[1]) / 2;
@@ -1979,13 +2007,13 @@
     W.mist.visible = M > 0 && !W.noMist;
   }
 
-  /** Billboard clouds are blended back to front; the order is renewed about once a second. */
-  let csT = 0;
+  /** Billboard clouds are blended back to front along the view; the order is renewed about once a second, sooner in a turn. */
+  let csT = 0; const csF = new THREE.Vector3(), csV = new THREE.Vector3();
   function sortClouds(dt, cam) {
-    if (!W.clouds || !W.clouds.visible || W.cloudMat.defines.ATLAS === undefined || (csT -= dt) > 0) return; csT = 0.8; W.cloudMat.uniforms.split.value = cam.far * 0.94;
+    if (!W.clouds || !W.clouds.visible || W.cloudMat.defines.ATLAS === undefined || ((csT -= dt) > 0 && (csT > 0.6 || cam.getWorldDirection(csV).dot(csF) > 0.997))) return; csT = 0.8; cam.getWorldDirection(csF); W.cloudMat.uniforms.split.value = cam.far * 0.94;
     const G = W.cloudGeo, A = ["offset", "info", "local"].map((k) => G.getAttribute(k)), n = G.instanceCount; if (!n) return;
     const o = A[0].array, d = new Float32Array(n), ix = new Uint32Array(n);
-    for (let i = 0; i < n; i++) { const x = wrapD(o[i * 3] + W.windOff.x - cam.position.x), y = o[i * 3 + 1] - cam.position.y, z = wrapD(o[i * 3 + 2] + W.windOff.y - cam.position.z); d[i] = x * x + y * y + z * z; ix[i] = i; }
+    for (let i = 0; i < n; i++) { const x = wrapD(o[i * 3] + W.windOff.x - cam.position.x), y = o[i * 3 + 1] - cam.position.y, z = wrapD(o[i * 3 + 2] + W.windOff.y - cam.position.z); d[i] = x * csF.x + y * csF.y + z * csF.z; ix[i] = i; }
     ix.sort((a, b) => d[b] - d[a]);
     for (const at of A) { const c = at.itemSize, src = at.array.slice(); for (let i = 0; i < n; i++) for (let k = 0; k < c; k++) at.array[i * c + k] = src[ix[i] * c + k]; at.needsUpdate = true; }
     const R = W.cloudCoreGeo, nm = ["offset", "info", "local"]; let fresh = false;
@@ -2105,7 +2133,7 @@
     if (RJ.nearfield) RJ.nearfield.update(dt, cam, focus, focusVel); // grass, boulders and sea spray around the camera
     pickReflectionLevel(cam, dt);
     W.skyMesh.position.copy(cam.position);
-    W.skyMat.uniforms.alt.value = cam.position.y;
+    W.skyMat.uniforms.alt.value = cam.position.y; clearAbove(cam.position.y);
     W.skyMat.uniforms.time.value += dt; W.skyMat.uniforms.wind.value.set(W.windOff.x * 1.6e-6 % 1, W.windOff.y * 1.6e-6 % 1);
     hazeStandIns(Math.max(dt, 0.01)); sortClouds(Math.max(dt, 0.01), cam); W.waterMat.uniforms.time.value += dt; W.waterU.rjTime.value = (W.waterU.rjTime.value + dt) % 36000;
     W.fallMat.uniforms.time.value += dt;

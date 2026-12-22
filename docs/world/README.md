@@ -15,33 +15,35 @@ airports, gameplay and settings.
 - **Sky** (`js/world.js`): a physical atmosphere in a small lookup table. Haze takes its colour from the same sky in
   every direction, so there is no band at the horizon.
 - **Clouds** (`js/clouds.js`): flat-based cumulus with billowing tops, decks and towers, high cirrus, matching ground
-  shadows. Low uses a drawn cloud atlas.
+  shadows. Storm cells have a trunk and an anvil; above the deck the sky is blue again. Low uses a drawn cloud atlas.
 - **Water, light, finish** (`js/world.js`, `js/post.js`): sea reflects the new sky, one tone curve, sky and ground
   bounce light, anti-aliasing and sharpening in one pass.
 
 ## Cost
 
 Frame time in milliseconds, 640×360, **software rendering** (no graphics card was available). Only the old/new ratio
-means anything; these are not frame rates. Old = commit 47311df. Old and new were run alternately; best run shown.
-Medium, Smooth and High: 2 or more runs each. Low: 3.
+means anything; these are not frame rates. Old = commit 47311df. Old and new were run alternately, one at a time.
+Each cell: median (lowest–highest). Medium and Smooth 3 pairs, Low 5 to 6 pairs.
 
-| View | Medium old → new | Smooth old → new | High old → new | Low old → new |
-|---|---|---|---|---|
-| Ground | 970 → 512 | 953 → 540 | 1310 → 957 | 131 → 121 |
-| 300 m | 975 → 382 | 1009 → 388 | 1465 → 637 | 131 → 119 |
-| 3 km | 813 → 401 | 855 → 429 | 2105 → 667 | 134 → 142 |
-| 12 km | 203 → 256 | 212 → 269 | 419 → 367 | 136 → 123 |
-| Coast | 1206 → 435 | 1253 → 443 | 2000 → 625 | 146 → 162 |
-| In cloud | 700 → 403 | 694 → 426 | 1569 → 776 | 160 → 162 |
-| Cloud sea | 441 → 333 | 450 → 400 | 1176 → 612 | 148 → 178 |
+| View | Medium old | Medium new | Smooth old | Smooth new | Low old | Low new |
+|---|---|---|---|---|---|---|
+| Ground | 1115 (1046–1221) | 540 (526–579) | 1180 (1063–1328) | 552 (491–598) | 139 (133–152) | 116 (111–144) |
+| 300 m | 1184 (950–1192) | 394 (341–395) | 1190 (1070–1263) | 403 (398–482) | 137 (125–161) | 119 (118–142) |
+| 3 km | 992 (859–1003) | 402 (363–432) | 997 (878–1003) | 418 (373–424) | 144 (136–169) | 144 (131–172) |
+| 12 km | 251 (212–254) | 221 (218–241) | 231 (212–258) | 191 (190–208) | 139 (136–154) | 116 (106–128) |
+| Coast | 1483 (1286–1488) | 421 (396–481) | 1363 (1206–1486) | 419 (414–423) | 152 (147–164) | 143 (136–151) |
+| In cloud | 745 (715–853) | 371 (368–392) | 807 (803–809) | 403 (358–442) | 152 (146–171) | 153 (149–154) |
+| Cloud sea | 499 (448–534) | 286 (285–342) | 506 (500–535) | 323 (285–382) | 144 (137–159) | 137 (132–155) |
 
-- Slower than before: 12 km on Medium and Smooth (about 26%, still the cheapest view on those presets), and on Low the
-  cloud sea (about 20%) and coast (about 11%). Low differences under about 10% are within the noise.
+- No view is slower than before beyond the noise. On Low, 3 km and in cloud are level, not faster.
+- At 12 km most of the time went into texture filtering on the far ground, which now has its own compact surface.
+- Storm weather, Medium (4 pairs, mean): from the ground 1334 → 875; from 12 km 282 → 309, about 9% slower.
+- High was measured before this last round (ground 1310 → 957, 3 km 2105 → 667, 12 km 419 → 367) and not again.
 - The village's dragon is hidden beyond 8 km in **both** builds for these numbers. It was drawn from any distance and
   swamped the comparison (the village's own code now hides it beyond 16 km).
 - Medium at 300 m: draw calls 350 → 365, triangles 2.48 M → 1.27 M, scene textures about 497 → 519 MB (estimated from
   image sizes, without compression).
-- Loading in the same software renderer: menu 14.8 s → 15.5–16.7 s, into flight 31–36 s → 33–34 s.
+- Loading in the same software renderer, page open to flight: 53.7 and 56.1 s → 53.5 and 60.4 s (two runs each).
 
 ## Checks
 
@@ -55,15 +57,17 @@ Medium, Smooth and High: 2 or more runs each. Low: 3.
 - **Broken pixels**: `tools/world/nan.js` looks for NaN, infinite and negative pixels in the sky (11 sun heights, 4
   altitudes, 2 weathers, 8 directions) and in finished frames, and for see-through materials that make three.js draw the
   scene twice. None found on r170 or r128, after guards were added where a graphics card may misbehave.
-- Not looked at in the new light: the beast arenas, and reflections on High and Ultra.
+- **Beast arenas**: all nine looked at on Medium with their beast. **Reflections** on High and Ultra: shore, coast and
+  low over the sea, by day and at sunset. Nothing wrong found in either.
+- **Distant-landmark shaders** are all built while loading, on r128 too (counted: none added after looking round from six
+  places).
 
 ## Known limits
 
 - Not tested on a real graphics card, so real frame rates are unknown.
-- Cloud tops look rather flat and a little grainy from 12 km.
-- About ten small shaders for distant landmarks are still built in the first seconds of flight, in the background where
-  the browser supports it.
-- On Low, clouds have slightly hard outlines.
+- A few aircraft and waterfall shaders, which are not part of this work, are still built on first sight on r128.
+- Storms seen from above are heavy with cloud; the smallest folds look a little busy near the horizon.
+- On Low, storm towers are stacks of soft drawn clouds, simpler than on the other presets.
 
 ## Tools
 
@@ -198,6 +202,11 @@ Medium unless named otherwise. Same camera, time and weather.
 | Before | After |
 |---|---|
 | ![](storm-before.jpg) | ![](storm-after.jpg) |
+
+### Storm cells from 9 km
+| Before | After |
+|---|---|
+| ![](stormabove-before.jpg) | ![](stormabove-after.jpg) |
 
 ### Low preset
 | Before | After |

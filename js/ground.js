@@ -151,6 +151,46 @@
   /* ---------- shader ---------- */
   G.VPARS = "attribute vec4 cov0; attribute vec4 cov1; attribute vec2 aux; varying vec4 vCov0; varying vec4 vCov1; varying vec2 vAux;";
   G.VMAIN = "vCov0 = cov0; vCov1 = cov1; vAux = aux;";
+  /* The same land from more than ~10 km away: the terms that are smaller than a pixel there are left at their mean, the
+   * rest is the full surface's own colours and thresholds, so the two meet without a seam. The detail level is
+   * picked by hand (lw = log2 of the metres a pixel covers): anisotropic filtering was most of the cost from high up. */
+  G.FARGLSL = [
+    "vec3 rjGroundFar(vec3 P, vec3 N, float lw, vec3 vc, out vec3 dN) {",
+    "  vec2 p = P.xz; float forest = vCov0.x, farm = vCov0.y, dry = vCov0.z, wet = vCov0.w, rockV = vCov1.x, snowV = vCov1.y, spec = vCov1.w; dN = vec3(0.0);",
+    "  vec4 nA = texture2DLodEXT(gNoise, p / 7300.0, lw - 4.83), nB = texture2DLodEXT(gNoise, vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / 1310.0, lw - 2.36), rl = vec4(0.5, 0.5, 0.374, 0.374);",
+    "  if (lw < 7.4) rl = mix(texture2DLodEXT(gRelief, vec2(p.x * 0.94 + p.y * 0.34, p.y * 0.94 - p.x * 0.34) / 2350.0, lw - 2.20), rl, clamp(lw * 1.25 - 8.25, 0.0, 1.0));", // finer than a pixel beyond this
+    "  float slope = 1.0 - clamp(N.y, 0.0, 1.0), rk = smoothstep(0.015, 0.16, slope) * (1.0 - spec) * 0.72 * (1.0 - vCov1.z);",
+    "  vec2 rn = rl.rg * 2.0 - 1.0; rn = vec2(rn.x * 0.94 - rn.y * 0.34, rn.x * 0.34 + rn.y * 0.94); dN.xz = rn * rk;",
+    "  float slP = slope + rk * (dot(rn, N.xz) * inversesqrt(dot(N.xz, N.xz) + 1e-6) * 0.22 + (0.5 - rl.b) * 0.1), hi = P.y > 500.0 ? smoothstep(500.0, 1900.0, P.y) : 0.0;",
+    "  vec3 c = mix(vec3(0.265, 0.345, 0.150), vec3(0.385, 0.430, 0.215), nB.r);",
+    "  c = mix(c, vec3(0.200, 0.310, 0.135), clamp((wet + (nA.b - 0.5) * 0.5 - 0.5) * 2.5, 0.0, 1.0) * 0.7);",
+    "  float dr = dry * 1.5 + (nA.g - 0.5) * 0.55 + (nB.g - 0.5) * 0.45 - wet * 0.35 + 0.12 + hi * 0.35;",
+    "  c = mix(c, vec3(0.475, 0.430, 0.255), clamp((dr - 0.17) * 1.64, 0.0, 1.0) * 0.8);",
+    "  c = mix(c, vec3(0.400, 0.330, 0.235), clamp((nB.b + dry * 0.25 - 0.76) * 5.4, 0.0, 1.0) * 0.55) * (0.90 + 0.20 * nB.a);",
+    "  float ds = smoothstep(0.40, 0.54, dry + (nB.b - 0.5) * 0.34 + (nA.r - 0.5) * 0.24);",
+    "  if (ds > 0.0) { vec3 s = mix(vec3(0.735, 0.605, 0.430), vec3(0.620, 0.425, 0.285), smoothstep(0.25, 0.85, nA.b * 0.65 + nB.g * 0.35));",
+    "    s = mix(s, vec3(0.545, 0.470, 0.375), smoothstep(0.55, 0.8, nB.r) * 0.6) * (0.88 + 0.24 * mix(rl.b, 0.5, 0.45));",
+    "    c = mix(c, mix(s, vec3(0.330, 0.325, 0.205), smoothstep(0.80, 0.92, rl.a) * 0.4), ds); }",
+    "  float hedge = 0.0;",
+    "  if (farm > 0.02) { float fm = smoothstep(0.0, 0.05, farm * 1.1 - 0.05 - (nA.b * 0.6 + nB.a * 0.4) * 0.9);",
+    "    if (fm > 0.0) { vec4 f = texture2DLodEXT(gFields, p / 5200.0, lw - 2.34); hedge = f.a * fm; c = mix(c, mix(f.rgb * mix(vec3(0.92, 1.0, 0.9), vec3(1.08, 1.0, 0.95), nA.g), c, 0.18), fm); } }",
+    "  float wo = hedge;",
+    "  if (forest > 0.01) { float e = forest * 1.12 - 0.06 - (nA.r * 0.5 + nB.g * 0.5); wo = max(wo, smoothstep(-0.02, 0.03, e)); c *= 1.0 - 0.38 * smoothstep(-0.07, 0.0, e); }",
+    "  if (wo > 0.0) { vec4 k = vec4(0.5, 0.5, 0.715, 0.5); if (lw < 6.6) k = texture2DLodEXT(gCanopy, p / 640.0 + nA.zw * 0.5, lw - 0.32); float cold = clamp(smoothstep(250.0, 900.0, P.y) + (nB.b - 0.5) * 0.9, 0.0, 1.0);",
+    "    vec3 t = mix(mix(vec3(0.195, 0.265, 0.115), vec3(0.290, 0.330, 0.140), k.a), mix(vec3(0.115, 0.180, 0.115), vec3(0.175, 0.225, 0.130), k.a), cold) * ((0.42 + 0.95 * k.b) * (0.86 + 0.28 * nB.r));",
+    "    c = mix(c, t, wo); dN.xz = mix(dN.xz, dN.xz * 0.5 + (k.rg * 2.0 - 1.0) * 0.75, wo); }",
+    "  float rt = slP + rockV * 0.13 * (1.0 - farm) + (rl.b - 0.5) * 0.10 - wo * 0.05;",
+    "  if (rt > 0.15) { float rock = smoothstep(0.225, 0.300, rt) * (1.0 - spec * 0.7), scree = smoothstep(0.150, 0.215, rt) * (1.0 - rock) * smoothstep(0.05, 0.35, rockV + ds * 0.5 + smoothstep(900.0, 1700.0, P.y));",
+    "    float st = texture2DLodEXT(gNoise, vec2((P.y + (nB.r - 0.5) * 90.0) / 610.0, 0.37), max(lw - 1.25, 0.0) * 0.5).g, fl = smoothstep(0.45, 0.85, N.y);",
+    "    c = mix(c, mix(vec3(0.455, 0.430, 0.390), vec3(0.560, 0.450, 0.340), ds), scree * 0.85);",
+    "    vec3 q = mix(mix(vec3(0.430, 0.418, 0.402), vec3(0.590, 0.556, 0.505), st), mix(vec3(0.545, 0.330, 0.215), vec3(0.730, 0.560, 0.400), smoothstep(0.25, 0.8, st)), smoothstep(0.28, 0.5, dry));",
+    "    c = mix(c, q * ((0.70 + 0.60 * mix(0.5, rl.b, fl)) * (0.88 + 0.24 * mix(0.5, rl.a, fl))), rock); dN *= 1.0 + 0.15 * rock; }",
+    "  if (vCov1.z > 0.1) { float sb = smoothstep(0.32, 0.55, vCov1.z + (nB.a - 0.5) * 0.25) * (1.0 - smoothstep(0.225, 0.300, rt)); c = mix(c, mix(vec3(0.760, 0.690, 0.535), vec3(0.690, 0.600, 0.445), nB.r), sb); }",
+    "  if (snowV > 0.01) { float sn = smoothstep(0.10, 0.34, snowV * 1.5 - 0.25 + (nB.r - 0.5) * 0.34 + (0.5 - rl.b) * 0.40) * (1.0 - smoothstep(0.30, 0.42, slP + (rl.b - 0.5) * 0.16 - snowV * 0.05)) * (1.0 - wo * 0.55);",
+    "    c = mix(c, mix(vec3(0.800, 0.850, 0.925), vec3(0.930, 0.945, 0.965), 0.35 + 0.65 * rl.b), sn); dN *= 1.0 - 0.45 * sn; spec *= 1.0 - sn; }",
+    "  if (spec > 0.004) { float w = smoothstep(0.05, 0.75, spec); c = mix(c, vc * (0.84 + 0.32 * mix(0.5, rl.b, 0.5)), w); dN *= 1.0 - w * 0.4; }",
+    "  return c; }"
+  ].join("\n");
   G.GLSL = [
     "uniform sampler2D gNoise; uniform sampler2D gCanopy; uniform sampler2D gFields; uniform sampler2D gRelief;",
     "#ifndef RJ_GLOW", "uniform sampler2D gTGrass; uniform sampler2D gTRock; uniform sampler2D gTSand; uniform sampler2D gTSnow;", "#endif",
@@ -257,10 +297,6 @@
     "    if (near > 0.0) { vec4 t2 = sb > 0.5 || ds > 0.6 ? texture2D(gTSand, p / 5.3) : snowV > 0.6 ? texture2D(gTSnow, p / 5.3) : texture2D(gTGrass, p / 5.3); dt += (t2.b - 0.5) * 0.9 * near; dn += (t2.rg * 2.0 - 1.0) * 0.7 * near; }",
     "    c *= 1.0 + dt * open * 1.3; dN.xz += vec2(dn.x, -dn.y) * open * (1.0 - wo * 0.6); }",
     "#endif",
-    // far water: rivers follow the signed distance to the river line, the coast follows the true height
-    "#ifdef RJ_FAR",
-    "  float rvE = fwidth(vAux.x); wat = max((1.0 - smoothstep(0.75 - rvE * 0.5, 1.25 + rvE * 0.5, abs(vAux.x))) * min(1.0, 0.8 / max(rvE, 0.001)), 1.0 - smoothstep(-3.0, 1.5, vAux.y)); ",
-    "#endif",
     "  return c;",
     "}"
   ].join("\n");
@@ -315,21 +351,27 @@
         "uniform vec3 fogSunDir; uniform vec3 fogSunCol; uniform vec4 fogParams;",
         "varying float vVis; varying vec3 vC; varying vec3 vN; varying vec3 vW;",
         RJ.sat ? RJ.sat.GLSL : "vec3 rjSat(vec3 b, vec2 p) { return b; }",
-        W.GLSL_CLOUDSHADOW, G.GLSL, W.GLSL_SEA,
+        W.GLSL_CLOUDSHADOW, G.GLSL, G.FARGLSL, W.GLSL_SEA,
         "void main(){",
         "  float hd = length(vW.xz - cameraPosition.xz); if (hd < hole || hd > rim) discard;",
-        "  vec3 D = vW - cameraPosition; float L = length(D); vec3 V = D / L, n0 = normalize(vN), dN; float gl, wat;",
-        "  vec3 alb = rjSat(rjGround(vW, n0, L, vC, dN, gl, wat), vW.xz); vec3 n = normalize(n0 + dN);",
+        "  vec3 D = vW - cameraPosition; float L = length(D); vec3 V = D / L, n0 = normalize(vN), dN = vec3(0.0), col = vec3(0.0); float gl, w0;",
+        // far water: rivers follow the signed distance to the river line, the coast follows the true height; open water needs no land
+        "  float rvE = fwidth(vAux.x), wat = max((1.0 - smoothstep(0.75 - rvE * 0.5, 1.25 + rvE * 0.5, abs(vAux.x))) * min(1.0, 0.8 / max(rvE, 0.001)), 1.0 - smoothstep(-3.0, 1.5, vAux.y));",
         "  vec3 sunL = sunCol * vVis * rjCloudShadow(vW);",
-        "  vec3 col = alb * (sunL * max(dot(n, sunDir), 0.0) + mix(gndAmb, skyAmb, n.y * 0.5 + 0.5));",
-        "  if (wat > 0.0) { vec3 N, R; float fr; vec3 wc = rjSea(vW, -V, L, rjWaves(vW.xz, 1.0), 1.0, deepC * (0.35 + 0.65 * clamp(length(sunCol) * 0.7, 0.0, 1.0)), sunL, sunDir, N, R, fr); col = mix(col, wc, wat); }",
+        "  vec2 gX = dFdx(vW.xz), gY = dFdy(vW.xz); float lw = 0.25 * log2(max(dot(gX, gX) * dot(gY, gY), 1e-6)) - 0.2;",
+        "  if (wat < 0.996) { float nr = 1.0 - smoothstep(8500.0, 11000.0, L); vec3 alb = vec3(0.0), d2;",
+        "    if (nr < 1.0) alb = rjGroundFar(vW, n0, lw, vC, dN);",
+        "    if (nr > 0.0) { vec3 a2 = rjGround(vW, n0, L, vC, d2, gl, w0); alb = mix(alb, a2, nr); dN = mix(dN, d2, nr); }",
+        "    alb = rjSat(alb, vW.xz); vec3 n = normalize(n0 + dN); col = alb * (sunL * max(dot(n, sunDir), 0.0) + mix(gndAmb, skyAmb, n.y * 0.5 + 0.5)); }",
+        "  if (wat > 0.0) { vec3 N, R; float fr; vec3 wc = rjSea(vW, -V, L, L > 7000.0 ? rjWavesFar(vW.xz, lw) : rjWaves(vW.xz, 1.0, L), 1.0, deepC * (0.35 + 0.65 * clamp(length(sunCol) * 0.7, 0.0, 1.0)), sunL, sunDir, N, R, fr); col = mix(col, wc, wat); }",
         "  gl_FragColor = vec4(rjFogMix(col, D, L, fogCol), 1.0);",
         "}"
       ].join("\n").replace("void main(){", (W.GLSL_FOGFAR || "") + "\nvoid main(){")
     });
   };
   /** Low samples the generated maps bilinearly from the nearest mip, without anisotropic filtering: half the texture work or less. */
-  G.setLite = function (on) { const an = on ? 1 : RJ.aniso ? RJ.aniso() : 4, mf = on ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter;
-    for (const k of ["gNoise", "gCanopy", "gFields", "gRelief"]) { const t = G.U[k].value, a = k === "gNoise" ? 1 : an; if (t && (t.anisotropy !== a || t.minFilter !== mf)) { t.anisotropy = a; t.minFilter = mf; t.needsUpdate = true; } } };
+  G.setLite = function (on, fine) { const an = on ? 1 : RJ.aniso ? RJ.aniso() : 4, mf0 = on ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter;
+    const wv = RJ.world.waterU && RJ.world.waterU.gWave.value; if (wv && wv.minFilter !== mf0) { wv.anisotropy = on ? 1 : 4; wv.minFilter = mf0; wv.needsUpdate = true; }
+    for (const k of ["gNoise", "gCanopy", "gFields", "gRelief"]) { const t = G.U[k].value, a = k === "gNoise" ? 1 : an, mf = k === "gNoise" && !fine ? THREE.LinearMipmapNearestFilter : mf0; if (t && (t.anisotropy !== a || t.minFilter !== mf)) { t.anisotropy = a; t.minFilter = mf; t.needsUpdate = true; } } };
   G.tex = { canopyTex, fieldsTex, reliefTex, dataTex };
 })(window.RJ);

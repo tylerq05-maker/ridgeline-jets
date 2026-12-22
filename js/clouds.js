@@ -133,7 +133,7 @@
     for (let i = 0; i < ord.length; i++) R[ord[i]] = i / (ord.length - 1);
     normalize(G); normalize(B); normalize(A);
     const ss = (a, b, x) => { const s = (x - a) / (b - a); return s <= 0 ? 0 : s >= 1 ? 1 : s * s * (3 - 2 * s); };
-    for (let i = 0; i < B.length; i++) { B[i] = ss(0.78, 0.95, B[i]); A[i] = ss(0.35, 0.85, A[i]) * ss(0.55, 0.85, R[i]); }
+    for (let i = 0; i < B.length; i++) { B[i] = Math.min(Math.max((B[i] - 0.55) / 0.40, 0), 1); A[i] = ss(0.35, 0.85, A[i]) * ss(0.55, 0.85, R[i]); }
     return { R, G, B, A };
   }
 
@@ -143,14 +143,14 @@
     clear: { cov: -0.27, base: 2500, top: 3900, den: 0.85, storm: 0, flat: 0.15, tow: 900 },
     scattered: { cov: -0.07, base: 2100, top: 4000, den: 1.0, storm: 0, flat: 0.08, tow: 3000 },
     overcast: { cov: 0.42, base: 1700, top: 3500, den: 1.2, storm: 0, flat: 0.7, tow: 600 },
-    storm: { cov: 0.36, base: 1300, top: 5200, den: 1.45, storm: 1, flat: 0.25 },
+    storm: { cov: 0.36, base: 1300, top: 5200, den: 1.45, storm: 1, flat: 0.25, tow: 1500 },
     cloudsea: { cov: 0.42, base: 1500, top: 3000, den: 1.25, storm: 0, flat: 0.45, tow: 1900 },
     // stormTop: anvil height (m); sq: squall-line strength (a moving band of storm cells)
     lightrain: { cov: 0.38, base: 1200, top: 3300, den: 1.25, storm: 0, flat: 0.6 },
-    heavyrain: { cov: 0.44, base: 900, top: 4300, den: 1.4, storm: 0.35, flat: 0.5, stormTop: 7500 },
-    thunder: { cov: 0.36, base: 1200, top: 5200, den: 1.5, storm: 1.2, flat: 0.25, stormTop: 12000 },
-    supercell: { cov: 0.16, base: 1000, top: 4400, den: 1.65, storm: 1.7, flat: 0.15, stormTop: 14500 },
-    squall: { cov: 0.06, base: 1100, top: 4600, den: 1.5, storm: 0.45, flat: 0.25, stormTop: 12500, sq: 1 },
+    heavyrain: { cov: 0.44, base: 900, top: 4300, den: 1.4, storm: 0.35, flat: 0.5, stormTop: 7500, tow: 1000 },
+    thunder: { cov: 0.36, base: 1200, top: 5200, den: 1.5, storm: 1.2, flat: 0.25, stormTop: 12000, tow: 1500 },
+    supercell: { cov: 0.16, base: 1000, top: 4400, den: 1.65, storm: 1.7, flat: 0.15, stormTop: 14500, tow: 2200 },
+    squall: { cov: 0.06, base: 1100, top: 4600, den: 1.5, storm: 0.45, flat: 0.25, stormTop: 12500, sq: 1, tow: 1500 },
     windstorm: { cov: -0.14, base: 2500, top: 3700, den: 0.9, storm: 0, flat: 0.35, tow: 700 },
     fog: { cov: 0.5, base: 0, top: 420, den: 1.3, storm: 0, flat: 1 }
   };
@@ -192,14 +192,18 @@
     "float remap(float v, float a, float b, float c, float d){ return c + (v - a) * (d - c) / (b - a); }",
     // The weather map gives every column a strength c (0 at a cloud's edge, 1 at its heart). The body is a dome over that
     // plan, c > height^p, so small clouds stay low and big ones tower; billows and puffs then bite into its surface.
+    // The broad pattern of clear and cloudy regions changes over tens of km: read once per step along the ray, not per probe
+    "float gBig = 0.5; void readBig(vec2 xz){ gBig = texture2D(tWeather, (xz - wmap.xy) * wmap.z * 0.23 + 0.31).g; }",
+    "float stW = 0.0, stK = 0.0;",
     "float coverAt(vec2 xz, out vec4 w, out float storm){",
-    "  vec2 q = (xz - wmap.xy) * wmap.z; w = texture2D(tWeather, q); float big = texture2D(tWeather, q * 0.23 + 0.31).g;",
-    "  storm = w.b * wx.z;",
-    "  if (rn.z > 0.0) { float x = (dot(xz, sq.xy) - sq.z) / sq.w; storm = max(storm, rn.z * exp(-x * x) * smoothstep(0.1, 0.5, w.r)); }",
-    "  return min((w.r + (big - 0.5) * 0.55 - 0.5 + 1.1 * wx.x) * 1.7 + storm * 0.9, 1.0);",
+    "  w = texture2D(tWeather, (xz - wmap.xy) * wmap.z);",
+    "  stW = w.b; w.b = smoothstep(0.575, 1.0, w.b); storm = w.b * wx.z; stK = min(wx.z, 1.0);", // the map holds a wide cone round each cell: its core is the storm, its skirt carries the anvil
+    "  if (rn.z > 0.0) { float x = (dot(xz, sq.xy) - sq.z) / sq.w, l = rn.z * exp(-x * x); storm = max(storm, l * smoothstep(0.1, 0.5, w.r)); stW = max(stW, (0.42 + 0.58 * exp(-x * x * 0.7)) * l * (0.62 + 0.55 * w.g)); stK = max(stK, l); }",
+    // the strength levels off softly toward 1, so the heart of a large cloud keeps its own domes instead of a flat plateau
+    "  float c = (w.r + (gBig - 0.5) * 0.55 - 0.5 + 1.1 * wx.x) * 1.7 + storm * 0.9; return c < 0.5 ? c : 1.0 - 0.5 * exp(1.0 - 2.0 * c);",
     "}",
     "float puffs(vec3 dp, float hf, float t){",
-    "  vec3 wq = dp * detailScale; float det = texture(tDetail, wq).r;",
+    "  if (t > 26000.0) return 0.5; vec3 wq = dp * detailScale; float det = texture(tDetail, wq).r;",
     "  float nf = 1.0 - smoothstep(1500.0, 7000.0, t);",
     "  if (nf > 0.01) det = mix(det, det * 0.66 + texture(tDetail, wq * 3.71 + 0.37).r * 0.34, nf);",
     "  return mix(1.0 - det, det, smoothstep(0.02, 0.22, hf));", // frayed at the base, rounded above
@@ -213,18 +217,20 @@
     "    float sh = texture(tShape, vec3(p.x - wmap.x * 1.1, p.y * 0.05, p.z - wmap.y * 1.1) * wmap.w * 2.3).r;",
     "    den = rn.y * 0.05 * smoothstep(0.3, 0.85, storm) * smoothstep(0.4, 0.75, sh) * (0.55 + 0.45 * smoothstep(rn.x, slab.x, p.y)); return den > 0.0 ? 0.1 : -0.2;",
     "  }",
-    "  float st = min(storm, 1.0), top = mix(slab.x + (slab.y - slab.x) * mix(mix(0.6, 1.0, w.g), 0.8, wx.w) + w.a * wt.x, slab.z, st);",
-    "  float hf = (p.y - slab.x) / max(top - slab.x, 1.0); hfo = clamp(hf, 0.0, 1.0);",
-    "  if (c <= 0.0) return c; if (hf >= 1.0) return 0.8 - hf;",
-    "  float s = c - pow(hf, mix(1.25, 3.2, max(wx.w, st)));",
-    // a storm cell spreads into an anvil under its ceiling
-    "  s += st * 0.7 * smoothstep(0.70, 0.86, hf) * (1.0 - smoothstep(0.92, 1.0, hf));",
+    "  float top = slab.x + (slab.y - slab.x) * mix(mix(0.6, 1.0, w.g), 0.8, wx.w) + w.a * wt.x;",
+    "  float hf = (p.y - slab.x) / max(top - slab.x, 1.0), s = c <= 0.0 ? c * 1.5 : hf >= 1.0 ? 0.92 - hf : c - pow(hf, mix(1.25, 3.2, wx.w)), calm = 1.0, big = 1.0; hfo = clamp(hf, 0.0, 1.0);",
+    // a storm cell: a trunk that narrows as it climbs, spreading into an anvil under the ceiling
+    "  if (stK > 0.05 && stW > 0.02) { float hT = (p.y - slab.x) / (mix(slab.y, slab.z, stK) - slab.x), an = smoothstep(0.66, 0.84, hT);",
+    "    float sT = (stW - mix(0.62 + 0.14 * hT, 0.40, an) - 1.3 * smoothstep(0.86, 1.06, hT)) * 2.0 + 0.40;",
+    "    if (sT > s) { s = sT; c = 1.0; hf = hfo = clamp(hT, 0.0, 1.0); calm = 1.0 - 0.25 * an; big = 0.62; } }",
     "  if (s <= 0.0) return s;",
-    "  vec3 sp = vec3(p.x - wmap.x, p.y * 1.25, p.z - wmap.y) * wmap.w;",
-    "  float amp = mix(0.80, 0.55, wx.w) * (0.42 + 0.58 * c); s -= (1.0 - texture(tShape, sp).r * 0.60 - texture(tShape, sp * 2.83 + 0.3).r * 0.40) * amp;",
+    "  vec3 sp = vec3(p.x - wmap.x, p.y * 1.25, p.z - wmap.y) * wmap.w * big;",
+    "  float amp = mix(0.80, 0.55, wx.w) * (0.42 + 0.58 * c); float bl = (0.525 - texture(tShape, sp).r * 0.75 - texture(tShape, sp * 2.83 + 0.3).r * 0.30) * calm;",
+    // billows swell toward the crowns: gentle at the base, a few hundred metres of cauliflower on top
+    "  s -= (0.5 + bl * (1.0 + 1.7 * smoothstep(0.08, 0.55, hf) * (1.0 - 0.6 * wx.w))) * amp;",
     "  if (s <= -0.12) return s;",
     "  s -= (cheap ? 0.5 : puffs(vec3(p.x - wmap.x * 1.15, p.y + time * 3.0, p.z - wmap.y * 1.15), hf, t)) * 0.20;",
-    "  den = clamp(s * 7.0, 0.0, 1.0) * smoothstep(0.0, 0.035, hf) * mix(0.7, 1.1, hf);",
+    "  den = clamp(s * mix(7.0, 3.6, clamp(t / 9000.0 - 0.35, 0.0, 1.0)), 0.0, 1.0) * smoothstep(0.0, 0.035, hf) * mix(0.7, 1.1, hf);",
     "  return s;",
     "}",
     // placed cumulus (addLocal): flat base, near-vertical flanks, rounded crown; billows scale with the cloud
@@ -272,30 +278,33 @@
     "  if (t1 <= t0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }",
     "  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + frame * 0.6180339);",
     "  float cosT = dot(rd, sunDir), sigma = 0.020 * wx.y;",
-    "  vec3 col = vec3(0.0); float T = 1.0, dsum = 0.0, wsum = 0.0, hd, sg, prev = t0; bool inside = false;",
+    "  vec3 col = vec3(0.0); float T = 1.0, dsum = 0.0, wsum = 0.0, hd, sg, prev = t0; bool inside = false; float seg = 38.0, od = 0.0;",
     // March: through clear air the step follows the distance to the nearest cloud, so none is stepped over. At a surface the
     // crossing is found by bisection, which gives every pixel the true edge instead of a dithered guess.
     "  float t = t0 + MINSTEP * jit; int bis = 0;",
     "  for (int i = 0; i < STEPS; i++) {",
     "    if (t > t1 || T < 0.015) break;",
-    "    float lod = max(clamp(t * LODK, MINSTEP, 520.0), (t1 - t) / float(STEPS - i) * 0.35);",
-    "    vec3 p = camPos + rd * t; float hf;",
+    "    float lod = max(clamp(t * LODK, MINSTEP, 1400.0), min((t1 - t) / float(STEPS - i) * 0.35, t * 0.05));",
+    "    vec3 p = camPos + rd * t; float hf; readBig(p.xz);",
     "    if (!inside) {",
-    "      if (density(p, true, t, hd, sg) <= 0.0) { prev = t; t += max(lod * 1.4, -sg * 1500.0); continue; }",
-    "      float a = prev, b = t; for (int k = 0; k < 4; k++) { float m = 0.5 * (a + b); if (density(camPos + rd * m, true, m, hd, sg) > 0.0) b = m; else a = m; }",
-    "      t = max(a - lod * 0.3, t0) + lod * 0.4 * jit; inside = true; bis = 0; continue;",
+    "      if (density(p, true, t, hd, sg) <= 0.0) { prev = t; t += max(lod * 1.4, -sg * 1000.0); continue; }",
+    "      float a = prev, b = t; for (int k = 0; k < 4; k++) { if (k > 2 && t > 7000.0) break; float m = 0.5 * (a + b); if (density(camPos + rd * m, true, m, hd, sg) > 0.0) b = m; else a = m; }",
+    "      lod = min(lod, seg = 38.0); t = max(a - lod * 0.3, t0) + lod * 0.4 * jit; inside = true; bis = 0; continue;",
     "    }",
+    // short steps just under the surface, growing with depth: seen from far away the light still falls on the skin of the cloud
+    "    lod = min(lod, seg); seg *= 1.8;",
     "    float dens = density(p, false, t, hf, sg);",
     "    if (dens > 0.004) {",
-    "      bis = 0; float si = max(sg, 0.0), od = 0.0, ls = 45.0; vec3 lp = p;",
-    "      for (int k = 0; k < LSTEPS; k++) { lp += sunDir * ls; od += density(lp, k > 0, t, hd, sg) * ls; ls *= LGROW; }",
+    "      bis = 0; float si = max(sg, 0.0), fk = clamp(t / 6000.0 - 0.5, 0.0, 1.0);",
+    // the light march; deep samples, which hardly show, carry the last one on. Far away two wide steps do
+    "      if (T > 0.3) { od = 0.0; float ls = mix(45.0, 230.0, fk); vec3 lp = p; for (int k = 0; k < LSTEPS; k++) { if (k > 1 && fk > 0.99) break; lp += sunDir * ls; od += density(lp, k > 0, t, hd, sg) * ls; ls *= LGROW; } } else od += dens * lod * 0.6;",
     // multiple scattering (3 octaves): each bounce sees less extinction and a softer phase, which lights cloud
     // interiors and makes thin edges facing the sun glow (silver lining)
     "      float lum = 0.0, oa = 1.0, ob = 1.0, oc = 1.0;",
     "      for (int o = 0; o < 3; o++) { float ph = mix(hg(cosT, 0.72 * oc), hg(cosT, -0.2 * oc), 0.45) * 0.24 + 0.10; lum += oa * exp(-od * sigma * ob) * min(ph, 0.8); oa *= 0.55; ob *= 0.24; oc *= 0.5; }",
     "      float powder = mix(1.0 - exp(-(si + 0.02) * 9.0), 1.0, 0.18 + 0.55 * clamp(cosT, 0.0, 1.0));",
     // sky light: the flat base sits in its own shadow, crowns see the whole sky, folds between billows stay darker
-    "      vec3 amb = mix(ambBot, ambTop, smoothstep(0.0, 0.75, hf)) * (0.62 + 0.38 * exp(-si * 6.0));",
+    "      vec3 amb = mix(ambBot, ambTop, smoothstep(0.0, 0.75, hf)) * (0.62 + 0.38 * exp(-si * 6.0)) * (0.45 + 0.55 * exp(-od * sigma * 0.30));",
     "      vec3 S = sunCol * lum * powder * 1.75 + amb;",
     "      if (fl.w > 0.0) S += vec3(0.78, 0.82, 1.0) * fl.w * 3.5 * exp(-distance(p, fl.xyz) / 1800.0);",
     "      float Ts = exp(-dens * sigma * lod);",
@@ -338,7 +347,7 @@
     "  float tr = clamp(mix(tt.x, min(tt.y, slab.w), 0.3), 0.0, min(sd, 40000.0));",
     // near the layer, reproject at the first cloud surface along the ray (a short cheap probe), not mid-slab:
     // otherwise nearby clouds smear sideways when the camera moves
-    "  if (tt.x < 2500.0 && tt.y > tt.x) { float t = tt.x, hd, sg; for (int i = 0; i < 12; i++) { if (t > min(tt.y, sd)) break; if (density(camPos + rd * t, true, t, hd, sg) > 0.0) { tr = t + 40.0; break; } t += max(80.0, max((t - tt.x) * 0.35, -sg * 1200.0)); } }",
+    "  if (tt.x < 2500.0 && tt.y > tt.x) { float t = tt.x, hd, sg; readBig(camPos.xz); for (int i = 0; i < 12; i++) { if (t > min(tt.y, sd)) break; if (density(camPos + rd * t, true, t, hd, sg) > 0.0) { tr = t + 40.0; break; } t += max(80.0, max((t - tt.x) * 0.35, -sg * 1200.0)); } }",
     "  vec4 cp = prevVP * vec4(camPos + rd * max(tr, 50.0), 1.0);",
     "  vec2 puv = cp.xy / cp.w * 0.5 + 0.5;",
     "  float ok = (cp.w > 0.0 && puv.x > 0.0 && puv.y > 0.0 && puv.x < 1.0 && puv.y < 1.0) ? histW : 0.0;",
@@ -467,13 +476,13 @@
       fragmentShader: ["precision highp sampler3D; uniform sampler3D tS; uniform sampler3D tD; uniform vec2 cell; varying vec2 vU;",
         "vec3 h3(float n){ return fract(sin(vec3(n, n + 1.7, n + 3.1) * 12.9898) * 43758.5453); }",
         "float dn(vec3 p, bool fine){ float s = -1.0; for (int i = 0; i < 9; i++) { vec3 h = h3(cell.x * 17.0 + float(i) * 5.3); float a = h.x * 6.283, q = i == 0 ? 0.0 : 0.22 + 0.36 * h.y, rr = i == 0 ? 0.46 : 0.20 + 0.20 * h.z; vec3 c = vec3(cos(a) * q, -0.42 + rr * 0.55 + (i == 0 ? 0.10 : 0.22 * h.y * (1.0 - q)), sin(a) * q); s = max(s, 1.3 * (1.0 - length((p - c) * vec3(1.0, 1.05, 1.0)) / (rr * 1.18))); }",
-        "  if (s <= 0.0) return 0.0; s -= (1.0 - texture(tS, p * 0.55 + cell.x * 0.37).r) * 0.62 + (fine ? 1.0 - texture(tD, p * 1.1 + 0.2).r * 0.6 - texture(tD, p * 2.9).r * 0.4 : 0.5) * 0.46;",
-        "  return clamp(s * 7.0, 0.0, 1.0) * smoothstep(-0.44, -0.36, p.y); }",
+        "  if (s <= 0.0) return 0.0; s -= (1.0 - texture(tS, p * 0.55 + cell.x * 0.37).r) * 0.62 + (fine ? 1.0 - texture(tD, p * 1.1 + 0.2).r * 0.55 - texture(tD, p * 2.9).r * 0.45 : 0.5) * 0.52;",
+        "  return clamp(s * (fine ? 3.4 : 7.0), 0.0, 1.0) * smoothstep(-0.46, -0.30, p.y); }",
         "float lt(vec3 p, vec3 l){ float o = 0.0, d = 0.035; for (int k = 0; k < 5; k++) { p += l * d; o += dn(p, k < 1) * d; d *= 1.7; } return exp(-o * 9.0) * 0.72 + exp(-o * 2.2) * 0.28; }",
         "void main(){ vec3 r = vec3(1.0, 0.0, 0.0), u = cell.y > 0.5 ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0), f = cell.y > 0.5 ? vec3(0.0, -1.0, 0.0) : vec3(0.0, 0.0, -1.0);",
-        "  vec3 o = r * vU.x + u * vU.y - f; float T = 1.0; vec3 c = vec3(0.0); const float N = 44.0;",
-        "  for (float i = 0.0; i < N; i++) { vec3 p = o + f * ((i + 0.5) * 2.0 / N); float d = dn(p, true); if (d <= 0.003) continue; float a = 1.0 - exp(-d * 1.3); c += T * a * vec3(lt(p, r), lt(p, -r), lt(p, u)); T *= 1.0 - a; if (T < 0.02) break; }",
-        "  float al = 1.0 - T; gl_FragColor = vec4(al > 0.001 ? c / al : vec3(0.7), smoothstep(0.02, 0.98, al)); }"].join("\n") });
+        "  vec3 o = r * vU.x + u * vU.y - f; float T = 1.0, od = 0.0; vec3 c = vec3(0.0); const float N = 44.0;",
+        "  for (float i = 0.0; i < N; i++) { vec3 p = o + f * ((i + 0.5) * 2.0 / N); float d = dn(p, true); if (d <= 0.003) continue; od += d; if (T < 0.02) continue; float a = 1.0 - exp(-d * 1.3); c += T * a * vec3(lt(p, r), lt(p, -r), lt(p, u)); T *= 1.0 - a; }",
+        "  float al = 1.0 - T, th = 1.0 - exp(-od * 0.42), fr = texture(tD, vec3(vU * 1.7, cell.x * 0.31 + cell.y * 0.17)).r; gl_FragColor = vec4(al > 0.001 ? c / al : vec3(0.7), smoothstep(0.03, 0.97, th + (fr - 0.6) * 0.9 * (1.0 - th) * min(th * 5.0, 1.0))); }"].join("\n") });
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), sc = new THREE.Scene(); q.frustumCulled = false; sc.add(q);
     const prev = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false; rt.scissorTest = true;
     for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) { if (i + j * 4 === 7) rt.texture.generateMipmaps = true; rt.viewport.set(i * S, j * S, S, S); rt.scissor.set(i * S, j * S, S, S); m.uniforms.cell.value.set(i, j); renderer.setRenderTarget(rt); renderer.render(sc, C.qCam); }
@@ -485,7 +494,7 @@
   const QUAL = {
     low: null,
     lite: { scale: 0.36, maxW: 560, steps: 52, lsteps: 3, lodk: 0.022, minStep: 34 }, // adaptive performance's "lighter clouds" step on Medium and Smooth
-    medium: { scale: 0.44, maxW: 720, steps: 64, lsteps: 4, lodk: 0.016, minStep: 28 },
+    medium: { scale: 0.40, maxW: 720, steps: 64, lsteps: 4, lodk: 0.016, minStep: 28 },
     high: { scale: 0.55, maxW: 1060, steps: 104, lsteps: 5, lodk: 0.010, minStep: 18 },
     ultra: { scale: 0.66, maxW: 1400, steps: 140, lsteps: 6, lodk: 0.008, minStep: 13 }
   };
@@ -543,11 +552,11 @@
       return (g(i0, j0) * (1 - fu) + g(i0 + 1, j0) * fu) * (1 - fv) + (g(i0, j0 + 1) * (1 - fu) + g(i0 + 1, j0 + 1) * fu) * fv;
     };
     const Wm = C.weather;
-    return { r: S(Wm.R), g: S(Wm.G), b: S(Wm.B), a: S(Wm.A), big: C.bigAt(x - wo.x, z - wo.y) };
+    const bw = S(Wm.B); return { r: S(Wm.R), g: S(Wm.G), b: RJ.smooth(0.575, 1, bw), bw, a: S(Wm.A), big: C.bigAt(x - wo.x, z - wo.y) };
   };
   C.bigAt = function (x, z) { const f = (q) => ((q / WMS * 0.23 + 0.31) % 1 + 1) % 1 * WN | 0; return C.weather.G[f(z) * WN + f(x)]; };
   /** Column strength c, as in the shader's coverAt(). */
-  C.coverOf = (w, storm) => Math.min((w.r + (w.big - 0.5) * 0.55 - 0.5 + 1.1 * C.p.cov) * 1.7 + storm * 0.9, 1);
+  C.coverOf = (w, storm) => { const c = (w.r + (w.big - 0.5) * 0.55 - 0.5 + 1.1 * C.p.cov) * 1.7 + storm * 0.9; return c < 0.5 ? c : 1 - 0.5 * Math.exp(1 - 2 * c); };
   /** Approximate cloud density (0..1) at p, mirroring the shader without the 3D noise. pad > 1 also counts nearby air. */
   C.densityAt = function (p, pad = 1) {
     if (!C.weather) return 0;
@@ -558,11 +567,17 @@
     const w = C.weatherAt(p.x, p.z);
     const storm = C.stormAt(p.x, p.z, w);
     const c = C.coverOf(w, storm) + (pad - 1) * 0.12;
-    if (c <= 0) return loc;
-    const st = Math.min(storm, 1), top = RJ.lerp(P.base + (P.top - P.base) * RJ.lerp(RJ.lerp(0.6, 1, w.g), 0.8, P.flat) + w.a * P.tow * (1 - P.flat), C.layer().stormTop, st) + 160 * (pad - 1);
-    const hf = (p.y - lo) / Math.max(top - lo, 1);
-    if (hf < 0 || hf > 1) return loc;
-    const s = c - Math.pow(hf, RJ.lerp(1.25, 3.2, Math.max(P.flat, st))) - 0.5 * RJ.lerp(0.80, 0.55, P.flat) * (0.42 + 0.58 * c) - 0.1;
+    const top = P.base + (P.top - P.base) * RJ.lerp(RJ.lerp(0.6, 1, w.g), 0.8, P.flat) + w.a * P.tow * (1 - P.flat) + 160 * (pad - 1);
+    let hf = (p.y - lo) / Math.max(top - lo, 1), amp = RJ.lerp(0.80, 0.55, P.flat), s = hf < 0 || hf > 1 ? -1 : c - Math.pow(hf, RJ.lerp(1.25, 3.2, P.flat)) - 0.5 * amp * (0.42 + 0.58 * c) - 0.1;
+    // the storm cell's trunk and anvil
+    let sW = w.bw, sK = Math.min(P.storm, 1);
+    if (P.sq > 0.01) { const x = (p.x * C.sqDir[0] + p.z * C.sqDir[1] - (C.sqBase || 0) - C.sqOff) / 3200, l = P.sq * Math.exp(-x * x); sW = Math.max(sW, (0.42 + 0.58 * Math.exp(-x * x * 0.7)) * l * (0.62 + 0.55 * w.g)); sK = Math.max(sK, l); }
+    if (sK > 0.05) {
+      const hT = (p.y - lo) / (RJ.lerp(P.top, C.layer().stormTop, sK) + 160 * (pad - 1) - lo);
+      const sT = (sW - RJ.lerp(0.62 + 0.14 * hT, 0.40, RJ.smooth(0.66, 0.84, hT)) - 1.3 * RJ.smooth(0.86, 1.06, hT)) * 2 + 0.3 - 0.5 * amp + (pad - 1) * 0.12;
+      if (hT >= 0 && sT > s) { s = sT; hf = hT; }
+    }
+    if (s <= 0) return loc;
     const d = s * 7 * RJ.smooth(0, 0.035, hf) / 1.6;
     return Math.max(loc, RJ.clamp(d * 1.6, 0, 1));
   };
@@ -670,8 +685,10 @@
     const sky = W.skyMat.uniforms;
     U.ambTop.value.copy(sky.top.value).lerp(sky.horizon.value, 0.45).multiplyScalar(0.62);
     U.ambBot.value.copy(sky.horizon.value).multiplyScalar(0.42).lerp(W.hemi.groundColor, 0.2);
+    // seen from above, a storm's crowns stand in the open sun
+    if (W.aboveDeck > 0) { const wx = W.wx(), k = W.aboveDeck; U.sunCol.value.multiplyScalar(RJ.lerp(1, Math.max(0.68 / Math.max(wx.sun, 0.2), 1), k)); U.ambTop.value.multiplyScalar(RJ.lerp(1, 0.85 / (1 - wx.dark * (0.45 + 0.42 * wx.dark)), k * Math.min(wx.dark * 3, 1))); }
     U.fogCol.value.copy(W.baseFog.color);
-    U.fogDen.value = (W.atmo.params.x || 9e-5) * Math.exp(-L.mid / 2300) * 1.4;
+    U.fogDen.value = (W.atmo.params.x || 9e-5) * Math.exp(-L.mid / 2300) * 1.4 * (1 - 0.6 * (W.aboveDeck || 0) * Math.min(W.wx().dark * 3, 1));
     // shockwave holes (stored relative to the wind drift)
     for (let i = 0; i < 2; i++) {
       const hu = W.cloudMat && W.cloudMat.uniforms.holes.value[i];
