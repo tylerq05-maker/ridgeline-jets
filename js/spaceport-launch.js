@@ -152,7 +152,9 @@
     const lg = new THREE.InstancedMesh(Q.G.steel.geo(), SP.mats().steel, 4); lg.frustumCulled = false; grp.add(lg); grp.visible = false; RJ.world.scene.add(grp); f.ret = grp;
     F = f; L.fx = f; return f;
   }
-  SP.launchWarm = async function () { await makeFx(); if (RJ.warmUp) { const g = new THREE.Group(); for (const m of [...F.all, F.ret]) { m.visible = true; } for (const m of [...F.all, F.ret]) await RJ.warmUp(m); void g; for (const m of [...F.all, F.ret]) m.visible = false; } };
+  SP.launchWarm = async function () { await makeFx(); const A = [...F.all, F.ret]; for (const m of A) await SP.warm(m); L.prime = 3; };
+  /** The first frames with the spaceport loaded draw every effect once with nothing in it, so no shader is left for ignition. */
+  function prime() { L.prime--; for (const m of F.all) { m.visible = true; if (m.geometry.isInstancedBufferGeometry && !(m.geometry.instanceCount >= 1)) m.geometry.instanceCount = 1; } }
 
   /* ======================= sound ======================= */
   const AU = () => RJ.audio; let SN = null;
@@ -358,8 +360,11 @@
 
   /* ======================= watch camera ======================= */
   const CP = V3(), CL = V3(), CV = V3(); let cs = 0;
+  function clearAhead() { // the jet will be on its own: not with ground close below or a hillside just ahead
+    const pl = RJ.game.mode.player; if (!pl || pl.state !== "flying") return true; for (let t = 0; t <= 9; t += 1) { const x = pl.pos.x + pl.vel.x * t, z = pl.pos.z + pl.vel.z * t, y = pl.pos.y + Math.min(0, pl.vel.y) * Math.min(t, 3); if (y < Math.max(RJ.world.ground(x, z), RJ.atlas.heightAt ? RJ.atlas.heightAt(x, z) || 0 : 0) + (t ? 90 : 60)) return false; } return true;
+  }
   SP.watch = function (on) {
-    if (on === L.watch) return; if (on && (!usable() || !SP.lm || SP.lm.state !== 2 || L.phase === "roll" && L.rt < 2)) return; L.watch = !!on; if (!on) { L.camOn = false; if (RJ.scriptCam) RJ.scriptCam(null); return; } cs = 0; L.camOn = true; RJ.ui.flash("WATCHING HALCYON", "Your jet circles on autopilot · " + keyL("watchcam") + " to return", 2);
+    if (on === L.watch) return; if (on && (!usable() || !SP.lm || SP.lm.state !== 2 || L.phase === "roll" && L.rt < 2)) return; if (on && !clearAhead()) { RJ.ui.flash("TOO LOW", "Climb clear of the ground, then watch", 1.6); return; } L.watch = !!on; L.alt = 0; L.ringOn = false; if (!on) { L.camOn = false; if (RJ.scriptCam) RJ.scriptCam(null); return; } cs = 0; L.camOn = true; RJ.ui.flash("WATCHING HALCYON", "Your jet circles on autopilot · " + keyL("watchcam") + " to return", 2);
     RJ.scriptCam((dt, op, oq) => watchCam(dt, op, oq), 1e9);
   };
   function watchCam(dt, op, oq) { // four shots: beach, tower side, long lens, chase
@@ -374,10 +379,14 @@
     if (CP.y < RJ.world.ground(CP.x, CP.z) + 4) CP.y = RJ.world.ground(CP.x, CP.z) + 4; const j = L.power * 1.1 / (1 + CP.distanceTo(RP) / 700) * (shot === 4 ? 0.3 : 1); op.copy(CP); op.x += Math.sin(t * 61) * j; op.y += Math.sin(t * 53 + 1) * j; op.z += Math.sin(t * 47 + 2) * j; _m.lookAt(op, CL, UP); oq.setFromRotationMatrix(_m); void CV; return fov;
   }
   /** While the camera is away the jet looks after itself: level turn at a safe height; a firm stick movement takes it back. */
+  const RING = new Float32Array(36); let ri = 0;
+  function ringTop(p) { // highest ground within 7 km, four samples a frame
+    const W = RJ.world, n = L.ringOn ? 4 : 36; L.ringOn = true; let m = -1e9; for (let k = 0; k < n; k++) { ri = (ri + 1) % 36; const a = (ri % 12) * 0.5236 + (ri / 12 | 0) * 0.2, r = [1200, 3400, 7000][ri / 12 | 0], x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; RING[ri] = Math.max(W.ground(x, z), RJ.atlas.heightAt ? RJ.atlas.heightAt(x, z) || 0 : 0); } for (let k = 0; k < 36; k++) m = Math.max(m, RING[k]); return m;
+  }
   function mind(pl) {
-    if (!L.watch || !pl || !pl.alive || pl.state !== "flying") return; const I = pl.input, W = RJ.world; if (Math.abs(I.pitch) > 0.4 || Math.abs(I.roll) > 0.4) { SP.watch(false); return; } if (RJ.nav && RJ.nav.auto) return; const F0 = pl.spec.flight, v = Math.max(pl.speed, 20); let g = 0; for (const t of [0, 1, 3, 6, 10, 16]) { const q = Math.min(v * t, 9000); g = Math.max(g, W.ground(pl.pos.x + pl.fwd.x * q, pl.pos.z + pl.fwd.z * q)); if (RJ.atlas.heightAt) g = Math.max(g, RJ.atlas.heightAt(pl.pos.x + pl.fwd.x * q, pl.pos.z + pl.fwd.z * q) || 0); } const dP = Math.hypot(pl.pos.x - X0, pl.pos.z - Z0), alt = Math.max(g + 500, dP < 6000 ? E + 1300 : 0, L.alt || (L.alt = pl.pos.y)), low = pl.pos.y < alt - 250;
-    if (F0.model === "heli") { I.roll = 0; I.yaw = 0; I.pitch = 0; I.thrAbs = clamp(0.5 + (alt - pl.pos.y) * 0.012 - pl.vel.y * 0.05, 0.15, 1); return; } let away = Math.atan2(pl.pos.x - X0, -(pl.pos.z - Z0)) - Math.atan2(pl.fwd.x, -pl.fwd.z); away = Math.atan2(Math.sin(away), Math.cos(away)); const bank = low ? 0 : dP < 3500 ? clamp(away * 2, -0.8, 0.8) : dP > 14000 ? clamp((away > 0 ? away - Math.PI : away + Math.PI) * 2, -0.7, 0.7) : 0.5;
-    I.roll = clamp((bank - pl.bank) * 2.2, -1, 1); const vs = clamp((alt - pl.pos.y) * 0.12, -0.15 * v, 0.25 * v); I.pitch = clamp((vs - pl.vel.y) / Math.max(25, v * 0.15) + Math.abs(pl.bank) * 0.25, -0.6, 0.8); I.yaw = 0; I.brake = false; if (I.thrAbs == null || I.thrAbs < 0.75) I.thrAbs = 0.8; I.guns = false;
+    if (!L.watch || !pl || !pl.alive || pl.state !== "flying") return; const I = pl.input, W = RJ.world; if (Math.abs(I.pitch) > 0.4 || Math.abs(I.roll) > 0.4) { SP.watch(false); return; } if (RJ.nav && RJ.nav.auto) return; const F0 = pl.spec.flight, v = Math.max(pl.speed, 20); let g = 0; for (const t of [0, 1, 3, 6, 10, 16]) { const q = Math.min(v * t, 9000); g = Math.max(g, W.ground(pl.pos.x + pl.fwd.x * q, pl.pos.z + pl.fwd.z * q)); if (RJ.atlas.heightAt) g = Math.max(g, RJ.atlas.heightAt(pl.pos.x + pl.fwd.x * q, pl.pos.z + pl.fwd.z * q) || 0); } const dP = Math.hypot(pl.pos.x - X0, pl.pos.z - Z0), alt = Math.max(g + 700, ringTop(pl.pos) + 450, dP < 6000 ? E + 1300 : 0, L.alt || (L.alt = pl.pos.y)), low = pl.pos.y < g + 420;
+    if (F0.model === "heli") { I.roll = 0; I.yaw = 0; I.pitch = 0; I.thrAbs = clamp(0.5 + (alt - pl.pos.y) * 0.012 - pl.vel.y * 0.05, 0.15, 1); return; } let away = Math.atan2(pl.pos.x - X0, -(pl.pos.z - Z0)) - Math.atan2(pl.fwd.x, -pl.fwd.z); away = Math.atan2(Math.sin(away), Math.cos(away)); const bank = low ? 0 : dP < 3500 ? clamp(away * 2, -0.9, 0.9) : dP > 11000 ? clamp((away > 0 ? away - Math.PI : away + Math.PI) * 2, -1.05, 1.05) : 0.7;
+    I.roll = clamp((bank - pl.bank) * 2.2, -1, 1); const vs = clamp((alt - pl.pos.y) * 0.14, -0.12 * v, (pl.pos.y < g + 250 ? 0.6 : 0.34) * v * clamp((v - 90) / 60, 0.15, 1)); I.pitch = clamp((vs - pl.vel.y) / Math.max(25, v * 0.15) + Math.abs(pl.bank) * 0.25, -0.6, pl.pos.y < g + 250 ? 1 : 0.8); I.yaw = 0; I.brake = false; I.thrAbs = pl.pos.y < alt - 200 || v < 190 ? 1 : v > 240 ? 0.45 : 0.75; I.guns = false;
   }
   if (RJ.nav && RJ.nav.control) { const c0 = RJ.nav.control; RJ.nav.control = function (pl, dt) { c0.apply(this, arguments); mind(pl); }; }
 
@@ -390,7 +399,7 @@
     if (L.watch && (!act || (L.phase === "ready" && L.dist > 40000) || (L.camOn && RJ.view && !(RJ.view.cam.temp && RJ.view.cam.temp.kind === "script")))) { L.watch = false; L.camOn = false; if (RJ.view && RJ.view.cam.temp && RJ.view.cam.temp.kind === "script") RJ.scriptCam(null); } if (!L.watch) L.alt = 0;
     const step = live ? Math.min(dt, 0.25) : 0, busy = L.phase !== "ready" || F.pad.live || F.trail.live; if (d > 200000 && L.phase === "ready") { for (const m of F.all) m.visible = false; NM.rocket.visible = false; lm.farRocket.visible = false; ui(false); mix(cam); return; }
     const W = RJ.world, w = RJ.fx && RJ.fx.wind; W0.x = w ? clamp(w.x, -9, 9) * 0.8 + 1.5 : 4; W0.z = w ? clamp(w.z, -9, 9) * 0.8 + 1 : 2; void W; if (step) { sim(step, cam); if (busy || L.dist < 9000) { F.pad.step(step, W0); F.trail.step(step, W0); } }
-    U.uWarn.value = L.phase === "count" || (L.phase === "flight" && L.T < 20) || L.phase === "roll" ? 1 : 0; U.uFrost.value = L.phase === "roll" ? smooth(97, 118, L.rt) * 0.6 : 1 - 0.85 * (L.phase === "flight" ? smooth(-1, 26, L.T) : 0); SP.trackDir = L.phase === "flight" && L.T < GONE ? dish : null; pose(); visuals(step, cam, lm); if (live && act) effects(step, cam); mix(cam); ui(live && act);
+    U.uWarn.value = L.phase === "count" || (L.phase === "flight" && L.T < 20) || L.phase === "roll" ? 1 : 0; U.uFrost.value = L.phase === "roll" ? smooth(97, 118, L.rt) * 0.6 : 1 - 0.85 * (L.phase === "flight" ? smooth(-1, 26, L.T) : 0); SP.trackDir = L.phase === "flight" && L.T < GONE ? dish : null; pose(); visuals(step, cam, lm); if (live && act) effects(step, cam); mix(cam); ui(live && act); if (L.prime > 0) prime();
   };
   function farOnly(lm, cam) { const f = lm.farRocket; if (!f) return; const rd = cam.position.distanceTo(RP); f.visible = rd < 160000; f.position.copy(RP); f.quaternion.copy(RQ); const far = rd > (RJ.world.camera ? RJ.world.camera.far : 11000) * 0.8, l = far ? RJ.world.BACK : 0; for (const m of lm.farParts) if (m.layers.mask !== 1 << l) m.layers.set(l); }
   // heat shimmer and the ignition flash go through the post-process pass
