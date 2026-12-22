@@ -25,6 +25,8 @@
     for (let i = 0; i < n - 1; i++) { const h = u[i + 1] - u[i], q = Math.max(1, Math.ceil(h / step)); for (let j = i ? 1 : 0; j <= q; j++) { const s = j / q, A = 1 - s, o = [0, 0, 0]; for (let k = 0; k < 3; k++) o[k] = A * pts[i][k] + s * pts[i + 1][k] + ((A * A * A - A) * M[k][i] + (s * s * s - s) * M[k][i + 1]) * h * h / 6; out.push(o); } }
   }
 
+  /** 0 → 1 at an even rate, with soft ends (a quarter each): the peak is only a third above the mean. */
+  const even = (k) => { const e = (x) => 0.25 * (x * x * x - x * x * x * x / 2); return (k < 0.25 ? e(k * 4) : k > 0.75 ? 0.75 - e((1 - k) * 4) : k - 0.125) / 0.75; };
   /** The layout pen. Coordinates: u to the right, y up (metres above the park ground), v outward; heading h: 0 = +v, π/2 = +u. */
   class Pen {
     constructor(u, y, v, h) { this.P = []; this.U = []; this.p = [u, y, v]; this.h = h; this.wait = [[u, y, v]]; this.t0 = [Math.sin(h), 0, Math.cos(h)]; this.marks = []; this.open = null; }
@@ -51,7 +53,7 @@
     /** Roll of turns × 360° round the heartline over length L, on a gentle arch of height a. */
     roll(L, turns, a, h) {
       this.flush(h); const f = [Math.sin(this.h), Math.cos(this.h)], r = [f[1], -f[0]], p0 = this.p.slice(), N = Math.ceil(L / 1.5);
-      for (let i = 0; i <= N; i++) { const k = i / N, w = turns * TAU * (k - Math.sin(TAU * k) / TAU); this.add([p0[0] + f[0] * L * k, p0[1] + a * Math.pow(Math.sin(Math.PI * k), 2), p0[2] + f[1] * L * k], [Math.sin(w) * r[0], Math.cos(w), Math.sin(w) * r[1]]); }
+      for (let i = 0; i <= N; i++) { const k = i / N, w = turns * TAU * even(k); this.add([p0[0] + f[0] * L * k, p0[1] + a * Math.pow(Math.sin(Math.PI * k), 2), p0[2] + f[1] * L * k], [Math.sin(w) * r[0], Math.cos(w), Math.sin(w) * r[1]]); }
       this.wait = [this.p.slice()]; this.t0 = [f[0], 0, f[1]]; return this;
     }
     /** Corkscrew: n barrel turns of radius R while moving L forward each, exit beside the entry. dir +1 right. */
@@ -141,14 +143,14 @@
     // Comet Row: thrown to motorway speed three times over, then the great ring
     quick: { name: "QUICKMATCH", sub: "0 to 310 km/h before you can scream", train: { n: 10, len: 7.4 }, trains: 3, dwell: 28, drag: 0.00004, smooth: 9, draw() {
       const p = new Pen(-190, 9, 1350, H.left); p.zone("station", { v: 6 }).go([-330, 9, 1350]).zone("brake", { v: 8 }).go([-470, 9, 1375], [-540, 9, 1460]).flush(H.out).zone("launch", { v: 88, a: 19 }).go([-540, 9, 1560], [-540, 9, 1690]).zone("free").flush(H.out);
-      p.go([-540, 24, 1810], [-540, 110, 1935], [-535, 235, 2040], [-515, 318, 2120], [-470, 330, 2175], [-400, 260, 2225], [-330, 140, 2300], [-260, 50, 2390], [-160, 14, 2470], [-20, 12, 2520]).flush(H.right).loop(210, 82, -70, H.right);
-      p.fwd(50).go([320, 26, 2584], [440, 84, 2540]).zone("brake", { v: 44, a: 12 }).go([535, 126, 2440], [570, 130, 2330]).zone("free").go([570, 84, 2230], [550, 32, 2100]).flush(H.back).screw(46, 380, 1, 1, H.back);
-      p.fwd(60, 1).go([470, 46, 1600], [380, 78, 1560], [250, 92, 1575], [120, 82, 1630], [0, 74, 1690], [-120, 100, 1720], [-230, 112, 1810], [-250, 80, 1930], [-190, 36, 2060], [-60, 16, 2150], [40, 14, 2165]).flush(H.right).loop(92, 34, -40, H.right).fwd(70, 2).go([270, 48, 2172], [340, 74, 2065], [330, 70, 1930], [250, 46, 1830]);
+      p.go([-540, 24, 1810], [-540, 110, 1935], [-535, 235, 2040], [-515, 318, 2120], [-470, 330, 2175], [-400, 260, 2225], [-330, 140, 2300], [-265, 50, 2390], [-180, 15, 2468], [-95, 12, 2512], [-15, 12, 2520]).flush(H.right).loop(210, 82, -70, H.right);
+      p.fwd(50).go([320, 26, 2584], [440, 84, 2540]).zone("brake", { v: 44, a: 12 }).go([535, 126, 2440], [570, 130, 2330]).zone("free").go([566, 80, 2230], [553, 35, 2135], [550, 31, 2050]).flush(H.back).screw(46, 380, 1, 1, H.back);
+      p.fwd(18, 1).go([470, 46, 1590], [380, 78, 1560], [250, 92, 1575], [120, 82, 1630], [0, 74, 1690], [-120, 100, 1720], [-230, 112, 1810], [-250, 80, 1930], [-190, 36, 2060], [-60, 16, 2150], [40, 14, 2165]).flush(H.right).loop(92, 34, -40, H.right).fwd(70, 2).go([270, 48, 2172], [340, 74, 2065], [330, 70, 1930], [250, 46, 1830]);
       p.zone("brake", { v: 9, a: 12 }).go([150, 36, 1770], [40, 30, 1690], [-20, 22, 1570], [-10, 14, 1450], [10, 10, 1375]).go([-40, 9, 1350], [-110, 9, 1350]).zone("station").go([-188, 9, 1350]); return p; } },
     // Skyrook Heights: riders hang face down under the rails like birds
     rook: { name: "ROOKWING", sub: "lie flat, look down, let go", inverted: true, train: { n: 9, len: 8 }, trains: 3, dwell: 32, drag: 0.00007, smooth: 9, draw() {
       const p = new Pen(180, 16, 1352, H.right); p.zone("station", { v: 6 }).go([330, 16, 1352]).zone("brake", { v: 7 }).go([460, 18, 1375], [540, 20, 1470]).zone("lift", { v: 12 }).go([545, 60, 1570], [545, 165, 1760], [545, 262, 1930]).zone("brake", { v: 7, a: 3 }).go([540, 278, 1990]).zone("free");
-      p.go([500, 272, 2060], [410, 215, 2120], [300, 120, 2150], [180, 48, 2170], [40, 26, 2230], [-60, 60, 2340], [-170, 140, 2440], [-310, 176, 2460], [-430, 130, 2390], [-500, 70, 2270], [-510, 36, 2130]).flush(H.back).roll(190, 1, 14, H.back).go([-500, 60, 1830], [-440, 110, 1690], [-320, 126, 1620], [-200, 90, 1660], [-140, 44, 1780], [-130, 30, 1900]).flush(H.out).loop(100, 38, 46, H.out);
+      p.go([500, 272, 2060], [410, 215, 2120], [300, 120, 2150], [180, 48, 2170], [40, 26, 2230], [-60, 60, 2340], [-170, 140, 2440], [-310, 176, 2460], [-430, 130, 2390], [-500, 70, 2270], [-510, 36, 2130]).flush(H.back).roll(250, 1, 14, H.back).go([-498, 62, 1800], [-440, 110, 1690], [-320, 126, 1620], [-200, 90, 1660], [-140, 44, 1780], [-130, 30, 1900]).flush(H.out).loop(100, 38, 46, H.out);
       p.fwd(60, 2).go([-50, 56, 2130], [50, 84, 2110], [115, 82, 2010], [112, 64, 1890], [80, 48, 1780], [60, 40, 1680]).flush(H.back).zone("brake", { v: 9, a: 8 }).go([50, 30, 1560], [40, 22, 1440], [70, 17, 1365], [120, 16, 1352]).zone("station").go([178, 16, 1352]); return p; } },
     // Cogwillow: the old wooden one
     wood: { name: "OLD GRUMBLER", sub: "nine thousand trees and one bad mood", wood: true, train: { n: 10, len: 6.4 }, trains: 3, dwell: 26, drag: 0.00008, roll: 0.012, smooth: 8, maxBank: 0.75, draw() {
