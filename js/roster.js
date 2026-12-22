@@ -155,8 +155,8 @@
   reg("fa18e", { rotY: H, dropGear: true, credit: "Boeing F/A-18E/F Super Hornet by andertan (CC BY 4.0)" });
   reg("ea18g", { rotY: H, dropGear: true, credit: "F/A-18E + EA-18G Growler by Rhine_Lab_Muelsyse (CC BY 4.0)" });
   reg("f4", { rotY: H, dropGear: true, hideProc: ["metal"], credit: "McDonnell Douglas F-4 Phantom II by andertan (CC BY 4.0)" });
-  reg("p51", { rotY: R, dropGear: true, surf: { elev: true }, credit: "P-51 (Low Poly) by Din-Gabisi (CC BY 4.0)" });
-  reg("b1b", { rotY: 0, dropGear: true, credit: "Rockwell B-1B Lancer by MirzaArrafiERV_45 (CC BY 4.0)" });
+  reg("p51", { rotY: R, dropGear: true, surf: { elev: true, prop: { z: 0.075, r: 0.034 } }, credit: "P-51 (Low Poly) by Din-Gabisi (CC BY 4.0)" });
+  reg("b1b", { rotY: 0, dropGear: true, surf: { elev: true, sweep: { x: 0.25, rad: 0.9 } }, credit: "Rockwell B-1B Lancer by MirzaArrafiERV_45 (CC BY 4.0)" });
   // new jets
   reg("su27", { rotY: H, dropGear: true, credit: "Sukhoi Su-27 Flanker by andertan (CC BY 4.0)" });
   reg("mig29", { rotY: -H, dropGear: true, credit: "MiG-29 Fulcrum Fighter Jet by Carlos.Maciel (CC BY 4.0)" });
@@ -170,7 +170,7 @@
   reg("f104", { rotY: R, dropGear: true, credit: "F-104 Starfighter by Mikhail_Zelenov (CC BY 4.0)" });
   reg("lightning", { quat: [0.0011, -0.8564, 0.0208, 0.5159], dropGear: true, credit: "Lightning by manilov.ap (CC BY 4.0)" });
   reg("mig31", { quat: [0.0022, -0.8538, -0.0203, 0.5203], dropGear: true, credit: "Mig31 by manilov.ap (CC BY 4.0)" });
-  reg("tu160", { rotY: R, dropGear: true, credit: "Tupolev TU-160 by ioai25312 (CC BY 4.0)" });
+  reg("tu160", { rotY: R, dropGear: true, surf: { sweep: { x: 0.3, rad: 0.72 } }, credit: "Tupolev TU-160 by ioai25312 (CC BY 4.0)" });
   reg("vulcan", { rotY: 0, dropGear: true, surf: { stab: false }, credit: "Avro698 by manilov.ap (CC BY 4.0)" });
   reg("su47", { rotY: R, dropGear: true, credit: "Sukhoi SU-47 by Rhine_Lab_Muelsyse (CC BY 4.0)" });
   // the YF-12 is the SR-71's interceptor sibling: same airframe family, so it borrows the Blackbird file

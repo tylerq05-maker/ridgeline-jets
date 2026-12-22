@@ -250,7 +250,10 @@
    * the hinge, in the form the flight code already drives: ailerons/flaps turn about local X, all-moving tails about
    * local X at ~35 % chord, rudders about local Y. The cut is computed once per model and shared by every copy.
    * Per-model tweaks: register(..., { surf: { ail: false, flap: false, rud: false, stab: false, elev: true,
-   * canard: true, ailIn: 0.64, ailOut: 0.93, ailChord: 0.24, rudChord: 0.3 } }). RJ.debugSurf tints the parts. */
+   * canard: true, ailIn: 0.64, ailOut: 0.93, ailChord: 0.24, rudChord: 0.3 } }). RJ.debugSurf tints the parts.
+   * sweep: { x: 0.36, rad: 0.84 } cuts the outer wings off at that share of the half span and hinges them at the root's
+   * leading edge (F-14, B-1B, Tu-160), carrying their own ailerons and flaps; prop: { z: 0.06, r: 0.1 } cuts the
+   * propeller blades and the spinner off the nose (P-51) so they turn. */
   const autoCache = new Map();
   function triSoup(g, meshes) {
     const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), M = new THREE.Matrix4();
@@ -398,6 +401,7 @@
         if (!c || Math.abs(c.y - lin(wing.fy, x)) > 0.03 * L) break;
         const ch = c.zt - c.zl, tw = RJ.clamp(0.08 * ch, 0.005 * L, 0.016 * L);
         if (flatShare(x, c.y, c.zl + kf * ch, c.zt, tw) < 0.8) break;
+        if (cfg.sweep && x < W * cfg.sweep.x + step * 0.4) break; // flaps belong to the moving part of a swing wing
         fp.push(c);
       }
       dbg("flaps", fp);
@@ -475,6 +479,30 @@
     }
     if (cfg.stab !== false) { const t = tailplane(false); if (t) strip(t.S, t.xr, t.xt, allMoving ? 0.38 : 0.7, "stabs", "stab", { allMoving, toTip: true }); }
     if (cfg.canard) { const t = tailplane(true); if (t) strip(t.S, t.xr, t.xt, 0.4, "stabs", "canard", { allMoving: true, toTip: true, canard: true }); }
+    /* ---- swing wings: everything outboard of the glove, down to a line just behind the trailing edge ---- */
+    if (cfg.sweep && wing) {
+      const x0 = W * cfg.sweep.x, band = 0.05 * L;
+      for (const s of [1, -1]) {
+        const at = (x, f, dz) => new THREE.Vector3(s * x, lin(wing.fy, x), lin(f, x) + dz);
+        const te = at(W, wing.ft, 0).sub(at(x0, wing.ft, 0)).normalize(), nT = new THREE.Vector3().crossVectors(te, up).normalize(); if (nT.z > 0) nT.negate();
+        const le = at(W, wing.fl, 0).sub(at(x0, wing.fl, 0)).normalize(), nL = new THREE.Vector3().crossVectors(le, up).normalize(); if (nL.z < 0) nL.negate();
+        const dih = new THREE.Vector3(s, wing.fy.b, 0).normalize(), nU = new THREE.Vector3(-dih.y, dih.x, 0); if (nU.y < 0) nU.negate();
+        const mid = at(x0, wing.fl, 0);
+        const planes = [plane(new THREE.Vector3(s, 0, 0), mid), plane(nT, at(x0, wing.ft, 0.012 * L)), plane(nL, at(x0, wing.fl, -0.03 * L)), plane(nU, mid.clone().addScaledVector(nU, -band)), plane(nU.clone().negate(), mid.clone().addScaledVector(nU, band))];
+        const box = new THREE.Box3().setFromPoints([at(x0, wing.fl, -0.04 * L), at(W * 1.02, wing.fl, -0.04 * L), at(x0, wing.ft, 0.03 * L), at(W * 1.02, wing.ft, 0.03 * L)]); box.expandByVector(new THREE.Vector3(0, band * 1.2, 0));
+        regs.push({ list: "sweep", kind: "sweep", s, x0, piv: new THREE.Matrix4().makeTranslation(mid.x, mid.y, mid.z + (cfg.sweep.dz || 0) * L), planes, box });
+      }
+    }
+    /* ---- propeller: the spinner (a square prism round the axis) and the blades (the rest of the nose slice) ---- */
+    if (cfg.prop) {
+      const zb = Zmin + cfg.prop.z * L, rs = cfg.prop.r * L; let sy = 0, sn = 0;
+      for (let i = 0; i < n; i++) if (cz(i) < zb && Math.abs(C[i * 3]) < rs) { sy += C[i * 3 + 1] * A[i]; sn += A[i]; }
+      const c = new THREE.Vector3(0, cfg.prop.y != null ? cfg.prop.y : sn ? sy / sn : yC, zb), X = new THREE.Vector3(1, 0, 0), Zf = new THREE.Vector3(0, 0, -1);
+      const sides = [[X, -rs], [X.clone().negate(), -rs], [up, -rs], [up.clone().negate(), -rs]].map(([nn, d]) => plane(nn, c.clone().addScaledVector(nn, d)));
+      const box = new THREE.Box3(new THREE.Vector3(-W, Ymin - L, Zmin - L * 0.1), new THREE.Vector3(W, Ymax + L, zb)), piv = new THREE.Matrix4().makeTranslation(c.x, c.y, c.z);
+      regs.push({ list: "props", kind: "spinner", s: 0, piv, planes: [plane(Zf, c), ...sides], box }, { list: "props", kind: "blades", s: 0, piv, planes: [plane(Zf, c)], box });
+      dbg("prop", c.toArray(), rs);
+    }
     return regs;
   }
   /** Clips every triangle against the regions: inside parts go to the region, the rest stays. Works on
@@ -552,6 +580,7 @@
     return [ins, outs];
   }
   function fan(poly, ids, m) { const r = []; for (let i = 1; i < poly.length - 1; i++) r.push({ w: [poly[0].w, poly[i].w, poly[i + 1].w], ids, m }); return r; }
+  const d_ = (U) => (U.dims ? U.dims.len : 10);
   function autoSurfaces(g, skin, o, id) {
     if (RJ.noRig || o.surf === false) return;
     const U = g.userData, have = new Set(U.gltfKinds || []);
@@ -581,10 +610,12 @@
       // the flight code sets rotation.x / .y on the hinged group: nest it so its rest frame is the hinge frame
       const hinge = new THREE.Group(), scl = new THREE.Vector3(); r.piv.decompose(hinge.position, hinge.quaternion, scl);
       const mov = new THREE.Group(); hinge.add(mov); g.add(hinge);
+      if (r.kind === "sweep") { (lists.sweep = lists.sweep || []).push({ grp: mov, s: r.s, min: 0, max: o.surf.sweep.rad, mach: (U.sweep[0] || {}).mach || [0.6, 1.1], hinge, x0: r.x0 }); return mov; }
+      if (r.list === "props") { const P = (lists.props = lists.props || [])[0] || (lists.props[0] = { hub: hinge, disc: null, blades: [] }); if (r.kind === "blades") P.blades.push(mov); P.hub.add(mov); return mov; }
       (lists[r.list] = lists[r.list] || []).push(r.list === "stabs" ? { grp: mov, s: r.s || 1, canard: !!r.canard } : { grp: mov, s: r.list === "rudders" ? r.s : r.s || 1, kind: r.kind });
       return mov;
     });
-    const dbgCol = { aileron: 0xff2a2a, flap: 0xffc000, rudder: 0x2a7bff, stab: 0x22dd44, canard: 0xff40ff };
+    const dbgCol = { aileron: 0xff2a2a, flap: 0xffc000, rudder: 0x2a7bff, stab: 0x22dd44, canard: 0xff40ff, sweep: 0x30e0e0, spinner: 0xffffff, blades: 0xff8800 };
     meshes.forEach((m, i) => {
       const c = plan.cuts[i]; if (!c) return;
       m.geometry = c.base;
@@ -595,6 +626,17 @@
         pivs[p.r].add(pm);
       }
     });
+    if (lists.sweep) {
+      // the outboard ailerons and flaps, and the wingtip points the vortices and lamps use, ride on the moving wing
+      g.updateMatrixWorld(true);
+      for (const sw of lists.sweep) for (const k of ["ailerons", "flaps"]) for (const a of lists[k] || []) if (a.s === sw.s) sw.grp.attach(a.grp.parent);
+    }
+    if (lists.props) {
+      // the stand-in's blurred disc moves onto the real propeller, scaled to the real blades
+      const P = lists.props[0], old = (U.props || [])[0]; let R = 0;
+      for (const b of P.blades) b.traverse((q) => { if (q.isMesh) { const A = q.geometry.attributes.position; for (let i = 0; i < A.count; i++) R = Math.max(R, Math.hypot(A.getX(i), A.getY(i))); } });
+      if (old && old.disc) { const r0 = old.disc.geometry.parameters.radius || 1; P.disc = old.disc; P.hub.add(old.disc); old.disc.position.set(0, 0, -d_(U) * 0.012); if (R > 0) old.disc.scale.setScalar(R / r0); g.remove(old.hub); }
+    }
     let nn = 0;
     for (const k in lists) { U[k] = lists[k]; nn += lists[k].length; }
     U.autoSurfaces = nn;
@@ -808,7 +850,7 @@
   setTimeout(() => fetchModel(REG["fa18e:blueangels"].url).catch(() => {}), 0);
   Mo.register("f16", { url: SF + "f16.glb", rotY: 0, surf: { flap: false }, credit: "F16-C Falcon by Carlos.Maciel (CC BY 4.0)" });
   Mo.register("a10", { url: SF + "a10.glb", rotY: Math.PI, hideProc: ["metal"], surf: { elev: true }, credit: "A10 Thunderbolt II by blarg (CC BY 4.0)" });
-  Mo.register("f14", { url: SF + "f14.glb", rotY: Math.PI, engineSearch: 1.7, credit: "F-14 TOMCAT by Ryan.Qin (CC BY 4.0)" });
+  Mo.register("f14", { url: SF + "f14.glb", rotY: Math.PI, engineSearch: 1.7, surf: { ail: false, sweep: { x: 0.37, rad: 0.82 } }, credit: "F-14 TOMCAT by Ryan.Qin (CC BY 4.0)" });
   Mo.register("a380", { url: SF + "a380.glb", rotY: Math.PI, hideProc: ["metal"], credit: "Airbus A380 - 841 Lufthansa 100th Year by Nobilis 2 (CC BY 4.0)" });
   Mo.register("f35a", { url: SF + "f35a.glb", rotY: Math.PI / 2, hide: /landingOn|spw\d|refuel/i, credit: "F-35 Lightning II by CloudHub (CC BY 4.0)" });
 })(window.RJ);

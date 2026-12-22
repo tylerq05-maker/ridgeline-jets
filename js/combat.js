@@ -1048,7 +1048,7 @@
     }
     /** Enough height (and not too fast) to roll inverted and pull through a half loop downward? */
     canSplitS() {
-      const ac = this.ac, F = ac.spec.flight, n = Math.max(3, F.gmax * this.sk.gUse * 0.8);
+      const ac = this.ac, F = ac.spec.flight, L = (ac.speed / F.vstall) * (ac.speed / F.vstall) * RJ.rho(ac.pos.y), n = Math.max(2, Math.min(F.gmax * this.sk.gUse * 0.8, L * 0.75));
       const r = (ac.speed * ac.speed) / (RJ.G0 * n);
       return ac.agl > 2.4 * r + this.sk.minAgl * 2.5 + 400 && ac.speed < F.vmax * 0.7;
     }
@@ -1290,12 +1290,24 @@
       // sink rate: can we still pull out of this dive (at the g we'll actually use) above the floor?
       const sink = -ac.vel.y;
       let pullout = false;
-      if (sink > 15) {
-        const F = ac.spec.flight, n = Math.max(2, (F.gmax || 6) * sk.gUse * 0.85 - 1);
-        const gam = Math.asin(RJ.clamp(sink / v, 0, 1));
-        const loss = (v * v) / (RJ.G0 * n) * (1 - Math.cos(gam)) + sink * (sk.react * 1.5 + 0.4);
-        pullout = ac.agl - loss < need * 0.9;
+      if (sink > 15 || this.desired.y < -0.12) {
+        // the G it can really pull: the limiter, or the lift left at this speed; plus the time to roll upright and load up
+        const F = ac.spec.flight, L = F.model ? 99 : (v / F.vstall) * (v / F.vstall) * RJ.rho(ac.pos.y) * ac.massK();
+        const n = Math.max(1, Math.min((F.gmax || 6) * sk.gUse * 0.85, L * 0.85) - 1), R = (v * v) / (RJ.G0 * n);
+        const rollT = Math.abs(ac.bank) / Math.max(0.6, (F.roll || 180) * DEG * 0.7), lag = sk.react * 1.5 + (F.wnG ? 2.6 / F.wnG : 0.4) + rollT * 0.6;
+        // measured against the highest ground the pull-out will cross, not just the ground right below
+        let hi = ac.pos.y - ac.agl; const hx = vdir.x, hz = vdir.z;
+        for (const t of [1.5, 3, 5]) hi = Math.max(hi, RJ.world.ground(ac.pos.x + hx * v * t, ac.pos.z + hz * v * t));
+        const room = ac.pos.y - hi - need * 0.9, loss = (s) => R * (1 - Math.sqrt(1 - s * s)) + s * v * lag;
+        if (sink > 15) pullout = room < loss(RJ.clamp(sink / v, 0, 1));
+        // never aim into a dive steeper than the height below can absorb
+        if (!pullout && this.desired.y < -0.12) {
+          let s = Math.min(0.98, -this.desired.y);
+          while (s > 0.12 && loss(s) + s * v * 0.8 > room) s -= 0.08;
+          if (s < -this.desired.y - 0.01) { this.desired.y = -s; this.desired.normalize(); }
+        }
       }
+      this.dvBrake = false;
       if (clear >= need && ac.agl >= need * 0.7 && !pullout) return;
       if (pullout && this.phase && this.phase !== "vertical" && this.phase !== "zoom") this.endPhase();
       this.mode = "climb"; this.rollT = 0;
@@ -1309,6 +1321,11 @@
       const urgent = clear < need * 0.4 || ac.agl < need * 0.35 || (pullout && ac.fwd.y < -0.3);
       this.desired.copy(best.d).addScaledVector(UPV, urgent ? 1.3 : 0.65).normalize();
       this.ab = true; this.thr = 1; this.fireWish = false;
+      // recovering from a dive above corner speed: power off and brakes out, the pull-out radius grows with speed squared
+      if (sink > v * 0.12 && !ac.spec.flight.model) {
+        const vc = ac.spec.flight.corner / Math.sqrt(Math.max(0.2, RJ.rho(ac.pos.y)));
+        if (v > vc * 0.95) { this.ab = false; this.thr = 0.1; this.dvBrake = v > vc * 1.05; }
+      }
     }
     update(dt) {
       const ac = this.ac;
@@ -1334,7 +1351,7 @@
       ac.input.yaw = off < 0.15 ? RJ.clamp(l.x * 8, -1, 1) : 0;
       ac.input.thrAbs = this.thr;
       ac.input.ab = this.ab;
-      ac.input.brake = (this.mode === "form" && this.thr < 0.2) || (this.brake && this.mode === "scissors") || !!this.sqBrake;
+      ac.input.brake = (this.mode === "form" && this.thr < 0.2) || (this.brake && this.mode === "scissors") || !!this.sqBrake || !!(this.dvBrake && this.mode === "climb");
       if (this.rollT > 0 && ac.agl > 400 && this.mode !== "climb" && this.mode !== "recover") { this.rollT -= dt; ac.input.roll = this.rollDir; ac.input.pitch = 0.5 * gUse; ac.input.yaw = 0; }
       // fire in bursts
       if (this.fireWish && !ac.overheated) { this.burstT += dt; ac.input.guns = this.burstT < 0.7; if (this.burstT > 1.1) this.burstT = 0; }

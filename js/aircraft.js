@@ -240,16 +240,48 @@
       g.userData.sweep.push({ grp, s, min: range[0], max: range[1], mach: o.mach || [0.6, 1.1] });
     }
   }
+  /** Swing wings: k = 0 spread … 1 fully swept. The wingtip points (vortices) and the tip lamps move with them. */
+  RJ.setSweep = function (g, k) {
+    const U = g.userData; if (!U.sweep.length || Math.abs((U._sweepK == null ? -1 : U._sweepK) - k) < 0.0008) return;
+    U._sweepK = k;
+    for (const sw of U.sweep) {
+      const a = -sw.s * RJ.lerp(sw.min, sw.max, k), piv = sw.hinge || sw.grp; sw.grp.rotation.y = a;
+      const c = Math.cos(a), sn = Math.sin(a), P = piv.position, turn = (x, z) => { const dx = x - P.x, dz = z - P.z; _tw[0] = P.x + dx * c + dz * sn; _tw[1] = P.z - dx * sn + dz * c; };
+      if (!sw.hinge) continue; // (the stand-in wings)
+      if (!U.tips0) U.tips0 = U.tips.map((t) => t.clone());
+      U.tips0.forEach((t, i) => { if (Math.sign(t.x) === sw.s) { turn(t.x, t.z); U.tips[i].x = _tw[0]; U.tips[i].z = _tw[1]; } });
+      const L = U.acLights && U.acLights.pts.geometry.attributes.position; if (!L) continue;
+      if (U._lampG !== L) { U._lampG = L; U._lamp0 = Float32Array.from(L.array); }
+      for (const n of [0, 1, 3, 4]) { const x = U._lamp0[n * 3]; if (Math.sign(x) !== sw.s) continue; turn(x, U._lamp0[n * 3 + 2]); L.array[n * 3] = _tw[0]; L.array[n * 3 + 2] = _tw[1]; }
+      L.needsUpdate = true;
+    }
+  };
+  const _tw = [0, 0];
+  /** A turning propeller as the eye sees it: a faint grey disc with soft blade streaks and the yellow tip ring. */
+  let discTex = null;
+  function propTexture() {
+    if (discTex) return discTex;
+    const S = 128, c = document.createElement("canvas"); c.width = c.height = S;
+    const x = c.getContext("2d"), im = x.createImageData(S, S);
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const u = (i + 0.5) / S * 2 - 1, v = (j + 0.5) / S * 2 - 1, r = Math.hypot(u, v), o = (j * S + i) * 4;
+      const st = 0.5 + 0.5 * Math.cos(Math.atan2(v, u) * 4), tip = r > 0.9 && r < 0.985;
+      const a = r > 0.985 ? 0 : (0.35 + 0.65 * st * st) * (0.45 + 0.55 * Math.min(1, r * 1.6)) * (tip ? 1 : 0.85);
+      im.data[o] = tip ? 120 : 26; im.data[o + 1] = tip ? 100 : 27; im.data[o + 2] = tip ? 45 : 30; im.data[o + 3] = Math.round(255 * a);
+    }
+    x.putImageData(im, 0, 0);
+    return (discTex = new THREE.CanvasTexture(c));
+  }
   function propeller(g, M, z, r, blades) {
-    const hub = new THREE.Group(); hub.position.set(0, 0, z);
+    const hub = new THREE.Group(), list = []; hub.position.set(0, 0, z);
     for (let i = 0; i < blades; i++) {
       const b = new THREE.Mesh(new THREE.BoxGeometry(0.2, r, 0.05), M.dark);
-      b.position.y = r / 2; const arm = new THREE.Group(); arm.rotation.z = (i / blades) * Math.PI * 2; arm.add(b); hub.add(arm);
+      b.position.y = r / 2; const arm = new THREE.Group(); arm.rotation.z = (i / blades) * Math.PI * 2; arm.add(b); hub.add(arm); list.push(arm);
     }
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 32), new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide }));
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({ map: propTexture(), color: 0xffffff, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide }));
     hub.add(disc);
     g.add(hub);
-    g.userData.props.push({ hub, disc });
+    g.userData.props.push({ hub, disc, blades: list });
   }
 
   /* ======================= BUILDERS ======================= */
@@ -769,7 +801,12 @@
     }
   };
   /** Transonic/supersonic wave drag as a fraction of parasite drag. */
-  RJ.waveK = (F, M) => M <= 0.85 ? 0 : (F.subsonic ? 2.4 : 0.32) * RJ.smooth(0.85, 1.05, M) * (1 - 0.5 * RJ.smooth(1.2, 1.7, M));
+  RJ.waveK = (F, M) => M <= 0.85 ? 0 : (F.subsonic ? 2.4 : 0.32) * (F.wv || 1) * RJ.smooth(0.85, 1.05, M) * (1 - 0.5 * RJ.smooth(1.2, 1.7, M)) + (F.bump ? F.bump * Math.exp(-Math.pow((M - 1.015) / 0.05, 2)) : 0);
+  /** Drag due to lift (m/s^2, before each jet's factor ki): load squared over the lift available. */
+  RJ.inducedAcc = (n, liftG) => RJ.G0 * Math.max(0, n * n - 0.6) / Math.max(liftG, 0.6);
+  /** Swing wings, 0 = spread .. 1 = swept: lift available and drag due to lift relative to mid sweep. */
+  RJ.sweepLift = (s) => 1.1 - 0.2 * s;
+  RJ.sweepInd = (s) => 0.85 + 0.45 * s;
   /** Mass and fuel: empty kg, internal fuel kg, TSFC dry and wet (kg per kgf per hour). */
   const MASS = { f16: [8570, 3200, 0.76, 1.95], fa18e: [14550, 6780, 0.81, 1.86], f15c: [12700, 6100, 0.75, 2.05], a10: [11320, 4990, 0.37, 0], f35a: [13290, 8280, 0.79, 1.9],
     f15ex: [14300, 6100, 0.75, 2.0], f22: [19700, 8200, 0.73, 1.85], f14: [19840, 7350, 0.70, 2.5], f4: [13760, 6000, 0.86, 1.97], p51: [3460, 690, 0.5, 0], f117: [13380, 8200, 0.9, 0],
@@ -790,6 +827,69 @@
     F.k = top / (rr * vc * vc * (1 + RJ.waveK(F, vc / a)));
   }
   RJ.calibrateFlight = calibrate;
+  /* How each aircraft flies. sus: best sustained turn in deg/s at 1,500 m, half fuel, full power (from published
+   * sea-level figures and energy-maneuverability charts, about a tenth generous; the drag due to lift is solved from it,
+   * so energy bleeds where the real jet's does). amax: angle of attack at maximum lift, deg. onset: G onset relative to its
+   * inertia. adv: adverse yaw / slack in roll coordination. rollA: roll rate lost with the wing loaded. zB: fin damping (low =
+   * Dutch roll). hiA: keeps roll and pitch control when slow. sweep: Mach range over which the wings swing back. */
+  const FLY = {
+    f22: { sus: 26, amax: 28, onset: 1.05, rollA: 0.12, zB: 0.95, hiA: 1 }, f16: { sus: 21.5, amax: 20, onset: 1.15, rollA: 0.3, zB: 0.95, rollK: 1.12 },
+    f15c: { sus: 18.5, amax: 21, onset: 0.95, rollA: 0.42, adv: 0.35 }, f15ex: { sus: 19, amax: 22, onset: 0.95, rollA: 0.35, adv: 0.15 },
+    fa18e: { sus: 19, amax: 27, onset: 1.05, rollA: 0.2, hiA: 1 }, ea18g: { sus: 18, amax: 26, onset: 1, rollA: 0.24, hiA: 1 },
+    f35a: { sus: 18.8, amax: 24, onset: 0.95, rollA: 0.22, zB: 0.95, hiA: 1 }, f14: { sus: 17.5, amax: 23, onset: 0.95, rollA: 0.45, adv: 0.8, zB: 0.5, sweep: [0.5, 0.95] },
+    f4: { sus: 14.3, amax: 20, onset: 0.9, rollA: 0.5, adv: 1, zB: 0.5 }, a10: { sus: 14.5, amax: 19, onset: 0.95, rollA: 0.3, adv: 0.5, zB: 0.6 },
+    p51: { sus: 19.5, amax: 17, onset: 0.95, rollA: 0.35, adv: 0.7, zB: 0.55 }, f117: { sus: 9.5, amax: 13, onset: 0.8, rollA: 0.3, zB: 0.7 },
+    yf23: { sus: 21.5, amax: 24, rollA: 0.2, hiA: 1, zB: 0.95 }, su57: { sus: 24.5, amax: 29, rollA: 0.14, hiA: 1 }, su47: { sus: 23.5, amax: 28, rollA: 0.15, hiA: 1 },
+    su27: { sus: 21, amax: 26, rollA: 0.28, adv: 0.2, hiA: 1 }, mig29: { sus: 21.5, amax: 25, rollA: 0.3, adv: 0.35, hiA: 1 }, j20: { sus: 20.5, amax: 24, hiA: 1 }, j10: { sus: 20, amax: 22, aLin: 19 },
+    typhoon: { sus: 23, amax: 22, aLin: 18, onset: 1.1, rollA: 0.2 }, rafale: { sus: 22.5, amax: 23, aLin: 18, onset: 1.1, rollA: 0.18, hiA: 1 }, gripen: { sus: 20, amax: 22, aLin: 18, onset: 1.1, rollA: 0.2 },
+    m2000: { sus: 16.5, amax: 24, aLin: 21, onset: 1.12, rollA: 0.25 }, mig21: { sus: 13.5, amax: 22, aLin: 19, rollA: 0.45, adv: 0.6, zB: 0.5 }, f104: { sus: 10.5, amax: 15, rollA: 0.5, adv: 0.5, zB: 0.45 },
+    lightning: { sus: 14.5, amax: 18, rollA: 0.4, adv: 0.4, zB: 0.5 }, mig31: { sus: 9.5, amax: 18, rollA: 0.4, zB: 0.55 },
+    b52: { sus: 7.5, amax: 13, zB: 0.3, adv: 0.6 }, vulcan: { sus: 12, amax: 22, aLin: 19, zB: 0.45 }, b1b: { sus: 7.5, amax: 14, zB: 0.45, sweep: [0.6, 0.95] }, tu160: { sus: 7, amax: 14, zB: 0.4, sweep: [0.6, 0.95] },
+    b2: { sus: 8, amax: 13, zB: 0.55 }, b21: { sus: 8.8, amax: 13, zB: 0.6 }, xb70: { sus: 4.5, amax: 15, aLin: 13, zB: 0.45 }, sr71: { sus: 4.9, wv: 0.88, amax: 14, aLin: 13, zB: 0.5 }, yf12: { sus: 4.6, amax: 14, aLin: 13, zB: 0.5 },
+    x15: { sus: 6, amax: 20, zB: 0.45 }, hyperion: { sus: 7, amax: 16, zB: 0.6 }, e175: { sus: 9.5, amax: 15, zB: 0.4, adv: 0.35 }, b738: { sus: 8.8, amax: 15, zB: 0.35, adv: 0.35 }, a380: { sus: 7.4, amax: 14, zB: 0.3, adv: 0.4 },
+    c17: { sus: 8.3, amax: 17, zB: 0.35, adv: 0.4 }, g650: { sus: 11, amax: 15, zB: 0.45, adv: 0.25 }, c172: { sus: 23, amax: 16, adv: 0.8, zB: 0.5 },
+    ngad: { sus: 25.5, amax: 28, rollA: 0.14, hiA: 1 }, gcap: { sus: 22.5, amax: 24, hiA: 1 }, fcas: { sus: 23, amax: 24, hiA: 1 }, j36: { sus: 16, amax: 20 }, ucav: { sus: 12.5, amax: 15 }, stormkite: { sus: 27, amax: 28, rollA: 0.14, hiA: 1 }, razorback: { sus: 16, amax: 20 }
+  };
+  /** Fills in an aircraft's handling constants (after calibrate): inertia-based rates and the solved drag due to lift. */
+  function tuneFlight(id, F) {
+    const c = FLY[id], D = RJ.DEG, inert = F.inertia || 1, h = 1500, rho = RJ.rho(h), a = RJ.soundSpeed(h);
+    if (F.model || F.glider || F.x99) return;
+    const o = c || {};
+    F.wnG = 6.6 / Math.pow(inert, 0.82) * (o.onset || 1);
+    F.lamR = (4.2 + F.roll / 58) / Math.pow(inert, 0.95) * (o.rollK || 1);
+    F.amax = (o.amax || 18) * D; F.aLin = (o.aLin || 14) * D;
+    for (const k of ["adv", "rollA", "zB", "hiA", "wv"]) if (o[k] != null) F[k] = o[k];
+    if (o.sweep) F.sweepM = o.sweep;
+    // a sharper drag peak right at Mach 1: the jet leans on it, then surges once through. Only as much as its thrust can
+    // push through at 3,000 m, so nothing that could go supersonic loses that
+    F.bump = 0;
+    const T = (r, v, M) => { const d = F.mil * RJ.thrustFactor(F.eng, r, v, F, false, M); return F.ab ? d + (F.ab - F.mil) * RJ.thrustFactor(F.eng, r, v, F, true, M) : d; };
+    if (!F.subsonic) {
+      const r3 = RJ.rho(3000), v = 1.015 * RJ.soundSpeed(3000), q = F.k * r3 * v * v, ex = T(r3, v, 1.015) - q * (1 + RJ.waveK(F, 1.015));
+      F.bump = RJ.clamp(0.32 * ex / q, 0, 0.4);
+    }
+    if (!o.sus) return; // no figures: keeps the general drag-due-to-lift curve
+    // best sustained turn (rad/s) for a given ki: thrust left after parasite and wave drag, spent on induced drag
+    const best = (ki) => {
+      let w = 0;
+      for (let v = F.vstall * 1.15; v < Math.min(F.vmax, 460); v += 6) {
+        const M = v / a, sw = F.sweepM ? RJ.smooth(F.sweepM[0], F.sweepM[1], M) : 0, sL = F.sweepM ? RJ.sweepLift(sw) : 1, sI = F.sweepM ? RJ.sweepInd(sw) : 1;
+        const L = (v / F.vstall) * (v / F.vstall) * rho * sL, ex = T(rho, v, M) - F.k * rho * v * v * (1 + RJ.waveK(F, M));
+        if (ex <= 0) continue;
+        const n = Math.min(F.gmax, L, Math.sqrt(ex * L / (RJ.G0 * ki * sI) + 0.6));
+        if (n > 1) w = Math.max(w, RJ.G0 * Math.sqrt(n * n - 1) / v);
+      }
+      return w;
+    };
+    let lo = 0.03, hi = 1.2;
+    for (let i = 0; i < 22; i++) { const m = Math.sqrt(lo * hi); if (best(m) > o.sus * D) lo = m; else hi = m; }
+    F.ki = Math.sqrt(lo * hi);
+    // the wing's 1 G share of that drag comes off the parasite drag at the reference height, so the top speed stays exact
+    if (!F.mlim) {
+      const rr = RJ.rho(F.ref), vm = F.vmax, L = (vm / F.vstall) * (vm / F.vstall) * rr * (F.sweepM ? RJ.sweepLift(1) : 1), i1 = F.ki * (F.sweepM ? RJ.sweepInd(1) : 1) * RJ.inducedAcc(1, L);
+      F.k = Math.max(F.k * 0.6, F.k - i1 / (rr * vm * vm * (1 + RJ.waveK(F, F.machD))));
+    }
+  }
   /* Real performance from the JSBSim flight dynamics models (github.com/JSBSim-Team/jsbsim, LGPL; numbers only,
    * no code): engine military / afterburner thrust, combat weight (empty + half internal fuel + pilot), wing area and
    * clean maximum lift coefficient. Thrust is stored as acceleration at combat weight (m/s^2) and scaled by one
@@ -818,6 +918,7 @@
     F.corner = F.vstall * Math.sqrt(F.gmax) * 1.05; // best sustained-turn speed
     const ms = MASS[id];
     if (ms) { F.mEmpty = ms[0]; F.mFuel = ms[1]; F.tsfc = ms[2]; F.tsfcAB = ms[3] || ms[2]; }
+    tuneFlight(id, F);
   }
   /** Register an aircraft defined elsewhere (vehicles.js): catalog entry, hangar order and derived flight constants. */
   RJ.addAircraft = function (id, o, inertia) {
@@ -827,6 +928,7 @@
     calibrate(F);
     F.inertia = inertia || 1;
     F.corner = F.vstall * Math.sqrt(F.gmax) * 1.05;
+    tuneFlight(id, F);
     return A[id];
   };
   A.f22.flight.tvc = true; // thrust vectoring: nose authority survives at low speed and high AoA

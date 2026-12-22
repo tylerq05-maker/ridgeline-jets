@@ -14,6 +14,7 @@
   const tv = V3(), tv2 = V3(), tv3 = V3();
 
   let uid = 1;
+  const CTL = ["pitch", "roll", "yaw"];
   class Aircraft {
     constructor(id, opts = {}) {
       this.uid = uid++;
@@ -63,6 +64,7 @@
       this.q.setFromAxisAngle(UP, yaw);
       this.speed = speed != null ? speed : this.spec.flight.vmax * 0.45;
       this.ctl.pitch = this.ctl.roll = this.ctl.yaw = 0; this.gS = 1; this.trap = null;
+      this.gV = 0; this.rollR = 0; this.betaV = 0; this.ail = 0; this.elevV = 0; this.aoa = 0; this.sweepT = this.spec.flight.sweepM ? this.sweepWant() : 0;
       this.gBent = 1; this.crashWhy = null; this.ostress = 0; this.osLv = 0; this.spinning = 0; this.overG = false;
       if (opts.ground) {
         this.state = "ground"; this.speed = 0; this.throttle = 0; this.gearDown = true; this.gearT = 1;
@@ -79,6 +81,11 @@
       this.fwd.set(0, 0, -1).applyQuaternion(this.q);
       this.up.set(0, 1, 0).applyQuaternion(this.q);
       this.right.set(1, 0, 0).applyQuaternion(this.q);
+    }
+    /** Swing wings (F-14, B-1B, Tu-160): the angle the air data computer asks for, 0 = spread, 1 = fully swept. */
+    sweepWant() {
+      const R = this.spec.flight.sweepM;
+      return this.gearT > 0.1 ? 0 : RJ.smooth(R[0], R[1], this.mach || this.speed / RJ.soundSpeed(this.pos.y));
     }
     get bank() { return Math.atan2(-this.right.y, this.up.y); }
     get pitchAngle() { return Math.asin(RJ.clamp(this.fwd.y, -1, 1)); }
@@ -146,23 +153,40 @@
       const mnv = !!(RJ.mnv && (this.mnv || this.psm || this.mnvP || this.mnvY));
       if (mnv) RJ.mnv.pre(this, dt); // Cobra / Kulbit / post-stall mode (maneuvers.js)
       this.throttleAndFuel(dt);
+      this._live = true;
 
-      // control response: light fighters snap to the stick, heavy airframes wind up and coast down
+      // The stick moves the control surfaces (ctl: a quick actuator lag), the surfaces build up a roll rate (rollR) and a
+      // load factor (gS), and those move the jet. Each stage has its own inertia, so every maneuver starts gently,
+      // builds, and has to be stopped again: light fighters in a fraction of a second, a B-52 in seconds.
       const inert = F.inertia || 1;
-      const lam = (3.5 + F.roll / 70) / inert;
-      this.ctl.pitch = RJ.damp(this.ctl.pitch, inp.pitch, lam, dt);
-      this.ctl.roll = RJ.damp(this.ctl.roll, inp.roll, lam * 1.2, dt);
-      this.ctl.yaw = RJ.damp(this.ctl.yaw, inp.yaw, lam * 0.8, dt);
+      const act = 14 / Math.sqrt(inert);
+      this.ctl.pitch = RJ.damp(this.ctl.pitch, inp.pitch, act, dt);
+      this.ctl.roll = RJ.damp(this.ctl.roll, inp.roll, act, dt);
+      this.ctl.yaw = RJ.damp(this.ctl.yaw, inp.yaw, act * 0.6, dt);
       if (mnv) RJ.mnv.ctl(this);
 
       this.updateBasis();
-      const v = Math.max(this.speed, 1), alt = this.pos.y, rho = RJ.rho(alt);
+      const v = Math.max(this.speed, 1), alt = this.pos.y, rho = RJ.rho(alt), rhoS = Math.sqrt(rho);
+      // swing wings travel at the real machinery's pace; spread they lift better and turn cheaper, swept they cut wave drag
+      let swL = 1, swI = 1;
+      if (F.sweepM) {
+        const w = this.sweepWant(), st = (F.sweepRate || 0.16) * dt;
+        this.sweepT += RJ.clamp(w - this.sweepT, -st, st);
+        swL = RJ.sweepLift(this.sweepT); swI = RJ.sweepInd(this.sweepT);
+      }
       // available lift in G: dynamic pressure over wing loading (a full-fuel jet stalls faster and pulls fewer G)
-      const liftG = (v / F.vstall) * (v / F.vstall) * rho * this.massK();
+      const liftG = (v / F.vstall) * (v / F.vstall) * rho * this.massK() * swL;
 
       // ---- load factor ----
+      const uy = this.up.y, rolling = Math.min(1, Math.abs(this.rollR));
       let neutral = 1;
-      if (this.assist) neutral = this.up.y > 0.05 ? Math.min(1 / Math.max(this.up.y, 0.35), F.gmax * 0.6, 2.8) : Math.max(0, this.up.y + 1) * 0.5;
+      if (this.assist) {
+        // hands off the pitch key: hold height in a bank, fading out smoothly past the vertical; while the jet is
+        // rolling fast the wing is unloaded, so an aileron roll turns about its own axis instead of lurching sideways
+        const hold = Math.min(1 / Math.max(uy, 0.35), F.gmax * 0.6, 2.8), inv = Math.max(0, uy + 1) * 0.5;
+        neutral = RJ.lerp(inv, hold, RJ.smooth(-0.12, 0.2, uy));
+        neutral = RJ.lerp(neutral, 0.35 + 0.65 * Math.max(0, uy), RJ.smooth(0.35, 0.95, rolling) * (Math.abs(inp.roll) > 0.05 ? 1 : 0.5));
+      }
       const p = this.ctl.pitch;
       // G-limiter: the player can switch it off (0 key) for ~30 % more pull, at the price of overstressing the airframe;
       // a bent airframe (gBent) is limited from then on
@@ -172,8 +196,12 @@
       const tvcG = F.tvc ? 0.45 * this.throttle * F.mil / RJ.G0 * (1 + this.abLevel * 0.6) : 0;
       let gLim = RJ.clamp(gCmd, -Math.min(3, liftG * 0.6), Math.min(gmx, liftG + tvcG));
       if (this.mnvG != null) gLim = Math.min(gLim, this.mnvG); // maneuver unloads the wing
-      // G onset: load builds over a fraction of a second (longer for big airplanes), no instant snaps
-      this.gS = this.gS == null ? gLim : RJ.damp(this.gS, gLim, 7 / inert, dt);
+      // G onset: the tail has to rotate the whole airframe to a new angle of attack first, so the load follows an S-curve
+      // (a critically damped second-order lag): soft start, firm build-up, no overshoot
+      if (this.gS == null) this.gS = gLim;
+      const wn = (F.wnG || 7 / inert) * RJ.clamp(v / (F.vstall * 1.7), F.tvc ? 0.85 : 0.6, 1) * (Math.abs(gLim) < Math.abs(this.gS) ? 1.15 : 1);
+      this.gV = (this.gV || 0) + (wn * wn * (gLim - this.gS) - 1.9 * wn * (this.gV || 0)) * dt;
+      this.gS += this.gV * dt;
       const gAct = this.gS;
       this.g = gAct;
       if (this.isPlayer && F.gmax > 5) this.overstress(gAct, F, dt);
@@ -198,20 +226,37 @@
         const axis = tv3.copy(this.fwd).cross(aP).normalize();
         this.q.premultiply(tq.setFromAxisAngle(axis, omega * dt));
       }
-      const auth = RJ.clamp(v / (F.vstall * 1.6), F.tvc ? 0.6 : 0.25, 1) * (0.55 + 0.45 * Math.sqrt(rho));
-      this.q.multiply(tq.setFromAxisAngle(AZ, -this.ctl.roll * F.roll * DEG * auth * dt));
-      // rudder: yaws the nose off the flight path (sideslip); the side force that builds then turns the path,
-      // weakly at low dynamic pressure and strongly when fast. Directional stability recentres the nose.
+      // ---- roll ----
+      // authority fades when slow or high; supersonic air stiffens the ailerons, and a loaded wing rolls slower
+      const auth = RJ.clamp(v / (F.vstall * 1.6), F.tvc ? 0.6 : F.hiA ? 0.42 : 0.25, 1) * (0.55 + 0.45 * rhoS);
+      const load = RJ.clamp(Math.abs(gAct) / Math.max(liftG, 0.5), 0, 1);
+      const rollMax = F.roll * DEG * auth * (1 - 0.28 * RJ.smooth(1.0, 1.7, this.mach)) * (1 - (F.rollA != null ? F.rollA : 0.3) * load * load);
+      let ail = this.ctl.roll;
+      if (this.assist && Math.abs(inp.roll) < 0.05) {
+        // key released: check the roll with a touch of opposite aileron, then ease the last few degrees to wings level
+        ail -= this.rollR * 0.8;
+        const b = this.bank, ab = Math.abs(b);
+        if (ab < 0.6 && uy > 0) ail -= b * (this.stallT > 0.3 ? 2 : 1.1) / Math.max(rollMax, 0.05) * (1 - RJ.smooth(0.35, this.stallT > 0.3 ? 0.6 : 0.45, ab));
+      }
+      if (F.torque) ail -= F.torque * 0.05 * this.throttle * RJ.clamp(1.8 - v / (F.vstall * 1.6), 0, 1); // the propeller's torque rolls the airplane left at high power and low speed
+      this.ail = RJ.clamp(ail, -1, 1);
+      // air damps a roll harder the faster and lower you fly: crisp at speed, a little loose when slow or high
+      const lamR = (F.lamR || (4.2 + F.roll / 58) / inert) * RJ.clamp(v * rhoS / (F.vstall * 2.6), 0.6, 1.15);
+      this.rollR = (this.rollR || 0) + (ail - (this.rollR || 0)) * (1 - Math.exp(-lamR * dt));
+      this.q.multiply(tq.setFromAxisAngle(AZ, -this.rollR * rollMax * dt));
+      // ---- yaw ----
+      // rudder: yaws the nose off the flight path (sideslip); the side force that builds then turns the path, weakly at low
+      // dynamic pressure and strongly when fast. The fin swings the nose back like a weathervane, with a little overshoot on
+      // big airplanes (Dutch roll). Down-going ailerons drag, so older airframes yaw away from a roll as it starts.
       const betaMax = 0.15 * Math.min(1, auth * 1.15) * (F.tvc ? 1.15 : 1);
-      this.beta = RJ.damp(this.beta || 0, this.ctl.yaw * betaMax, 3.2 / inert, dt);
+      const betaT = this.ctl.yaw * betaMax - (F.adv || 0) * (this.ail * 0.7 + this.rollR * 0.3) * (0.35 + 0.65 * load) * 0.09;
+      const wb = (F.wnB || 4.4 / Math.sqrt(inert)) * RJ.clamp(v * rhoS / (F.vstall * 2.2), 0.55, 1.2);
+      this.betaV = (this.betaV || 0) + (wb * wb * (betaT - (this.beta || 0)) - 2 * (F.zB || 0.8) * wb * (this.betaV || 0)) * dt;
+      this.beta = (this.beta || 0) + this.betaV * dt;
       const sideA = (this.beta / 0.15) * Math.min(liftG * 0.4, 1.3) * RJ.G0;
       this.q.multiply(tq.setFromAxisAngle(AY, -(sideA / v) * dt));
       // dihedral effect: sideslip rolls the airplane gently the same way
       this.q.multiply(tq.setFromAxisAngle(AZ, -(this.beta / 0.15) * F.roll * DEG * 0.06 * auth * dt));
-      if (this.assist && Math.abs(inp.roll) < 0.05) {
-        const b = this.bank;
-        if (Math.abs(b) < 0.4 && this.up.y > 0) this.q.multiply(tq.setFromAxisAngle(AZ, b * 0.9 * dt));
-      }
       // stall departures: pulling past the lift limit drops a wing (and slices the nose) on older airframes;
       // fly-by-wire jets barely twitch. Prop torque yaws the nose left at high power and low speed.
       const stalled = p > 0.55 && liftG < gCmd * 0.92 && liftG < F.gmax;
@@ -249,8 +294,11 @@
       const q = F.k * rho * v * v * mk * (1 + 9 * this.beta * this.beta); // sideslip adds drag
       const gearDrag = this.gearT * 0.45;
       const parasite = q * ((inp.brake ? 2.6 : 1) + gearDrag) + (inp.brake ? 5 * Math.sqrt(rho) : 0);
-      // induced drag grows below corner speed: hard turns slow you down, more so when already slow
-      const induced = (1 - 0.45 * (this.ge || 0)) / mk * F.ind * Math.pow(Math.max(0, Math.abs(gAct) - 1), 1.5) * RJ.clamp(Math.pow((F.corner || 200) / v, 0.8), 0.6, 2.2);
+      // induced drag: the square of the load over dynamic pressure, scaled so each jet holds the turn it holds in real life
+      // (F.ki, aircraft.js). A maximum pull costs speed; easing off to the sustained turn keeps it
+      const wingG = Math.max(0, Math.abs(gAct) - Math.max(0, Math.abs(gAct) - liftG)); // what the wing carries (not the nozzles)
+      const induced = (1 - 0.45 * (this.ge || 0)) * (F.ki != null ? F.ki * swI * RJ.inducedAcc(wingG, liftG)
+        : F.ind / mk * Math.pow(Math.max(0, Math.abs(gAct) - 1), 1.5) * RJ.clamp(Math.pow((F.corner || 200) / v, 0.8), 0.6, 2.2));
       const wave = q * RJ.waveK(F, this.mach);
       // the X-99 has its own propulsion and drag model (x99.js): cruise, afterburner and hyperboost targets
       if (F.x99 && RJ.x99) this.speed = RJ.x99.speedStep(this, dt);
@@ -278,14 +326,18 @@
       }
       this.turb = tk;
       // aerodynamic buffet as the wing nears its lift limit (and in the stall)
+      const mB = RJ.smooth(0.9, 0.97, this.mach) * (1 - RJ.smooth(1.0, 1.05, this.mach)); // shock waves dancing on the wing just below Mach 1
       this.buffet = p > 0.25 ? RJ.clamp((gAct / Math.max(liftG, 0.05) - 0.82) / 0.2, 0, 1) : 0;
+      this.shakeV = RJ.damp(this.shakeV || 0, Math.max(this.buffet * (F.gmax > 5 ? 1 : 0.7), mB * 0.55), 6, dt);
       if (this.pos.y > 40000) this.pos.y = 40000;
 
       // post-stall: TVC jets can hold the nose far above the flight path (up to ~65°) when slow and pulling hard
       const ps = F.tvc && p > 0.6 && liftG < F.gmax ? RJ.smooth(0.6, 1, p) * RJ.clamp(1.6 - v / (F.vstall * 2.2), 0, 1) : 0;
-      const aoaT = Math.max(RJ.clamp(0.26 * gAct * (F.vstall / v) * (F.vstall / v) / Math.max(rho, 0.04), -0.15, 0.42), ps * 1.1);
+      // the nose leads the flight path: angle of attack goes up as the pull starts, then the path follows it round
+      const x = RJ.clamp((gAct + this.gV * 0.09) / Math.max(liftG, 0.05), -0.6, 1.05), aL0 = F.aLin || 0.25, xs = Math.max(0, (x - 0.7) / 0.3);
+      const aoaT = Math.max(RJ.clamp(aL0 * x + Math.max(0, (F.amax || 0.26) - aL0) * xs * xs, -0.15, F.amax || 0.42), ps * 1.1);
       if (ps > 0.05) this.speed -= ps * this.aoa * 14 * dt; // high-alpha drag bleeds energy fast
-      this.aoa = RJ.damp(this.aoa, aoaT, 6, dt);
+      this.aoa = RJ.damp(this.aoa, aoaT, RJ.lerp(11, 4.5, RJ.smooth(0, 0.4, ps)) / Math.sqrt(inert), dt); // (a post-stall pitch-up swings the whole airframe: slower)
       if (mnv) RJ.mnv.post(this, dt);
 
       this.checkBoom();
@@ -337,6 +389,8 @@
     updateGround(dt) {
       const F = this.spec.flight, inp = this.input;
       this.throttleAndFuel(dt);
+      this._live = true; this.ail = inp.roll; this.gV = 0; this.betaV = 0;
+      for (const k of CTL) this.ctl[k] = RJ.damp(this.ctl[k], inp[k], 9, dt); // surfaces answer the stick on the ground too
       this.gearT = 1; this.gearDown = true;
       const rho = RJ.rho(this.pos.y), v = this.speed;
       const thrust = this.thrustAcc(rho, Math.max(v, 1), dt);
@@ -379,6 +433,10 @@
       // lift-off
       if (liftG * Math.cos(this.groundPitch) > 1.05 && this.groundPitch > 0.05) {
         this.state = "flying";
+        // the nose is already up: part of it is flight path, the rest is angle of attack, so the climb builds from the runway
+        const gp = this.groundPitch * 0.22;
+        this.q.multiply(tq.setFromAxisAngle(AX, -gp)); this.updateBasis();
+        this.aoa = gp; this.gS = 1; this.gV = 0; this.rollR = 0; this.betaV = 0;
         this.vel.copy(this.fwd).multiplyScalar(this.speed);
         this.pos.y += 0.3;
         this.gearAuto = true; this.trap = null;
@@ -493,7 +551,8 @@
       if (this.lodFar) return; // drawn as an instanced silhouette (combat.drawCrowd)
       this.mesh.position.copy(this.pos);
       this.mesh.quaternion.copy(this.q);
-      if (this.state === "flying" && !this.spec.flight.model) { this.mesh.quaternion.multiply(tq2.setFromAxisAngle(AX, this.aoa)); if (this.beta) this.mesh.quaternion.multiply(tq2.setFromAxisAngle(AY, -this.beta)); if (this.mnvP || this.mnvY) RJ.mnv.pose(this, this.mesh.quaternion); }
+      if (this.state === "flying" && !this.spec.flight.model) { this.mesh.quaternion.multiply(tq2.setFromAxisAngle(AX, this.aoa)); if (this.beta) this.mesh.quaternion.multiply(tq2.setFromAxisAngle(AY, -this.beta));
+        if (this.shakeV > 0.02) { const t = this.time, k = this.shakeV * 0.0042; this.mesh.quaternion.multiply(tq2.setFromAxisAngle(AX, k * (Math.sin(t * 71) + 0.6 * Math.sin(t * 113)))); this.mesh.quaternion.multiply(tq2.setFromAxisAngle(AZ, k * 1.6 * (Math.sin(t * 59 + 1) + 0.6 * Math.sin(t * 97)))); } if (this.mnvP || this.mnvY) RJ.mnv.pose(this, this.mesh.quaternion); }
       // keep world matrices current so cockpit camera and trail emitters don't lag a frame behind
       this.mesh.updateMatrixWorld(true);
     }
@@ -574,20 +633,43 @@
       this.heat = RJ.damp(this.heat, sp * sp * 0.3 + this.abLevel * 0.8 + (this.abKick || 0) * 0.3, 1.5, dt);
       const metal = vis.materials && vis.materials.metal;
       if (metal) metal.emissive.setRGB(0.9 * this.heat, 0.3 * this.heat, 0.08 * this.heat);
-      const pitch = this.ctl.pitch, roll = this.ctl.roll;
-      for (const st of vis.stabs) st.grp.rotation.x = RJ.clamp((st.canard ? 0.3 : -0.3) * pitch + st.s * roll * 0.18, -0.45, 0.45);
-      for (const sw of vis.sweep) sw.grp.rotation.y = -sw.s * RJ.lerp(sw.min, sw.max, RJ.smooth(sw.mach[0], sw.mach[1], this.mach));
-      // ailerons, flaps and rudders follow the (smoothed) stick; flaps drop with the gear or at low speed
-      const flapT = RJ.clamp(Math.max(this.gearT, 1 - (this.speed - F.vstall * 1.2) / (F.vstall * 0.8)), 0, 1);
+      // ---- control surfaces ----
+      // They follow what the flight controls are really doing: the ailerons also move to stop a roll and to hold the wings
+      // level, the tail leads a pull and eases off as the load arrives. The faster the air, the less they need to move.
+      // (Replays and multiplayer jets have no flight model running: they use the recorded stick.)
+      const live = this._live; this._live = false;
+      const qk = RJ.clamp(F.vstall * 2.5 / (Math.max(this.speed, 1) * Math.sqrt(Math.max(RJ.rho(this.pos.y), 0.02))), 0.32, 1);
+      const roll = (live ? this.ail || 0 : this.ctl.roll) * qk, fly = this.state === "flying" ? 1 : 0;
+      const pitch = (this.ctl.pitch * 0.75 + (live ? RJ.clamp((this.gV || 0) / (F.gmax * 3), -0.6, 0.6) : 0)) * qk, trim = fly * this.aoa * 0.35;
+      const dr0 = vis.ailerons && vis.ailerons.length ? 0.14 : 0.26; // no ailerons (F-14): the tails do the rolling
+      for (const st of vis.stabs) st.grp.rotation.x = RJ.clamp((st.canard ? 0.36 : -0.36) * pitch - (st.canard ? -trim * 0.4 : trim) - (st.canard ? 0 : st.s * roll * dr0), -0.5, 0.45);
+      if (F.sweepM && !live) { const st = 0.16 * dt; this.sweepT += RJ.clamp(this.sweepWant() - this.sweepT, -st, st); }
+      if (vis.sweep.length) RJ.setSweep(this.mesh, F.sweepM ? this.sweepT : RJ.smooth(vis.sweep[0].mach[0], vis.sweep[0].mach[1], this.mach));
+      // flaps come down with the gear or at low speed, and a little by themselves in a hard pull (manoeuvre flaps);
+      // they are driven by motors, so they travel slowly
+      const slowF = RJ.clamp(Math.max(this.gearT, 1 - (this.speed - F.vstall * 1.2) / (F.vstall * 0.8)), 0, 1) * (F.sweepM ? 1 - RJ.smooth(0.05, 0.3, this.sweepT) : 1);
+      const manF = F.gmax > 5 ? 0.32 * RJ.smooth(0.09, 0.22, this.aoa) * (1 - RJ.smooth(0.8, 0.95, this.mach)) * fly : 0;
+      const flW = Math.max(slowF, manF), flS = this.flapV == null ? flW : this.flapV, flapT = (this.flapV = flS + RJ.clamp(flW - flS, -0.45 * dt, 0.45 * dt));
       // speed brake (B in flight): fighters split their surfaces like an F-22 / F-18 — ailerons up, flaps down,
       // twin rudders toed out — so you can see the brake working
-      this.brakeT = RJ.damp(this.brakeT || 0, this.input.brake && this.state === "flying" ? 1 : 0, 5, dt);
+      this.brakeT = RJ.damp(this.brakeT || 0, this.input.brake && fly ? 1 : 0, 5, dt);
       const bk = this.brakeT;
-      if (vis.ailerons) for (const ai of vis.ailerons) ai.grp.rotation.x = -roll * 0.38 * ai.s - pitch * 0.06 - bk * 0.45;
-      if (vis.flaps) for (const fl of vis.flaps) fl.grp.rotation.x = 0.5 * Math.max(flapT, bk * 0.8) - roll * 0.08 * fl.s;
-      if (vis.rudders) for (const ru of vis.rudders) ru.grp.rotation.y = -this.ctl.yaw * 0.42 - roll * 0.06 + (ru.s || 0) * bk * 0.45;
+      if (vis.ailerons) for (const ai of vis.ailerons) ai.grp.rotation.x = -roll * 0.42 * ai.s - pitch * 0.05 + manF * 0.3 - bk * 0.45;
+      if (vis.flaps) for (const fl of vis.flaps) fl.grp.rotation.x = 0.5 * Math.max(flapT, bk * 0.8) - roll * 0.1 * fl.s;
+      // rudder: trailing edge toward the turn, a touch with the ailerons to keep the turn coordinated, and the yaw damper
+      const rud = (this.ctl.yaw * 0.42 + (live ? RJ.clamp(-(this.betaV || 0) * 0.5, -0.12, 0.12) : 0)) * Math.min(1, qk * 1.15) + roll * 0.09;
+      if (vis.rudders) for (const ru of vis.rudders) ru.grp.rotation.y = rud + (ru.s || 0) * bk * 0.45;
+      if (F.tvc && RJ.mnv && !(this.mnv || this.psm || this.mnvP)) { // thrust vectoring helps every hard pull, most when slow
+        const tv = live && fly ? -RJ.clamp(this.ctl.pitch * 0.2 + RJ.clamp((this.gV || 0) / (F.gmax * 3), -0.4, 0.4) * 0.3, -0.3, 0.3) * RJ.clamp(1.5 - this.speed / (F.vstall * 3.2), 0.15, 1) : 0;
+        this.tvA = RJ.damp(this.tvA || 0, tv, 9, dt); if (Math.abs(this.tvA) > 1e-3 || this._tvOn) RJ.mnv.nozzles(this);
+      }
       if (vis.nav) { const t = this.time % 1.3; vis.nav.strobe.color.setScalar(t < 0.06 || (t > 0.16 && t < 0.2) ? 5 : 0); }
-      for (const pr of vis.props) { pr.hub.rotation.z += dt * (25 + this.throttle * 55); pr.disc.material.opacity = 0.12 + this.throttle * 0.12; }
+      // propellers: you see the blades at idle; at power they blur into a faint disc
+      for (const pr of vis.props) {
+        const w = 11 + sp * 125; pr.hub.rotation.z = (pr.hub.rotation.z - dt * w) % (Math.PI * 2);
+        if (pr.blades) for (const bl of pr.blades) bl.visible = w < 48;
+        if (pr.disc) pr.disc.material.opacity = RJ.smooth(16, 60, w) * 0.5;
+      }
       for (const dr of vis.droop) dr.grp.rotation.z = -dr.s * (RJ.smooth(0.9, 1.4, this.mach) * 0.44 + RJ.smooth(1.4, 2.5, this.mach) * 0.7);
       if (this.state !== "flying") return;
 
