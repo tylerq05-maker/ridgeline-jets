@@ -139,7 +139,7 @@
       for (let i = 0; i < 64; i++) { h.fillStyle = "#b0b0b0"; h.fillRect(i * 16, 0, 8, n); g.fillStyle = "rgba(60,62,66,0.09)"; g.fillRect(i * 16 + 8, 0, 4, n); }
       for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { const v = 212 + R() * 34 | 0; g.fillStyle = `rgba(${v},${v},${v},0.42)`; g.fillRect(i * 128, j * 128, 128, 128); }
       for (let i = 0; i < 8; i++) { g.fillStyle = "rgba(50,52,56,0.42)"; g.fillRect(0, i * 128, n, 4); g.fillRect(i * 128, 0, 3, n); h.fillStyle = "#2c2c2c"; h.fillRect(0, i * 128, n, 5); h.fillRect(i * 128, 0, 4, n); }
-      for (let i = 0; i < 5; i++) { const x = (R() * 7 | 0) * 128 + 14, y = (R() * 7 | 0) * 128 + 26; g.fillStyle = "#5a5e64"; g.fillRect(x, y, 100, 62); for (let k = 0; k < 9; k++) { g.fillStyle = "#8a8f96"; g.fillRect(x, y + k * 7, 100, 3); h.fillStyle = "#e0e0e0"; h.fillRect(x, y + k * 7, 100, 3); } }
+      for (let i = 0; i < 1; i++) { const x = (R() * 7 | 0) * 128 + 14, y = (R() * 7 | 0) * 128 + 26; g.fillStyle = "#a2a6aa"; g.fillRect(x, y, 100, 62); for (let k = 0; k < 9; k++) { g.fillStyle = "#c2c5c8"; g.fillRect(x, y + k * 7, 100, 3); h.fillStyle = "#e0e0e0"; h.fillRect(x, y + k * 7, 100, 3); } }
       for (let i = 0; i < 170; i++) { const x = R() * n, y = (R() * 8 | 0) * 128, L = 60 + R() * 300, q = g.createLinearGradient(0, y, 0, y + L); q.addColorStop(0, "rgba(80,74,66,0.17)"); q.addColorStop(1, "rgba(80,74,66,0)"); g.fillStyle = q; g.fillRect(x, y, 3 + R() * 10, L); }
       T.clad = tex(c); T.cladN = normalOf(hc, 1.3);
     }

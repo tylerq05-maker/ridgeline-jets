@@ -129,7 +129,7 @@
       rail("steel", [[-tx, D, tz1], [-tx, D, tz0], [-70, D, tz0]], 1.3, YEL, 4); rail("steel", [[tx, D, tz1], [tx, D, tz0], [70, D, tz0]], 1.3, YEL, 4); for (const s of [-1, 1]) { rail("steel", [[s * tx, D, tz1], [s * t, D, tz1], [s * t, D, 84]], 1.3, YEL, 4); rail("steel", [[s * 100, BASE - 2, -66], [s * 100, BASE - 2, 74]], 1.2, YEL, 3); }
       for (const s of [-1, 1]) for (let i = 0; i < 12; i++) { box("steel", s * 99.9, D + 1 + hash(i, s) * 2, -60 + i * 11, 1.2, D + 4 + hash(i, 2) * 3, 5, i % 3 ? STEEL : [0.3, 0.45, 0.6]); decalFlat([s * 101.2, D + 9, -40 + i * 22 * (i < 5 ? 1 : 0)], [0, 0, -s * 5], [0, 1.2, 0], DC.haz); }
       for (let i = 0; i < 26; i++) { const x = (i & 1 ? 1 : -1) * (118 + hash(i, 1) * 78), z = -190 + hash(i, 2) * 370; if (Math.abs(x - TW.x) < 40 && Math.abs(z - TW.z) < 44) continue; const y = i % 3; if (y === 0) box("hull", x, D, z, 2.6, D + 2.8, 6.4, [0.8, 0.4, 0.15]); else if (y === 1) { cyl("metal", x, D, z, 1.2, D + 4, 10, WHITE); cyl("metal", x + 3, D, z, 1.2, D + 4, 10, WHITE); } else { box("clad", x, D, z, 6, D + 3, 3, TILE); box("steel", x, D, z + 1.6, 1, D + 2.1, 0.15, TEAL); } }
-      for (let k = 0; k < 3; k++) at(k * 40 - 130, DECK, 120 + k * 9, k * 1.3, () => truck(k + 1)); decalFlat([-140, D + 0.25, -60], [22, 0, 0], [0, 0, -11], DC.num);
+      for (let k = 0; k < 3; k++) at(k * 28 - 150, DECK, 120 + k * 9, k * 1.3, () => truck(k + 1)); decalFlat([-140, D + 0.25, -60], [22, 0, 0], [0, 0, -11], DC.num);
       for (const s of [-1, 1]) for (let i = 0; i < 14; i++) beam("steel", [s * 330, 0, -560 + i * 0], [s * 330, 0.1, -560], 0.1, STEEL);
     }
   }
@@ -353,7 +353,8 @@
     const camFar = W.camera ? W.camera.far : W.viewRange, near = lm.state === 2 && d < Math.min(Q.NEAR_D, camFar * 0.86);
     lm.nearVis = near; U.uFlood.value = night; if (lm.group) lm.group.visible = near;
     if (near) { MT.win.emissiveIntensity = night * 1.5; NM.dt.visible = d < Q.DETAIL_D; NM.palms.visible = d < 6500; lampM.uniforms.uPx.value = innerHeight * 0.9; idle(lm, d); }
-    if (lm.farMesh) { lm.far.visible = !near && d < 160000; const F = farM.uniforms, S = W.atmo; F.uSun.value.set(S.sunDir.x, S.sunDir.y, S.sunDir.z); const k = smooth(-4, 12, W.sunElev); F.uSunC.value.setRGB(1.0, lerp(0.62, 0.95, k), lerp(0.36, 0.86, k)).multiplyScalar(smooth(-5, 8, W.sunElev) * 0.95); F.uAmb.value.setRGB(0.36, 0.42, 0.5).multiplyScalar(0.06 + 0.94 * smooth(-9, 10, W.sunElev)); SP.haze(cam, d, 300, F.hzK.value, F.hzC.value); const L = d - 1200 > camFar * 0.9 ? W.BACK : 0; if (lm.farMesh.layers.mask !== 1 << L) lm.farMesh.layers.set(L); }
+    if (lm.farMesh) { lm.far.visible = !near && d < 160000; const F = farM.uniforms, S = W.atmo; F.uSun.value.set(S.sunDir.x, S.sunDir.y, S.sunDir.z); const k = smooth(-4, 12, W.sunElev); F.uSunC.value.setRGB(1.0, lerp(0.62, 0.95, k), lerp(0.36, 0.86, k)).multiplyScalar(smooth(-5, 8, W.sunElev) * 0.95); F.uAmb.value.setRGB(0.36, 0.42, 0.5).multiplyScalar(0.06 + 0.94 * smooth(-9, 10, W.sunElev)); SP.haze(cam, d, 300, F.hzK.value, F.hzC.value); F.hzK.value.multiplyScalar(lerp(1, 0.7, smooth(9000, 45000, d))); // a beacon you can steer for, like the other landmarks
+      const L = d - 1200 > camFar * 0.9 ? W.BACK : 0; if (lm.farMesh.layers.mask !== 1 << L) lm.farMesh.layers.set(L); }
     if (SP.launchUpdate) SP.launchUpdate(dt, cam, lm, d); else if (NM.rocket) { NM.rocket.visible = near; }
     if (d < 7000 && !lm.shown && RJ.game && RJ.game.mode && RJ.ui && RJ.ui.flash) { lm.shown = true; RJ.ui.flash(SP.DEF.name.toUpperCase(), SP.DEF.sub, 4); } else if (d > 14000) lm.shown = false;
   }

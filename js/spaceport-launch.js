@@ -137,15 +137,16 @@
     }
   }
   const NF = 96, NG = 14; let F = null; // F: the effect meshes
-  let nf = 0, ng = 0;
+  let nf = 0, ng = 0, ns = 0;
   function flame(x, y, z, dx, dy, dz, len, r, k, e, seed) { if (nf >= NF || k <= 0.003) return; const g = F.fl.geometry.attributes, i = nf++; g.iP.array[i * 3] = x; g.iP.array[i * 3 + 1] = y; g.iP.array[i * 3 + 2] = z; const d = g.iD.array, q = g.iQ.array; d[i * 4] = dx; d[i * 4 + 1] = dy; d[i * 4 + 2] = dz; d[i * 4 + 3] = len; q[i * 4] = r; q[i * 4 + 1] = k; q[i * 4 + 2] = e; q[i * 4 + 3] = seed; }
+  function sea(x, y, z, r, g, b, size) { ns = 1; const a = F.sea.geometry.attributes; const p = a.iP.array, c = a.iC.array; p[0] = x; p[1] = y; p[2] = z; c[0] = r; c[1] = g; c[2] = b; c[3] = size; a.iM.array[1] = 1; } // light on the water: drawn before the smoke, so the smoke covers it
   function glow(x, y, z, r, g, b, size, px, kind) { if (ng >= NG) return; const a = F.gl.geometry.attributes, i = ng++; a.iP.array[i * 3] = x; a.iP.array[i * 3 + 1] = y; a.iP.array[i * 3 + 2] = z; const c = a.iC.array; c[i * 4] = r; c[i * 4 + 1] = g; c[i * 4 + 2] = b; c[i * 4 + 3] = size; a.iM.array[i * 2] = px; a.iM.array[i * 2 + 1] = kind || 0; }
   async function makeFx() {
     if (F) return F; LU.fogParams = { value: RJ.world.atmo.params }; LU.uTex.value = await billows(); const q = RJ.settings.quality, big = q === "high" || q === "ultra", small = q === "low", f = {}, sm = smokeMaterial();
     f.pad = new Puffs(small ? 420 : big ? 1100 : 720, "pad-smoke", sm); f.trail = new Puffs(small ? 260 : big ? 560 : 420, "trail", sm);
-    f.fl = fxMesh(inst(NF, { iP: 3, iD: 4, iQ: 4 }), flameMaterial(), "flames", 5); f.gl = fxMesh(inst(NG, { iP: 3, iC: 4, iM: 2 }), glowMaterial(), "glows", 6);
+    f.fl = fxMesh(inst(NF, { iP: 3, iD: 4, iQ: 4 }), flameMaterial(), "flames", 5); f.gl = fxMesh(inst(NG, { iP: 3, iC: 4, iM: 2 }), glowMaterial(), "glows", 6); f.sea = fxMesh(inst(1, { iP: 3, iC: 4, iM: 2 }), f.gl.material, "sea-light", 3);
     const b = new THREE.CylinderGeometry(1, 1, 1, 48, 6, true), p = b.attributes.position; for (let i = 0; i < p.count; i++) { const t = 0.5 - p.getY(i), r = lerp(22, 74, Math.pow(t, 0.7)); p.setXYZ(i, p.getX(i) * r, -t * 120, p.getZ(i) * r); } { const u = b.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, 1 - u.getY(i)); } b.computeVertexNormals(); f.cone = fxMesh(b, coneMaterial(), "vapour-cone", 5);
-    f.all = [f.pad.mesh, f.trail.mesh, f.fl, f.gl, f.cone]; for (const m of f.all) { if (m !== f.cone) m.position.set(X0, E, Z0); m.updateMatrixWorld(true); RJ.world.scene.add(m); }
+    f.all = [f.sea, f.pad.mesh, f.trail.mesh, f.fl, f.gl, f.cone]; for (const m of f.all) { if (m !== f.cone) m.position.set(X0, E, Z0); m.updateMatrixWorld(true); RJ.world.scene.add(m); }
     // the returned boosters: their own instances of the light booster model, with landing legs
     const NMb = NM.lod[1].boost, grp = new THREE.Group(); grp.name = "launch:returned"; for (const c of NMb.children) { const m = new THREE.InstancedMesh(c.geometry, c.material, c === NM.lod[1].be ? 28 : 4); m.frustumCulled = false; m.userData.eng = c === NM.lod[1].be; grp.add(m); }
     Q.begin(); for (let i = 0; i < 4; i++) { const a = (i + 0.5) / 4 * TAU + 0.4, s = Math.sin(a), c = Math.cos(a), P = (r, y, o) => [s * r + c * o, y, c * r - s * o]; for (const o of [-1, 1]) Q.beam("steel", P(15, 26, o * 4), P(33, -9, 0), 1.7, [0.16, 0.17, 0.19]); Q.beam("steel", P(15, 58, 0), P(33, -9, 0), 1.9, [0.2, 0.21, 0.23]); Q.at(s * 33, -10.5, c * 33, 0, () => Q.cyl("steel", 0, 0, 0, 5, 1.6, 12, [0.2, 0.2, 0.21])); }
@@ -297,7 +298,7 @@
 
   /** Everything drawn this frame. */
   function visuals(dt, cam, lm) {
-    const W = RJ.world, T = L.T, k = L.power, near = lm.nearVis, night = U.uFlood.value; nf = ng = 0; U.uFire.value.w = 0; const fl = 0.88 + 0.12 * Math.sin(T * 37) * Math.sin(T * 23.1) + 0.05 * Math.sin(T * 71);
+    const W = RJ.world, T = L.T, k = L.power, near = lm.nearVis, night = U.uFlood.value; nf = ng = ns = 0; U.uFire.value.w = 0; const fl = 0.88 + 0.12 * Math.sin(T * 37) * Math.sin(T * 23.1) + 0.05 * Math.sin(T * 71);
     const px = RP.x - X0, py = RP.y - E, pz = RP.z - Z0, rd = cam.position.distanceTo(RP), camFar = W.camera ? W.camera.far : 11000; L.rd = rd;
     // moving parts of the pad
     if (NM.arms && near) for (let i = 0; i < 5; i++) { const g = NM.arms[i]; g.rotation.y = Q.TR + SP.ARMS[i].sw * ease(SP.armK[i]) * (L.power > 0.5 && L.T < 14 ? 1 + 0.004 * Math.sin(T * 40 + i) : 1); }
@@ -318,7 +319,7 @@
         const tr = k * (1 - smooth(140, 620, alt)); if (tr > 0.02) { const zx = lx(0, 1), zz = lz(0, 1); for (let i = -1; i <= 1; i++) { const f = i * 0.16; flame(lx(i * 30, 30), 13 + Math.abs(i) * 3, lz(i * 30, 30), lx(Math.sin(f), Math.cos(f)), 0.05, lz(Math.sin(f), Math.cos(f)), (520 - Math.abs(i) * 90) * fl * tr, 28, tr * 0.34, 0.06, 0.5 + i * 0.3); } void zx; void zz; glow(lx(0, 170), 40, lz(0, 170), (1.3 + 1.6 * night) * tr, (0.6 + 0.7 * night) * tr, 0.2 * tr, 560, 0); }
       } else { A([0, 0]); const o = R.INTER - 34; flame(px + RD.x * o, py + RD.y * o, pz + RD.z * o, dn.x, dn.y, dn.z, 900 * fl, 11.5, k * 2.4, Math.max(0.5, ex), 0.3); }
       const gb = k * fl, ox = upper ? R.INTER - 40 : -30, star = 1 - 0.6 * smooth(120, GONE, T), Gk = upper ? 1.8 : 1; const gz = lerp(0.22 + 0.3 * night, 1, smooth(2500, 16000, rd)) * gb * Gk * star; glow(px + RD.x * ox, py + RD.y * ox, pz + RD.z * ox, 7.0 * gz, 3.6 * gz, 1.3 * gz, (upper ? 260 : 460) * (0.6 + 0.4 * k) * (1 + ex), upper ? 9 * star : 7 + 9 * night); if (ex > 0.1 && T < GONE) glow(px - RD.x * 500, py - RD.y * 500, pz - RD.z * 500, 0.16 * ex * k, 0.2 * ex * k, 0.36 * ex * k * (1 + night), 2600 + 7000 * ex, 0); // the plume opening like a jellyfish in thin air
-      const low = 1 - smooth(300, 5200, alt); if (low > 0.01) glow(px, 4 - E + 2, pz, 0.2 * k * low * (0.1 + night), 0.075 * k * low * (0.1 + night), 0.018 * k * low * (0.1 + night), 4200, 0, 1); fire(RP.x - RD.x * 45, RP.y - RD.y * 45, RP.z - RD.z * 45, k * fl * (upper ? 0.4 : 1));
+      const low = 1 - smooth(300, 5200, alt); if (low > 0.01) sea(px, 4 - E + 2, pz, 0.2 * k * low * (0.1 + night), 0.075 * k * low * (0.1 + night), 0.018 * k * low * (0.1 + night), 4200); fire(RP.x - RD.x * 45, RP.y - RD.y * 45, RP.z - RD.z * 45, k * fl * (upper ? 0.4 : 1));
     }
     if (L.flash2 > 0) glow(px + RD.x * (R.INTER - 10), py + RD.y * (R.INTER - 10), pz + RD.z * (R.INTER - 10), 14 * L.flash2, 12 * L.flash2, 10 * L.flash2, 700, 26 * L.flash2); if (L.sepFx > 0) glow(px + RD.x * 60, py + RD.y * 60, pz + RD.z * 60, 6 * L.sepFx, 5 * L.sepFx, 3.6 * L.sepFx, 420, 18 * L.sepFx);
     boosters(cam);
@@ -338,9 +339,9 @@
     const thin = RJ.fx && RJ.fx.thin ? clamp(1 - RJ.fx.thin * 0.5, 0.45, 1) : 1, inside = L.dist < 900 ? 0.7 : 1; F.pad.draw(cam, thin * inside); F.trail.draw(cam, thin);
     for (const [m, n, ks] of FG()) { m.geometry.instanceCount = n; m.visible = n > 0; if (n) for (const q of ks) { const a = m.geometry.attributes[q]; if (a.clearUpdateRanges) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); } else a.updateRange.count = n * a.itemSize; a.needsUpdate = true; } }
     // past the main camera's range, draw behind the scene with the far terrain (keeps hills in front of it)
-    const padFar = L.dist > camFar * 0.8, rFar = rd > camFar * 0.8; lay(F.pad.mesh, padFar); lay(F.trail.mesh, padFar && rFar); lay(F.fl, rFar && (padFar || L.T > 20)); lay(F.gl, rFar && (padFar || L.T > 20)); lay(F.cone, rFar);
+    const padFar = L.dist > camFar * 0.8, rFar = rd > camFar * 0.8; lay(F.pad.mesh, padFar); lay(F.trail.mesh, padFar && rFar); lay(F.fl, rFar && (padFar || L.T > 20)); lay(F.gl, rFar && (padFar || L.T > 20)); lay(F.cone, rFar); lay(F.sea, padFar);
   }
-  let _fg = null; const FG = () => { if (!_fg) _fg = [[F.fl, 0, ["iP", "iD", "iQ"]], [F.gl, 0, ["iP", "iC", "iM"]]]; _fg[0][1] = nf; _fg[1][1] = ng; return _fg; }, _c = new THREE.Color(), lay = (m, far) => { const l = far ? RJ.world.BACK : RJ.LATE; if (m.layers.mask !== 1 << l) m.layers.set(l); };
+  let _fg = null; const FG = () => { if (!_fg) _fg = [[F.fl, 0, ["iP", "iD", "iQ"]], [F.gl, 0, ["iP", "iC", "iM"]], [F.sea, 0, ["iP", "iC", "iM"]]]; _fg[0][1] = nf; _fg[1][1] = ng; _fg[2][1] = ns; return _fg; }, _c = new THREE.Color(), lay = (m, far) => { const l = far ? RJ.world.BACK : RJ.LATE; if (m.layers.mask !== 1 << l) m.layers.set(l); };
 
   /* ======================= contact with the player ======================= */
   const PL = V3();
