@@ -76,7 +76,7 @@ Mover: `m.sig` (1 brake, 2 siren, 4 lights), `m.tick = (m, dt, now) => {}` to st
 
 ## 5. Effects and sound: `LK.fx`, `LK.sound`
 
-`emitter(S, {x,y,z,n,vel,spread,life,size:[from,to],grav,drag,col,alpha,cell,light,wind,area})` → `.set(0..1)`; `burst`, `confetti`, `firework(S,x,y,z,{up,size,style,delay})`, `splash`, `flare`, `fountain`, `sheet(S, rows)` falling water with `.level` and `.front`, `rainbow` (`.level`), `beam`, `lights(S, [[x,y,z,r,g,b,size]])`.
+`emitter(S, {x,y,z,n,vel,spread,life,size:[from,to],grav,drag,col,alpha,cell,light,wind,area})` → `.set(0..1)`; `burst` (falls with gravity −9.8 unless you give `grav`; smoke needs `grav: 0`), `confetti`, `firework(S,x,y,z,{up,size,style,delay})`, `splash`, `flare`, `fountain`, `sheet(S, rows)` falling water with `.level` and `.front`, `rainbow` (`.level`), `beam`, `lights(S, [[x,y,z,r,g,b,size]])`.
 `LK.sound.add(S, { kind, x, y, z, r, vol, level: () => 0..1 })` goes on: murmur kids cheer clap traffic waves river fall wind leaves hum machine engine outboard heli steam rail crickets birds gulls music dance. `LK.sound.play(S, kind, x, y, z, vol)` once: bell chime horn toot whistle siren alarm splash bang whizz crackle burner dog cow bleat hammer whoop. All made in code, few voices at once, follow volume and mute.
 
 ## 6. Events: `LK.events`
