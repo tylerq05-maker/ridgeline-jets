@@ -204,7 +204,7 @@
         "vec3 wn = normalize(vLn); float slope = 1.0 - wn.y; float big = texture(vAlb, vec3(vWp.xz * 0.00061, " + L.sand + ".0)).r; float mid = texture(vAlb, vec3(vWp.zx * 0.0031, " + L.plaster + ".0)).r;",
         "float stone = vG4.g; float rk = smoothstep(0.22, 0.42, slope + (mid - 0.85) * 0.5) * (1.0 - stone); float sand = smoothstep(26.0, 6.0, vWp.y + (mid - 0.85) * 60.0); float fw = vG4.r * (1.0 - rk);",
         "float wp_ = gC.r, wd = gC.g, wc = gC.b; float open_ = max(0.0, 1.0 - wp_ - wd - wc); vec3 c = vec3(0.0); float ro = 0.0, sum = 0.0; gM = vec2(0.0); gAO = 0.0; float g0 = (1.0 - rk) * (1.0 - stone);",
-        "float dry = smoothstep(0.80, 0.92, big); vec3 gt = mix(vec3(0.62, 0.6, 0.62), vec3(0.9, 0.77, 0.64), dry * 0.75) * (0.62 + 0.42 * mid);",
+        "float dry = smoothstep(0.80, 0.92, big); vec3 gt = mix(vec3(0.68, 0.55, 0.76), vec3(0.9, 0.77, 0.64), dry * 0.75) * (0.62 + 0.42 * mid);",
         "gAdd(g0 * open_ * (1.0 - fw) * (1.0 - sand), " + L.grass + ".0, " + RR(L.grass) + ", gt, c, ro, sum); gAdd(g0 * open_ * fw * (1.0 - sand), " + L.forest + ".0, " + RR(L.forest) + ", vec3(0.82, 0.84, 0.74), c, ro, sum);",
         "gAdd(g0 * wp_, " + L.paving + ".0, " + RR(L.paving) + ", vec3(0.72, 0.69, 0.63) * (0.86 + 0.18 * mid), c, ro, sum); gAdd(g0 * wd * (1.0 - sand), " + L.dirt + ".0, " + RR(L.dirt) + ", vec3(0.80, 0.68, 0.53) * (0.8 + 0.28 * mid), c, ro, sum);",
         "gAdd(g0 * wc, " + L.crops + ".0, " + RR(L.crops) + ", mix(vec3(0.72, 0.8, 0.6), vec3(1.0, 0.86, 0.5), step(0.86, wc)), c, ro, sum); gAdd(g0 * open_ * sand, " + L.sand + ".0, " + RR(L.sand) + ", vec3(0.92, 0.86, 0.74), c, ro, sum);",
