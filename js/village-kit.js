@@ -228,6 +228,8 @@
       if (o.fsAO) rep("aomap_fragment", "#include <aomap_fragment>\n" + o.fsAO);
       if (o.fsEnd) f = f.replace("#include <dithering_fragment>", "#include <dithering_fragment>\n" + o.fsEnd);
       if (o.fsOut) { const c = RJ.OUT_CHUNK || "#include <output_fragment>"; f = f.replace(c, o.fsOut + "\n" + c); }
+      // r128 leaves cameraPosition at zero for basic materials; the view matrix always has it
+      if (m.isMeshBasicMaterial && v.includes("cameraPosition")) v = v.replace(/\bcameraPosition\b/g, "vCamAt()").replace("#include <common>", "#include <common>\nvec3 vCamAt(){ return -(viewMatrix[3].xyz * mat3(viewMatrix)); }");
       sh.vertexShader = v; sh.fragmentShader = f;
     };
     return m;
