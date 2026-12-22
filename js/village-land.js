@@ -225,9 +225,9 @@
   G.waterMaterial = function () {
     return K.patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0, name: "villageWater" }), { key: "water",
       vsHead: "attribute vec4 aW; varying vec4 vW4;\n", vsBody: "vW4 = aW;\n", fsHead: "varying vec4 vW4; float wF; vec3 wNn;\n", // aW: flow direction x, z; foam; kind
-      fsMap: ["vec2 fl = vW4.xy * vTime; vec2 q = vWp.xz * 0.011; vec4 r1 = texture(vNrm, vec3(q - fl * 0.09 + vec2(0.0, vTime * 0.006), " + L.ripple + ".0)), r2 = texture(vNrm, vec3(q.yx * 0.43 + vec2(vTime * 0.008, 0.0) - fl.yx * 0.03, " + L.ripple + ".0));",
-        "wNn = normalize(vec3((r1.rg + r2.rg - 1.0) * 0.55, 1.0).xzy); float f1 = texture(vAlb, vec3(vec2(vWp.x + vWp.z, vWp.y * 1.4 + vWp.z * 0.3) * 0.012 - vec2(0.0, -vTime * 0.42), " + L.foam + ".0)).r; float f2 = texture(vNrm, vec3(vWp.xz * 0.02 - fl * 0.2, " + L.foam + ".0)).a;",
-        "wF = clamp(vW4.z * (0.35 + 1.1 * f1) + smoothstep(0.35, 0.9, vW4.z) * 0.3 + vW4.w * f2 * 0.55, 0.0, 1.0); vec3 deep = mix(vec3(0.045, 0.15, 0.155), vec3(0.09, 0.25, 0.22), clamp(r2.r * 1.4 - 0.4, 0.0, 1.0)); diffuseColor.rgb = mix(deep, vec3(0.86, 0.93, 0.95), wF);"].join("\n"),
+      fsMap: ["vec2 fl = vW4.xy * vTime; vec2 q = vWp.xz * 0.011; vec4 nmA = texture(vNrm, vec3(q - fl * 0.09 + vec2(0.0, vTime * 0.006), " + L.ripple + ".0)), nmB = texture(vNrm, vec3(q.yx * 0.43 + vec2(vTime * 0.008, 0.0) - fl.yx * 0.03, " + L.ripple + ".0));",
+        "wNn = normalize(vec3((nmA.rg + nmB.rg - 1.0) * 0.55, 1.0).xzy); float f1 = texture(vAlb, vec3(vec2(vWp.x + vWp.z, vWp.y * 1.4 + vWp.z * 0.3) * 0.012 - vec2(0.0, -vTime * 0.42), " + L.foam + ".0)).r; float f2 = texture(vNrm, vec3(vWp.xz * 0.02 - fl * 0.2, " + L.foam + ".0)).a;",
+        "wF = clamp(vW4.z * (0.35 + 1.1 * f1) + smoothstep(0.35, 0.9, vW4.z) * 0.3 + vW4.w * f2 * 0.55, 0.0, 1.0); vec3 deep = mix(vec3(0.045, 0.15, 0.155), vec3(0.09, 0.25, 0.22), clamp(nmB.r * 1.4 - 0.4, 0.0, 1.0)); diffuseColor.rgb = mix(deep, vec3(0.86, 0.93, 0.95), wF);"].join("\n"),
       fsRough: "float roughnessFactor = mix(0.16, 0.9, wF);\n", fsNormal: "normal = normalize(mix(normalize((viewMatrix * vec4(wNn, 0.0)).xyz), normal, wF));\n",
       fsEmis: "{ vec3 V = normalize(cameraPosition - vWp); float fr = pow(1.0 - max(0.0, dot(V, wNn)), 4.0); totalEmissiveRadiance += vSky * (0.08 + 0.62 * fr) * (1.0 - wF); }\n",
       fsShade: "float sW = vShade(vWp).r; reflectedLight.directDiffuse *= 1.0 - sW * 0.6; reflectedLight.directSpecular *= 1.0 - sW;\n" });

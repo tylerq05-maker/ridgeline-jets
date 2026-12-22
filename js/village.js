@@ -37,6 +37,11 @@
     return site;
   }
 
+  /* The base map scatters rocky islets over this sea. Those under the village's own land would stick up through its streets,
+   * so the moment the landmark sites are set, the footprint joins them as plain sea floor. It goes first in the list: every
+   * other site still shapes its own ground on top. The spot itself is chosen before, on the untouched map. */
+  { const W = RJ.world, set = W && W.setSites; if (set) W.setSites = function (list) { set.call(W, list); let s = null; try { s = list && list.length ? findSite() : null; } catch (e) { /* planned later */ } if (s) set.call(W, [{ type: "flat", kind: "village", x: s.x, z: s.z, r: 8700, fall: 700, elev: -70 }].concat(list)); }; }
+
   V.siteFor = () => { try { return findSite(); } catch (e) { return null; } };
   function load(urgent) { // urgent: the loading screen is waiting, so skip the models' low-priority hold-back
     if ((loading && !(urgent && lowWait)) || !findSite() || !RJ.models || !RJ.models.load) return loading;
@@ -113,7 +118,7 @@
   /** Hand the game's light of the moment to the village's own materials. */
   function light() {
     const W = RJ.world, U = K().U, el = W.sunElev != null ? W.sunElev : 30, n = Math.min(1, Math.max(0, (4 - el) / 9)); U.vNight.value = n; if (!W.sun || !W.hemi) return;
-    U.vSky.value.copy(W.hemi.color).multiplyScalar(W.hemi.intensity * 1.5); U.vEnv.value.set(W.hemi.color.r, W.hemi.color.g, W.hemi.color.b).multiplyScalar(W.hemi.intensity * K().ENV); U.vSunC.value.copy(W.sun.color).multiplyScalar(W.sun.intensity || W.sunIntensity || 0);
+    U.vSky.value.copy(W.hemi.color).multiplyScalar(W.hemi.intensity * 1.5); U.vEnv.value.set(W.hemi.color.r, W.hemi.color.g, W.hemi.color.b).multiplyScalar(W.hemi.intensity * K().ENV * (W.night && K().ENV > 0.7 ? 2.6 : 1)); U.vSunC.value.copy(W.sun.color).multiplyScalar(W.sun.intensity || W.sunIntensity || 0);
   }
   function townUpdate(cam, dt) {
     const p = cam.position, D = Math.hypot(p.x - site.x, p.z - site.z), o = T.group; o.visible = D < 60000; if (!o.visible) return; if (RJ.state && RJ.state.paused) dt = 0;

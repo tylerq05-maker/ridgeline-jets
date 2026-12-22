@@ -163,7 +163,7 @@
 
   /* ======================= MATERIALS ======================= */
   /** Uniforms shared by every village material: clock, night, wind, the glow of big techniques, the shadow map. */
-  K.ENV = 0.6; // the open sky's share of the light on materials that do not sample the sky map
+  K.ENV = parseInt(THREE.REVISION, 10) < 152 ? 0.85 : 0.6; // (more in the Claude app, which has no sky photograph to light with). The open sky's share of the light on materials that do not sample the sky map
   const NG = (K.NGLOW = 4);
   const U = (K.U = { vAlb: { value: null }, vNrm: { value: null }, vTime: { value: 0 }, vNight: { value: 0 }, vWind: { value: new THREE.Vector4(1, 0.4, 1, 0) },
     vGlowP: { value: Array.from({ length: NG }, () => new THREE.Vector4(0, -1e6, 0, 1)) }, vGlowC: { value: Array.from({ length: NG }, () => new THREE.Vector3()) },
