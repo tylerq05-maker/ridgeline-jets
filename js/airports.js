@@ -19,6 +19,7 @@
   const KIND = {
     intl: { label: "International airport", rw: 60, S: 1, halfW: 340, side: 150, opt: { terminal: true, hangars: 2, tanks: 2, vehicles: 8, tower: 44, parkGap: 80 }, parked: ["b738", "a380", "e175", "b738", "g650"], buildR: 30000 },
     mil: { label: "Military air base", rw: 46, S: 1, halfW: 330, side: 140, opt: { hangars: 4, tanks: 3, vehicles: 5 }, parked: ["f15c", "f16", "fa18e", "f35a", "a10"], buildR: 28000 },
+    cape: { label: "Spaceport runway", rw: 60, S: 1, halfW: 330, side: 140, opt: { hangars: 2, tanks: 1, vehicles: 4 }, parked: ["g650", "f16"], buildR: 24000 },
     strip: { label: "Airstrip", rw: 26, S: 0.42, halfW: 115, side: 55, opt: { hangars: 1, tanks: 1, vehicles: 2, tower: 12, als: false, parkGap: 22 }, parked: ["c172", "c172"], buildR: 18000 }
   };
   const NEW = [
@@ -29,7 +30,8 @@
     { id: "sandstone", name: "Sandstone Air Base", short: "Sandstone", kind: "mil", x: -58172, z: -56365, yaw: 0, len: 3600, desert: true },
     { id: "ironwood", name: "Ironwood Air Base", short: "Ironwood", kind: "mil", x: 19993, z: 29938, yaw: 0, len: 3600 },
     { id: "lukla", name: "Lukla Mountain Strip", short: "Lukla", kind: "strip", x: 29600, z: -16200, yaw: 1.9635, len: 800, gs: 4.5, hard: "Short, high and walled in by the Himalaya" },
-    { id: "gullcay", name: "Gull Cay Reef Strip", short: "Gull Cay", kind: "strip", x: -3634, z: 78916, yaw: 0, len: 1500, elev: 5, hard: "A short reef strip with water at both ends" }
+    { id: "gullcay", name: "Gull Cay Reef Strip", short: "Gull Cay", kind: "strip", x: -3634, z: 78916, yaw: 0, len: 1500, elev: 5, hard: "A short reef strip with water at both ends" },
+    { id: "halcyon", name: "Cape Halcyon Shuttle Runway", short: "Cape Halcyon", kind: "cape", x: -42394, z: -27823, yaw: 0.873, len: 3600, elev: 20 } // beside the launch complex (js/spaceport.js)
   ];
 
   /** Plan the new airfields' terrain pads (called by the atlas before it registers its sites). */
