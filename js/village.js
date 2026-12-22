@@ -89,9 +89,14 @@
     return RJ.models.load("assets/landmarks/dragon.glb", { low: !urgent }).then(async (scene) => {
       const d = scene; // used once: the skinned mesh keeps its own skeleton
       d.updateMatrixWorld(true);
-      const b = new THREE.Box3().setFromObject(d), sz = b.getSize(new THREE.Vector3()), s = 220 / Math.max(sz.x, sz.z);
+      // The model comes standing on a flat grid slab, which hung in the air over the rock. It sets the size and the floor level (the
+      // app's older three.js measures the posed dragon itself wrongly), then it is taken out.
+      const slab = []; d.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) slab.push(o); });
+      const b = new THREE.Box3().setFromObject(slab[0] || d), sz = b.getSize(new THREE.Vector3()), s = 220 / Math.max(sz.x, sz.z);
       const g = new THREE.Group(); g.add(d); d.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
       g.scale.setScalar(s); g.position.set(x, y - 4, z); g.rotation.y = Math.atan2(x - site.x, z - site.z) + Math.PI; // facing out to sea
+      for (const o of slab) o.parent.remove(o); // the dragon stands on the very tip of the rock instead, leaning with the stone, all four feet down
+      g.position.add(_d.set(-48, -5, 12).applyQuaternion(g.quaternion)); g.quaternion.multiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.247, 1, 0.036).normalize()));
       d.traverse((o) => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = true;
         // the wing skin comes marked as see-through glass, which makes three draw the whole world a second time; its plain transparency looks the same
         for (const m of [].concat(o.material)) if (m && m.transmission > 0) { m.transmission = 0; m.needsUpdate = true; } });
