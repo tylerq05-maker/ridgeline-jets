@@ -1,0 +1,3 @@
+const L=require("./lib.js");
+(async()=>{const g=async u=>{const {b,p}=await L.boot(u,{w:320,h:180,quality:"low"});try{return await p.evaluate(()=>{const o=[],G=RJ.world.gen;for(let x=-90000;x<=90000;x+=500)for(let z=-90000;z<=90000;z+=500)o.push(Math.round(G.height(x,z)*1000)/1000);const s=RJ.village&&RJ.village.spawn&&RJ.village.spawn();return {o,s:s&&[s.x,s.z]}})}finally{await b.close()}};
+const [a,b]=[await g(process.argv[2]),await g(process.argv[3])];let n=0,X=[1e9,-1e9],Z=[1e9,-1e9],k=0;for(let x=-90000;x<=90000;x+=500)for(let z=-90000;z<=90000;z+=500,k++)if(a.o[k]!==b.o[k]){n++;X=[Math.min(X[0],x),Math.max(X[1],x)];Z=[Math.min(Z[0],z),Math.max(Z[1],z)]}console.log(process.argv.slice(2).join(" "),"samples",k,"differ",n,"x",X,"z",Z,"village",b.s)})();

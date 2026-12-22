@@ -211,7 +211,7 @@
     // rain shafts: grey curtains hanging from the base of strong cells down to the ground
     "    if (rn.y <= 0.0 || storm < 0.3) return -0.4;",
     "    float sh = texture(tShape, vec3(p.x - wmap.x * 1.1, p.y * 0.05, p.z - wmap.y * 1.1) * wmap.w * 2.3).r;",
-    "    den = rn.y * 0.11 * smoothstep(0.3, 0.85, storm) * smoothstep(0.4, 0.75, sh) * (0.55 + 0.45 * smoothstep(rn.x, slab.x, p.y)); return den > 0.0 ? 0.1 : -0.2;",
+    "    den = rn.y * 0.05 * smoothstep(0.3, 0.85, storm) * smoothstep(0.4, 0.75, sh) * (0.55 + 0.45 * smoothstep(rn.x, slab.x, p.y)); return den > 0.0 ? 0.1 : -0.2;",
     "  }",
     "  float st = min(storm, 1.0), top = mix(slab.x + (slab.y - slab.x) * mix(mix(0.6, 1.0, w.g), 0.8, wx.w) + w.a * wt.x, slab.z, st);",
     "  float hf = (p.y - slab.x) / max(top - slab.x, 1.0); hfo = clamp(hf, 0.0, 1.0);",
@@ -364,10 +364,10 @@
     "    float dk = sceneDist(uv, vd2);",
     "    float bw = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);",
     "    float rel = abs(min(dk, 6e4) - min(d0, 6e4)) / max(min(d0, 6e4), 1.0);",
-    "    float w = bw * (1.0 / (0.02 + rel * 8.0));",
+    "    float w = dk < NEARGEO ? 0.0 : bw / (0.02 + rel * 8.0);", // samples on nearer things were marched straight through them
     "    acc += texture2D(tCloud, uv) * w; ws += w;",
     "  }",
-    "  gl_FragColor = acc / max(ws, 1e-5);",
+    "  gl_FragColor = ws > 1e-4 ? acc / ws : vec4(0.0, 0.0, 0.0, 1.0);",
     "}"
   ].join("\n");
 

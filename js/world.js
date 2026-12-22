@@ -1125,7 +1125,7 @@
   };
   /** Radiance → the display-referred values the scene is lit in; a knee keeps colour in the glare round the sun. */
   const skyEnc = (c) => { const l = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) * SKY.X, k = SKY.X / (1 + 0.42 * Math.max(l - 0.45, 0)); return c.map((v) => Math.pow(Math.max(v * k, 0), 1 / 2.2)); };
-  W.skyColor = (alt, d) => { const c = skyEnc(W.atmos(alt, d, SKY.S, SKY.mie, SKY.psi, SKY.gnd)), l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return c.map((v) => RJ.lerp(v, l, SKY.gray) * (1 - SKY.dark * 0.45)); };
+  W.skyColor = (alt, d) => { const c = skyEnc(W.atmos(alt, d, SKY.S, SKY.mie, SKY.psi, SKY.gnd)), l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return c.map((v) => RJ.lerp(v, l, SKY.gray) * (1 - SKY.dark * (0.45 + 0.42 * SKY.dark))); };
   /** Colour of sunlight after the trip down through the atmosphere (normalised so the brightest channel is 1). */
   W.sunTransmit = function (s, bm, alt = 10, raw = false) {
     const o = [0, A_R0 + alt, 0], l = aRsi(o, s, A_RA);
@@ -1222,7 +1222,7 @@
         "  float space = clamp((alt - 12000.0) / 28000.0, 0.0, 1.0), alive = smoothstep(-0.12, 0.02, sd.y), hh = max(h - skyDip, 0.0);",
         // deep night: a dark gradient; everything else comes from the table
         "  vec3 c = mix(horizon, top * (1.0 - space * 0.8), pow(hh, 0.42)) * (1.0 - physW);",
-        "  if (physW > 0.001) { vec3 ph = skyLook(d, sd); ph = mix(ph, vec3(dot(ph, vec3(0.3, 0.59, 0.11))), gray) * (1.0 - dark * 0.45); c += ph * physW; }",
+        "  if (physW > 0.001) { vec3 ph = skyLook(d, sd); ph = mix(ph, vec3(dot(ph, vec3(0.3, 0.59, 0.11))), gray) * (1.0 - dark * (0.45 + 0.42 * dark)); c += ph * physW; }",
         "  c = mix(c, horizon * 0.9, gray * smoothstep(0.35, 0.02, h));", // under a deck there is no bright gap below its far edge
         "  float s = max(dot(d, sd), 0.0), low = 1.0 - smoothstep(0.0, 0.4, sd.y);",
         // the sun's disc with limb darkening, and the bright aureole close round it
@@ -1332,7 +1332,7 @@
     clear: { label: "Clear", alto: 0.25,  clusters: 40, alt: [5200, 6400], thick: 0.35, dark: 0, fog: 1, sun: 1, haze: 0, density: 6e-5, cirrus: 0.75, mist: 0.25, humid: 0.3, wind: 4 },
     scattered: { label: "Scattered clouds", alto: 0.55,  clusters: 170, alt: [2300, 3300], thick: 1, dark: 0.04, fog: 1, sun: 1, haze: 0.05, density: 9e-5, cirrus: 0.5, mist: 0.7, humid: 0.55, wind: 7 },
     overcast: { label: "Overcast", clusters: 380, alt: [2400, 3500], thick: 1.5, dark: 0.32, fog: 0.85, sun: 0.5, haze: 0.6, gray: 0.55, density: 1.8e-4, cirrus: 0.1, mist: 1, humid: 0.8, stratus: 0.8, wind: 10 },
-    storm: { label: "Storm", clusters: 440, alt: [1500, 3600], thick: 1.8, dark: 0.6, fog: 0.7, sun: 0.28, haze: 0.9, gray: 0.75, rain: true, lightning: true, density: 3.4e-4, cirrus: 0, mist: 1, humid: 1, towers: 9, stratus: 1, wind: 16 },
+    storm: { label: "Storm", clusters: 440, alt: [1500, 3600], thick: 1.8, dark: 0.6, fog: 0.7, sun: 0.28, haze: 0.9, gray: 0.75, rain: true, lightning: true, density: 2.3e-4, cirrus: 0, mist: 1, humid: 1, towers: 9, stratus: 1, wind: 16 },
     cloudsea: { label: "Cloud sea", alto: 0.35,  clusters: 520, alt: [1700, 2500], thick: 1.6, dark: 0.06, fog: 1, sun: 1, haze: 0.05, sea: true, density: 7e-5, cirrus: 0.65, mist: 0.6, humid: 0.7, stratus: 0.6, wind: 6 }
   };
   // extended presets: built on the base ones. rain = intensity 0..1, bolts = [min, max] s between strikes,
@@ -1342,7 +1342,7 @@
     B.storm.rain = 0.75; B.storm.bolts = [5, 14]; B.storm.gust = 7; B.storm.turb = 0.5; B.storm.temp = -6;
     B.overcast.temp = -3; B.cloudsea.temp = -2;
     B.lightrain = X("overcast", { label: "Light rain", rain: 0.3, dark: 0.38, haze: 0.7, density: 2.2e-4, gust: 3, temp: -4 });
-    B.heavyrain = X("overcast", { label: "Heavy rain", rain: 0.85, dark: 0.5, sun: 0.35, haze: 0.85, gray: 0.7, density: 3.6e-4, gust: 6, turb: 0.25, wind: 12, temp: -5, bolts: [25, 60] });
+    B.heavyrain = X("overcast", { label: "Heavy rain", rain: 0.85, dark: 0.5, sun: 0.35, haze: 0.85, gray: 0.7, density: 2.6e-4, gust: 6, turb: 0.25, wind: 12, temp: -5, bolts: [25, 60] });
     B.thunder = X("storm", { label: "Thunderstorm", rain: 0.9, bolts: [3, 9], gust: 10, turb: 0.8, wind: 14 });
     B.supercell = X("storm", { label: "Extreme supercell", rain: 1, dark: 0.5, sun: 0.45, haze: 0.45, density: 1.5e-4, gray: 0.5, clusters: 300, bolts: [1.2, 4], gust: 16, turb: 1.3, wind: 18, temp: -8 });
     B.squall = X("storm", { label: "Squall line", rain: 0.95, dark: 0.55, bolts: [2, 6], gust: 14, turb: 1, wind: 20, squall: true });
@@ -1443,7 +1443,7 @@
       t.hs = mixIn(t.hs, up.map((v, k) => v * 0.62 + hz[k] * 0.5), physW * 0.65);
     }
     const gray = wx.gray || 0;
-    const g = (arr, k) => { const l = arr[0] * 0.3 + arr[1] * 0.59 + arr[2] * 0.11; return arr.map((v) => RJ.lerp(v, l, k) * (1 - wx.dark * 0.45)); };
+    const g = (arr, k) => { const l = arr[0] * 0.3 + arr[1] * 0.59 + arr[2] * 0.11; return arr.map((v) => RJ.lerp(v, l, k) * (1 - wx.dark * (0.45 + 0.42 * wx.dark))); };
     const top = g(t.top, gray), hor = g(t.hor, gray);
     const U = W.skyMat.uniforms;
     U.physW.value = physW; U.gray.value = gray; U.dark.value = wx.dark;
