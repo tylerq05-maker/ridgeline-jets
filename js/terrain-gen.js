@@ -464,7 +464,8 @@
       }
     }
     /** Ground works of a location (js/loc-*.js): a list of ops along capsules from (x0, z0, height e0) to (x1, z1, e1), in metres from
-     *  the site's centre. op: cut (never above e), fill (never below e), set, water (surface at e0), dry (no water), open (no trees) or pave.
+     *  the site's centre. op: cut (never above e), fill (never below e), set, water (surface at e0), dry (no water), open (no trees), sand or pave.
+     *  A fill with wet: true keeps the water round it (islands).
      *  r: half width; fall: width of the bank; wob: how far noise moves the edge; half: [nx, nz, c] only where x * nx + z * nz < c. */
     function applyWorks(st, o, x, z, dx, dz) {
       if (st.sea) o.seaSite = 1;
@@ -476,10 +477,11 @@
         if (w.wob) d += (N2(x / (w.wob * 5), z / (w.wob * 5)) + N2(x / (w.wob * 1.7) + 9, z / (w.wob * 1.7)) * 0.4) * w.wob;
         const k = d <= 0 ? 1 : w.fall ? 1 - smooth(0, w.fall, d) : 0; if (k <= 0) continue;
         if (w.op === "open") { o.clr = Math.max(o.clr || 0, k); continue; } // no trees
+        if (w.op === "sand") { o.snd = Math.max(o.snd || 0, k); o.urban = Math.max(o.urban, k * 0.09); continue; }
         if (w.op === "pave") { o.urban = Math.max(o.urban, k * 0.9); continue; } // bare built ground: no trees or grass
         if (w.op === "water") { o.wl = w.e0; o.lakeSite = 1; continue; } if (w.op === "dry") { o.wl = -1e9; continue; }
         const e = w.e0 + (w.e1 - w.e0) * t - (w.bowl || 0) * clamp(-d / 60, 0, 1);
-        if (w.op === "cut" ? o.h > e : w.op === "fill" ? o.h < e : true) o.h = lerp(o.h, e, k); if (w.op === "fill" && k > 0.3) o.wl = -1e9;
+        if (w.op === "cut" ? o.h > e : w.op === "fill" ? o.h < e : true) o.h = lerp(o.h, e, k); if (w.op === "fill" && k > 0.3 && !w.wet) o.wl = -1e9;
       }
     }
     // legacy single-castle API, kept for callers
@@ -919,7 +921,7 @@
       if (AB) { const m = airbaseMask(x, z); if (m > 0) { forest *= 1 - smooth(0.02, 0.3, m); farm *= 1 - m; } }
       if (SITES.length) {
         const cl = clearMask(x, z); if (cl > 0) { forest *= 1 - smooth(0.2, 0.6, cl); farm *= 1 - smooth(0.0, 0.4, cl); }
-        if (f.clr) forest *= 1 - f.clr;
+        if (f.clr) forest *= 1 - f.clr; if (f.snd) { sand = Math.max(sand, f.snd); farm *= 1 - f.snd; }
         for (const st of SITES) {
           if (st.kind === "dubai") { const d = Math.hypot(x - st.x, z - st.z), w = 1 - smooth(st.r + 1500, st.r + 9000, d); if (w > 0) { sand = Math.max(sand, w * 0.9); forest *= 1 - smooth(0, 0.2, w); farm *= 1 - smooth(0, 0.2, w); dry = Math.max(dry, w); } }
           if (st.urban) { const d = Math.hypot(x - st.x, z - st.z); if (d < st.urban * 1.06) { const w = 1 - smooth(st.urban * 0.8, st.urban * 1.06, d); special = Math.max(special, w * 0.55 * smooth(2.5, 6, h)); forest *= 1 - w * 0.8; farm *= 1 - w; } }

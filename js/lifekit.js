@@ -151,7 +151,7 @@
   const VC = "vColor.xyz = color.xyz;\n#ifdef USE_COLOR_ALPHA\n vColor.w = 1.0;\n#endif\n#ifdef USE_INSTANCING_COLOR\n vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, step(0.5, aM.w));\n#endif\n";
   const VB = "vM = aM; vTuv = uv; vSeed = 0.0;\n#ifdef USE_INSTANCING\n vSeed = fract(dot(instanceMatrix[3].xz, vec2(0.0137, 0.0291)));\n#endif\n";
   // window id: 0 none · 1-250 one lamp each after dark · 254 always bright (lamps, screens) · 255 lit after dark
-  const EM = "if (vM.y > 0.001) { float id = vM.y * 255.0; if (id > 252.5) totalEmissiveRadiance += diffuseColor.rgb * (id > 254.5 ? vNight * 2.4 : 0.9 + vNight * 1.6); else { float on = step(vHash(vec2(id * 0.137, vSeed * 91.7 + floor(vTuv.x) * 0.31 + floor(vTuv.y) * 0.77)), 0.58); totalEmissiveRadiance += mix(vec3(1.0, 0.62, 0.3), vec3(1.0, 0.86, 0.62), vHash(vec2(vSeed, id))) * tN.a * on * vNight * 0.95; } }\n";
+  const EM = "if (vM.y > 0.001) { float id = vM.y * 255.0; if (id > 252.5) totalEmissiveRadiance += diffuseColor.rgb * (id > 254.5 ? vNight * 2.4 : id > 253.5 ? 0.9 + vNight * 1.6 : vNight * 0.55); else { float on = step(vHash(vec2(id * 0.137, vSeed * 91.7 + floor(vTuv.x) * 0.31 + floor(vTuv.y) * 0.77)), 0.58); totalEmissiveRadiance += mix(vec3(1.0, 0.62, 0.3), vec3(1.0, 0.86, 0.62), vHash(vec2(vSeed, id))) * tN.a * on * vNight * 0.95; } }\n";
   let mNear = null, mFar = null;
   /** The material of everything made with LK.Builder. far: lit per corner, for the middle and far levels. */
   LK.material = function (far) {
