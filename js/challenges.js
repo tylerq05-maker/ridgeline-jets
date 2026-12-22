@@ -442,7 +442,8 @@
         start.y = Math.max(pts[0].y, G(sx, sz) + 110);
         const r = ringR(ac, 30);
         const cps = orient(pts.map((p, i) => ring(p, r, i === 15 ? "FINISH" : "RING")), start);
-        return { pos: start, yaw, speed: Math.min(150, MODES().cruiseSpeed(ac)), throttle: 0.7, cps, par: pathLen(start, cps) * 1.08 / Math.min(ac.flight.vmax * 0.42, 190) + 3, finishOnLast: true,
+        // face the first ring: the valley bends right after the start, straight on is the mountainside
+        return { pos: start, yaw: yawFromDir(cps[0].pos.clone().sub(start)), speed: Math.min(150, MODES().cruiseSpeed(ac)), throttle: 0.7, cps, par: pathLen(start, cps) * 1.08 / Math.min(ac.flight.vmax * 0.42, 190) + 3, finishOnLast: true,
           brief: "16 offset rings", objective: "Weave through the rings. Each one is offset from the last." };
       }
     },
