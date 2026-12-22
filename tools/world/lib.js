@@ -31,6 +31,8 @@ async function boot(url, o = {}) {
         const f = cam.position.clone();
         pl.pos.copy(f); if (pl.vis && pl.vis.group) pl.vis.group.visible = false; if (pl.group) pl.group.visible = false; if (pl.mesh) pl.mesh.visible = false;
         RJ.scene.traverse((o) => { if (o.userData && o.userData.dims) o.visible = false; });
+        // the village's dragon (37k skinned triangles) is drawn from any distance: software vertex work that would swamp the comparison
+        RJ.scene.traverse((o) => { if (o.isSkinnedMesh && /dragon|eyes/i.test(o.material.name || "")) o.layers.set(o.getWorldPosition(new THREE.Vector3()).distanceTo(cam.position) > 8000 ? 30 : 0); });
         await W.prepare(f);
         const nap = (t) => new Promise((r) => setTimeout(r, t));
         W.far.center = W.far2.center = null; if (W.farB) W.farB.center = null; W.far.pending = W.far2.pending = false; if (W.farB) W.farB.pending = false;

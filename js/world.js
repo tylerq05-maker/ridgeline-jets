@@ -53,7 +53,7 @@
     "  vec3 f = 1.0 - exp(-fogParams.x * Le * max(K, 0.0) * vec3(0.8, 0.96, 1.3));",
     // beyond the detailed world, extra aerial perspective so distant ranges recede
     "  f = max(f, vec3(0.92, 0.96, 1.0) * smoothstep(30000.0, 330000.0, L)); f = mix(f, vec3(1.0), smoothstep(260000.0, 370000.0, L));",
-    "  float sg = pow(max(dot(N, fogSunDir), 0.0), 8.0) * fogParams.z;",
+    "  float sg = max(dot(N, fogSunDir), 0.0); sg *= sg; sg *= sg; sg *= sg * fogParams.z;",
     "  float m = dot(N.xz, fogSunDir.xz) / max(length(N.xz) * length(fogSunDir.xz), 0.001);",
     "  return mix(col, fc + (fogB + fogC * m) * m + fogSunCol * sg, clamp(f, 0.0, 1.0)); }"
   ].join("\n");
@@ -84,7 +84,7 @@
       "  float rjLe = rjL * rjL / (rjL + fogParams.w + 0.001);",
       "  vec3 rjF = 1.0 - exp(-fogParams.x * rjLe * max(rjK, 0.0) * RJ_AP);",
       "  rjF = max(rjF, vec3(smoothstep(fogNear, fogFar, vFogDist)));",
-      "  float rjS = pow(max(dot(rjN, fogSunDir), 0.0), 8.0) * fogParams.z;",
+      "  float rjS = max(dot(rjN, fogSunDir), 0.0); rjS *= rjS; rjS *= rjS; rjS *= rjS * fogParams.z;",
       "  float rjM = dot(rjN.xz, fogSunDir.xz) / max(length(rjN.xz) * length(fogSunDir.xz), 0.001);",
       "  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor + (fogB + fogC * rjM) * rjM + fogSunCol * rjS, clamp(rjF, 0.0, 1.0));",
       "}",
@@ -171,7 +171,7 @@
       if (W.sun.shadow.map) { W.sun.shadow.map.dispose(); W.sun.shadow.map = null; }
       sc.updateProjectionMatrix();
     }
-    W.terrainMat = W.Q.std ? W.terrainStd : W.terrainLam;
+    W.terrainMat = W.Q.std ? W.terrainStd : W.terrainLam || (W.terrainLam = RJ.ground.nearMaterial(W, { low: true })); RJ.ground.setLite(!W.Q.std);
     W.terrainMat.needsUpdate = true;
     if (RJ.tex && RJ.tex.hq) RJ.tex.hq.value = q === "high" || q === "ultra" ? 1 : 0;
     resetChunks(); W.far.center = W.farB.center = null;
@@ -215,7 +215,6 @@
     // js/ground.js: one surface shader for the chunks and the far terrain. Standard quality, and a lighter Low variant
     RJ.ground.init();
     W.terrainStd = RJ.ground.nearMaterial(W, { giant: GIANT_SHADOW, clouds: true });
-    W.terrainLam = RJ.ground.nearMaterial(W, { low: true });
   }
 
   function mergeGeos(parts) {
@@ -942,7 +941,7 @@
         "  vec3 f = 1.0 - exp(-fogParams.x * L * max(K, 0.0) * vec3(0.8, 0.96, 1.3));",
         // beyond the detailed world, extra aerial perspective so distant ranges recede
         "  f = max(f, vec3(smoothstep(14000.0, 70000.0, L) * 0.75));",
-        "  float sg = pow(max(dot(N, fogSunDir), 0.0), 8.0) * fogParams.z;",
+        "  float sg = max(dot(N, fogSunDir), 0.0); sg *= sg; sg *= sg; sg *= sg * fogParams.z;",
         "  gl_FragColor = vec4(mix(col, fogCol + fogSunCol * sg, clamp(f, 0.0, 1.0)), 1.0);",
         "}"
       ].join("\n"),
@@ -1059,7 +1058,7 @@
     // side of the sky and the horizon the way multiple scattering does
     "vec3 atmos(float alt, vec3 d, vec3 s, float bm, vec3 psi, vec3 gnd){",
     "  vec3 o = vec3(0.0, A_R0 + max(alt, 1.0), 0.0);",
-    "  vec2 a = aRsi(o, d, A_RA); float tmax = a.y; vec2 g = aRsi(o, d, A_R0); bool hit = g.x > 0.0; if (hit) tmax = min(tmax, g.x);",
+    "  vec2 a = aRsi(o, d, A_RA); float tmax = a.y; vec2 g = aRsi(o, d, A_R0); bool hit = g.x > 0.0 && g.x < 1e8; if (hit) tmax = min(tmax, g.x);",
     "  float tmin = max(a.x, 0.0); if (tmax <= tmin) return vec3(0.0);",
     "  vec3 sR = vec3(0.0), sM = vec3(0.0), mR = vec3(0.0); float oR = 0.0, oM = 0.0, oO = 0.0;",
     "  float mu = dot(d, s); float pR = 0.0597 * (1.0 + mu * mu); float gg = 0.76;",
@@ -1086,7 +1085,7 @@
   const aOzo = (h) => Math.max(0, 1 - Math.abs(h - 25000) / 15000);
   /** JS twin of the sky shader's atmos(): radiance [r,g,b] seen from altitude alt looking along d with the sun along s. */
   W.atmos = function (alt, d, s, bm, psi, gnd) {
-    const o = [0, A_R0 + Math.max(alt, 1), 0], a = aRsi(o, d, A_RA), g = aRsi(o, d, A_R0), hit = g[0] > 0;
+    const o = [0, A_R0 + Math.max(alt, 1), 0], a = aRsi(o, d, A_RA), g = aRsi(o, d, A_R0), hit = g[0] > 0 && g[0] < 1e8;
     let tmax = a[1]; if (hit) tmax = Math.min(tmax, g[0]);
     const tmin = Math.max(a[0], 0), sR = [0, 0, 0], sM = [0, 0, 0], mR = [0, 0, 0], Tv = [1, 1, 1], N = 20;
     if (tmax <= tmin) return sR;
@@ -1129,7 +1128,7 @@
   /** Colour of sunlight after the trip down through the atmosphere (normalised so the brightest channel is 1). */
   W.sunTransmit = function (s, bm, alt = 10, raw = false) {
     const o = [0, A_R0 + alt, 0], l = aRsi(o, s, A_RA);
-    if (aRsi(o, s, A_R0)[0] > 0) return [0, 0, 0];
+    { const g = aRsi(o, s, A_R0)[0]; if (g > 0 && g < 1e8) return [0, 0, 0]; }
     const dl = l[1] / 16; let lR = 0, lM = 0, lO = 0;
     for (let j = 0; j < 16; j++) { const tt = dl * (j + 0.5), q = [s[0] * tt, A_R0 + alt + s[1] * tt, s[2] * tt], hl = Math.hypot(q[0], q[1], q[2]) - A_R0; lR += Math.exp(-hl / 8000) * dl; lM += Math.exp(-hl / 1200) * dl; lO += aOzo(hl) * dl; }
     const T = [0, 1, 2].map((k) => Math.exp(-(A_BR[k] * lR + bm * 1.1 * lM + A_BO[k] * lO)));
@@ -1230,6 +1229,7 @@
         "  c += sunCol * alive * (1.0 - envPass) * up * (1.0 - haze * 0.85) * ((1.0 - smoothstep(0.85, 1.0, q)) * limb * 8.0 + 0.55 * exp(-sr * 34.0) + 0.16 * exp(-sr * 9.0));",
         // stars: at night, and in daylight too once the air above you thins out (from ~15 km)
         "  float starVis = max(night, smoothstep(0.1, 0.7, space) * (1.0 - envPass) * (1.0 - smoothstep(0.96, 0.995, s)));",
+        "  starVis *= 1.0 - smoothstep(0.16, 0.42, dot(c, vec3(0.3, 0.59, 0.11)));", // no stars through a bright twilight
         "  if (starVis > 0.01 && h > skyDip) {",
         "    vec3 sp = d * 96.0, ip = floor(sp), r = rjH3(ip); vec3 off = sp - ip - (0.3 + 0.4 * r); float mag = pow(r.x * r.y * 1.6, 5.0) * 1.6 + 0.10 * step(0.72, r.z);",
         "    vec3 stc = mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.86, 0.68), smoothstep(0.55, 0.95, r.y));",
@@ -1266,7 +1266,7 @@
     });
     W.skyGeo = new THREE.SphereGeometry(1, 48, 24);
     W.skyMesh = new THREE.Mesh(W.skyGeo, W.skyMat);
-    W.skyMesh.frustumCulled = false; W.skyMesh.renderOrder = -10; W.skyMesh.layers.set(W.BACK);
+    W.skyMesh.frustumCulled = false; W.skyMesh.renderOrder = 900; /* after everything solid: only visible sky is shaded */ W.skyMesh.layers.set(W.BACK);
     W.scene.add(W.skyMesh);
     // environment-map scene: the same sky, captured with PMREM for image-based lighting/reflections
     W.envScene = new THREE.Scene();
@@ -1294,7 +1294,7 @@
     { e: 1, top: [0.17, 0.22, 0.46], hor: [1.0, 0.50, 0.28], sun: [1.0, 0.50, 0.26], si: 0.7, hs: [0.62, 0.50, 0.56], hg: [0.25, 0.2, 0.2], hi: 0.5 },
     { e: 8, top: [0.21, 0.37, 0.72], hor: [0.98, 0.72, 0.52], sun: [1.0, 0.77, 0.55], si: 0.98, hs: [0.72, 0.72, 0.82], hg: [0.32, 0.3, 0.24], hi: 0.55 },
     { e: 25, top: [0.19, 0.43, 0.84], hor: [0.72, 0.83, 0.93], sun: [1.0, 0.95, 0.87], si: 1.02, hs: [0.80, 0.88, 1.0], hg: [0.32, 0.34, 0.26], hi: 0.6 },
-    { e: 70, top: [0.14, 0.39, 0.85], hor: [0.68, 0.82, 0.95], sun: [1.0, 1.0, 0.97], si: 0.95, hs: [0.82, 0.9, 1.0], hg: [0.34, 0.36, 0.28], hi: 0.62 }
+    { e: 70, top: [0.14, 0.39, 0.85], hor: [0.68, 0.82, 0.95], sun: [1.0, 1.0, 0.97], si: 0.90, hs: [0.82, 0.9, 1.0], hg: [0.28, 0.30, 0.23], hi: 0.46 }
   ];
   W.TIMES = {
     dawn: { label: "Sunrise", e: 3.5, az: 95, haze: 1.6, hour: 5.35 },
@@ -1618,14 +1618,14 @@
         "  if (useRefl > 0.5 && abs(vY0 - reflY) < 1.6) { vec2 uv = vRefl.xy / vRefl.w + N.xz * 0.05 * att * mix(0.5, 1.0, vInfo.y); col = mix(col, mix(body, texture2D(reflTex, uv).rgb, fres), 0.85); }",
         "  float spec = 0.0;",
         // sun glitter: individual wave facets flashing in a wide path toward the sun (cells sized to the pixel footprint)
-        "  vec2 rjGc = floor(p / max(0.7, rjFp * 1.6)); float rjGh = rjH1(rjGc + floor(time * 7.0 + rjH1(rjGc) * 7.0) * 0.731);",
-        "  spec += step(0.975, rjGh) * pow(max(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), normalize(sunDir)), 0.0), 22.0) * 3.0 * (1.0 - smoothstep(1500.0, 9000.0, dist));",
+        "  if (dist < 9000.0) { vec2 rjGc = floor(p / max(0.7, rjFp * 1.6)); float rjGh = rjH1(rjGc + floor(time * 7.0 + rjH1(rjGc) * 7.0) * 0.731);",
+        "  spec += step(0.975, rjGh) * pow(max(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), normalize(sunDir)), 0.0), 22.0) * 3.0 * (1.0 - smoothstep(1500.0, 9000.0, dist)); }",
         "  col += sunCol * spec * up;",
         // shore foam: a churned band at the waterline plus breaking lines running in toward the beach, torn up by noise
-        "  float rjN1 = rjVn(p * 0.07 + time * 0.04), rjN2 = rjVn(p * 0.33 - vec2(time * 0.09, time * 0.05)), rjN3 = rjVn(p * 1.3 + time * 0.2);",
+        "  float foam = 0.0; if (depth < 8.0 && dist < 8000.0) { float rjN1 = rjVn(p * 0.07 + time * 0.04), rjN2 = rjVn(p * 0.33 - vec2(time * 0.09, time * 0.05)), rjN3 = rjVn(p * 1.3 + time * 0.2);",
         "  float rjSh = 1.0 - smoothstep(0.0, 1.8 + rjN1 * 1.6, depth);",
         "  float rjBr = smoothstep(0.62, 0.95, sin(depth * 1.9 - time * 1.5 + rjN1 * 5.0) * 0.5 + 0.5) * (1.0 - smoothstep(0.6, 5.5, depth)) * smoothstep(0.0, 0.35, depth);",
-        "  float foam = max(rjSh * (0.5 + 0.5 * rjN2), rjBr * (0.35 + 0.65 * rjN2)) * (0.75 + 0.25 * rjN3) * mix(0.45, 1.0, vInfo.y) * (1.0 - smoothstep(2500.0, 8000.0, dist));",
+        "  foam = max(rjSh * (0.5 + 0.5 * rjN2), rjBr * (0.35 + 0.65 * rjN2)) * (0.75 + 0.25 * rjN3) * mix(0.45, 1.0, vInfo.y) * (1.0 - smoothstep(2500.0, 8000.0, dist)); }",
         "  foam += smoothstep(0.62, 0.9, length(g) * 4.0) * vInfo.y * att * 0.35 * smoothstep(1.0, 1.8, sea);",
         "  if (sea > 1.3) { float st = sin(dot(p, vec2(0.6, 0.8)) * 0.08 + sin(dot(p, vec2(-0.8, 0.6)) * 0.013) * 3.0); foam += smoothstep(0.75, 1.0, st) * smoothstep(1.3, 2.4, sea) * vInfo.y * 0.25 * smoothstep(0.08, 0.2, length(g)); }",
         "  col = mix(col, vec3(0.93, 0.95, 0.97) * (0.55 + 0.45 * length(sunCol)), clamp(foam, 0.0, 1.0) * 0.65);",
@@ -1767,7 +1767,8 @@
         "varying vec2 vUv; varying float vShade; varying float vAlpha; varying vec3 vSunQ; varying float vSide;",
         "#include <fog_pars_vertex>",
         "#ifdef ATLAS",
-        "varying vec4 vCell; varying float vTop; varying vec3 vL; uniform float split;",
+        "varying vec4 vCell; varying float vTop; varying vec3 vL; varying vec3 vFa; varying vec3 vFb; uniform float split; uniform vec3 fogColor; uniform vec3 fogSunDir; uniform vec3 fogSunCol; uniform vec4 fogParams;",
+        W.GLSL_FOGFAR,
         "#endif",
         "void main(){",
         "  vec3 c = offset; c.xz += wind;",
@@ -1789,6 +1790,8 @@
         "    beyond = 1.0 - beyond;",
         "#endif",
         "    if (beyond > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);",
+        // haze is linear in the colour, so its two terms are worked out at the corners instead of in every pixel
+        "    { vec3 D = wp - camPos; float L = length(D); vFa = rjFogMix(vec3(0.0), D, L, fogColor); vFb = rjFogMix(vec3(1.0), D, L, fogColor) - vFa; }",
         "#include <fog_vertex>",
         "    return; }",
         "#endif",
@@ -1814,15 +1817,17 @@
         "varying vec2 vUv; varying float vShade; varying float vAlpha; varying vec3 vSunQ; varying float vSide;",
         "#include <fog_pars_fragment>",
         "#ifdef ATLAS",
-        "varying vec4 vCell; varying float vTop; varying vec3 vL; uniform sampler2D atlas;",
+        "varying vec4 vCell; varying float vTop; varying vec3 vL; varying vec3 vFa; varying vec3 vFb; uniform sampler2D atlas;",
         "#endif",
         "void main(){",
         "#ifdef ATLAS",
-        "  { vec4 t = mix(texture2D(atlas, vCell.xy), texture2D(atlas, vCell.zw), vTop); float a = t.a * vAlpha; if (a < 0.01) discard;",
+        "  { vec4 t = vTop <= 0.0 ? texture2D(atlas, vCell.xy) : vTop >= 1.0 ? texture2D(atlas, vCell.zw) : mix(texture2D(atlas, vCell.xy), texture2D(atlas, vCell.zw), vTop); float a = t.a * vAlpha; if (a < 0.02) discard;",
+        "#ifdef CORE",
+        "    if (a < 0.93) discard; a = 1.0;",
+        "#endif",
         "    vec3 l = abs(vL); float k = (l.x * (vL.x > 0.0 ? t.r : t.g) + l.y * (vL.y > 0.0 ? t.b : 0.55 - 0.4 * t.b) + l.z * (vL.z > 0.0 ? 0.45 + 0.55 * t.b : 0.12 + 0.55 * (1.0 - t.a))) / (l.x + l.y + l.z);",
         "    float ao = mix(0.55 + 0.45 * t.b, 1.0, vTop * 0.6) * (vSide < 0.0 ? 1.0 - 0.35 * vTop : 1.0);",
-        "    gl_FragColor = vec4((shade * 0.86 + ambTop * 0.10) * ao + lit * k * 0.72 * vShade, a);",
-        "#include <fog_fragment>",
+        "    gl_FragColor = vec4(((shade * 0.86 + ambTop * 0.10) * ao + lit * k * 0.72 * vShade) * vFb + vFa, a);",
         "    return; }",
         "#endif",
         "  vec2 q = vUv * 2.0 - 1.0; float r2 = dot(q, q);",
@@ -1862,6 +1867,13 @@
     W.scene.add(W.clouds);
     W.cloudsFar = new THREE.Mesh(W.cloudGeo, makeCloudMaterial(tex, true)); W.cloudsFar.material.uniforms = W.cloudMat.uniforms; W.cloudsFar.material.defines.FARPART = ""; W.cloudsFar.material.defines.ATLAS = "";
     W.cloudsFar.frustumCulled = false; W.cloudsFar.renderOrder = 5; W.cloudsFar.layers.set(W.BACK); W.cloudsFar.visible = false; W.scene.add(W.cloudsFar);
+    // Low: the solid cores of the sprites go first, nearest first and with depth, so whatever lies behind them is never blended
+    W.cloudCoreGeo = quadInstGeo(); W.cloudCoreGeo.instanceCount = 0;
+    for (const host of [W.clouds, W.cloudsFar]) {
+      const m = makeCloudMaterial(tex, true); m.uniforms = W.cloudMat.uniforms; m.defines.ATLAS = m.defines.CORE = ""; if (host === W.cloudsFar) m.defines.FARPART = "";
+      m.depthWrite = true; m.blending = THREE.NoBlending; m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -4;
+      const c = new THREE.Mesh(W.cloudCoreGeo, m); c.frustumCulled = false; c.renderOrder = 4.9; c.layers.mask = host.layers.mask; c.name = "cloud-cores"; host.add(c);
+    }
     // valley mist: low clouds placed in real valleys around the camera
     W.mistMat = makeCloudMaterial(tex, false);
     W.mistGeo = quadInstGeo();
@@ -1888,7 +1900,7 @@
     const whole = (x, y, z, w, asp, b, al) => { offs.push(x, y, z); local.push(asp, 0, 0); info.push(w, Math.floor(rnd() * 4) * 2 + (rnd() < 0.5 ? 1 : 0), b, al); };
     if (atlas) {
       // whole cumulus, gathered into groups with clear sky between them; a few large ones, many small
-      const n = Math.round(wx.clusters * scale * 3.6), groups = []; for (let i = 0; i < 40; i++) groups.push([(rnd() - 0.5) * W.FIELD, (rnd() - 0.5) * W.FIELD]);
+      const n = Math.round(wx.clusters * scale * (wx.sea ? 2.6 : 3.4)), groups = []; for (let i = 0; i < 40; i++) groups.push([(rnd() - 0.5) * W.FIELD, (rnd() - 0.5) * W.FIELD]);
       for (let k = 0; k < n; k++) {
         const g = groups[k % 40], loose = wx.clusters > 300 || rnd() < 0.3, x = loose ? (rnd() - 0.5) * W.FIELD : g[0] + (rnd() + rnd() - 1) * 7000, z = loose ? (rnd() - 0.5) * W.FIELD : g[1] + (rnd() + rnd() - 1) * 7000;
         const R = (320 + 1700 * Math.pow(rnd(), 1.8)) * (wx.sea ? 1.35 : 1) * Math.min(1.25, 0.6 + wx.thick * 0.4), asp = RJ.lerp(0.62, 1.0, rnd()) * (wx.clusters > 300 ? 0.62 : 1), w = R * 2.9, base = wx.alt[0] + rnd() * 120;
@@ -1933,11 +1945,11 @@
     // stratus deck
     const strat = wx.stratus || 0;
     if (strat > 0) {
-      const n = Math.round(700 * strat * scale);
+      const n = Math.round((atlas ? 460 : 700) * strat * scale);
       const y0 = wx.sea ? wx.alt[0] : wx.alt[0] - 200;
       for (let k = 0; k < n; k++) {
         const x = (rnd() - 0.5) * W.FIELD, z = (rnd() - 0.5) * W.FIELD, y = y0 + rnd() * 220;
-        if (atlas) { whole(x, y, z, 3400 + rnd() * 2600, 0.30, 0.85, 0.9); }
+        if (atlas) { whole(x, y, z, 3400 + rnd() * 2600, 0.30, 0.85, 0.96); }
         else addPuff(x, y, z, 0, rnd() * 0.6 - 0.3, 0, 900 + rnd() * 900, 0.35 + rnd() * 0.3, 0.55 + strat * 0.3);
         if (k % 3 === 0) W.clusters.push({ x, y: y + 100, z, rx: 900, ry: 260, rz: 900 });
       }
@@ -1972,6 +1984,9 @@
     for (let i = 0; i < n; i++) { const x = wrapD(o[i * 3] + W.windOff.x - cam.position.x), y = o[i * 3 + 1] - cam.position.y, z = wrapD(o[i * 3 + 2] + W.windOff.y - cam.position.z); d[i] = x * x + y * y + z * z; ix[i] = i; }
     ix.sort((a, b) => d[b] - d[a]);
     for (const at of A) { const c = at.itemSize, src = at.array.slice(); for (let i = 0; i < n; i++) for (let k = 0; k < c; k++) at.array[i * c + k] = src[ix[i] * c + k]; at.needsUpdate = true; }
+    const R = W.cloudCoreGeo, nm = ["offset", "info", "local"]; let fresh = false;
+    for (let q = 0; q < 3; q++) { const at = A[q], c = at.itemSize; let to = R.getAttribute(nm[q]); if (!to || to.array.length !== at.array.length) { to = new THREE.InstancedBufferAttribute(new Float32Array(at.array.length), c); R.setAttribute(nm[q], to); fresh = true; } for (let i = 0; i < n; i++) for (let k = 0; k < c; k++) to.array[i * c + k] = at.array[(n - 1 - i) * c + k]; to.needsUpdate = true; }
+    R.instanceCount = n; if (fresh) delete R._maxInstanceCount;
   }
   function updateMist(cam) {
     const M = W.mistN;
@@ -2033,8 +2048,8 @@
   W.relight = (full) => applyLighting(!!full);
   W.syncCloudLayer = function () {
     const vol = RJ.clouds && RJ.clouds.active();
-    if (W.clouds) { W.clouds.visible = !vol; W.cloudsFar.visible = !vol && W.cloudMat.defines.ATLAS !== undefined; }
-    if (!vol && W.cloudGeo && W.cloudMat.defines.ATLAS === undefined && RJ.clouds && RJ.clouds.shapeTex && W.renderer) { buildClouds(); W.cloudsFar.visible = W.cloudMat.defines.ATLAS !== undefined; }
+    if (W.clouds) { W.clouds.visible = !vol; W.cloudsFar.visible = !vol && W.cloudMat.defines.ATLAS !== undefined; W.clouds.children[0].visible = W.cloudsFar.visible; }
+    if (!vol && W.cloudGeo && W.cloudMat.defines.ATLAS === undefined && RJ.clouds && RJ.clouds.shapeTex && W.renderer) { buildClouds(); W.clouds.children[0].visible = W.cloudsFar.visible = W.cloudMat.defines.ATLAS !== undefined; }
     if (vol) { const L = RJ.clouds.layer(); W.cloudBase = L.base; W.cloudTop = Math.max(L.top, L.stormTop); W.cloudMid = L.mid; }
   };
 
@@ -2163,9 +2178,9 @@
       W.flashPeak = W.flashPeak || 1;
       W.flash = Math.max(0, W.flash - dt * (W.flash > 0.5 * W.flashPeak ? 6 : 2.5));
       const r = W.flash / W.flashPeak, f = (r > 0.85 || (r > 0.4 && r < 0.55) ? W.flash : W.flash * 0.3);
-      W.hemi.intensity = W.hemiIntensity + f * 1.6;
+      W.hemi.intensity = W.hemiIntensity + f * 1.6; { const q = (W.hemiIntensity + f * 1.6) * 2.3, FU = W.farMat.uniforms; FU.skyAmb.value.copy(W.hemi.color).multiplyScalar(q); FU.gndAmb.value.copy(W.hemi.groundColor).multiplyScalar(q); }
       W.skyMat.uniforms.flash.value = f * 0.6;
-    } else { W.hemi.intensity = W.hemiIntensity; W.skyMat.uniforms.flash.value = 0; }
+    } else { if (W.hemi.intensity > W.hemiIntensity + 1e-3) { const FU = W.farMat.uniforms, q = W.hemiIntensity * 2.3; FU.skyAmb.value.copy(W.hemi.color).multiplyScalar(q); FU.gndAmb.value.copy(W.hemi.groundColor).multiplyScalar(q); } W.hemi.intensity = W.hemiIntensity; W.skyMat.uniforms.flash.value = 0; }
     if (W.castleGroup) RJ.castle.update(dt, W.castleGroup);
     if (RJ.atlas && RJ.atlas.built) RJ.atlas.update(dt, cam);
     if (RJ.living && RJ.living.planned) RJ.living.update(dt, cam);

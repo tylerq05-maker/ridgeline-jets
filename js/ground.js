@@ -160,7 +160,7 @@
     "  vec2 p = P.xz; vec3 dPx = dFdx(P), dPy = dFdy(P); dN = vec3(0.0); gl = 0.0; wat = 0.0;",
     "  float near = 1.0 - smoothstep(60.0, 620.0, D), mid = 1.0 - smoothstep(900.0, 4200.0, D), farK = smoothstep(1200.0, 6500.0, D);",
     "  float forest = vCov0.x, farm = vCov0.y, dry = vCov0.z, wet = vCov0.w, rockV = vCov1.x, snowV = vCov1.y, sandV = vCov1.z, spec = vCov1.w;",
-    "  vec4 nA = texture2D(gNoise, p / 7300.0), nB = texture2D(gNoise, vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / 1310.0), nC = texture2D(gNoise, vec2(p.x * 0.28 - p.y * 0.96, p.x * 0.96 + p.y * 0.28) / 233.0);",
+    "  vec4 nA = texture2D(gNoise, p / 7300.0), nB = texture2D(gNoise, vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / 1310.0), nC = vec4(0.5);", "  if (D < 24000.0) nC = texture2D(gNoise, vec2(p.x * 0.28 - p.y * 0.96, p.x * 0.96 + p.y * 0.28) / 233.0);",
     "  vec4 rl = texture2D(gRelief, vec2(p.x * 0.94 + p.y * 0.34, p.y * 0.94 - p.x * 0.34) / 2350.0);",
     "  float slope = 1.0 - clamp(N.y, 0.0, 1.0);",
     // erosion relief stands in for the slopes a coarse mesh can't carry; it fades in with distance on hilly ground
@@ -212,11 +212,16 @@
     "  c = mix(c, mix(vec3(0.455, 0.430, 0.390), vec3(0.560, 0.450, 0.340), ds) * (0.72 + 0.56 * a4), scree * 0.85);",
     "  vec3 rn3 = vec3(0.0);",
     "  if (rock > 0.0) {",
-    "    float hx = P.y + (nB.r - 0.5) * 90.0 + (nC.b - 0.5) * 16.0, st = texture2D(gNoise, vec2(hx / 610.0, 0.37)).g, st2 = texture2D(gNoise, vec2(hx / 118.0, 0.11)).b;",
+    "    float hx = P.y + (nB.r - 0.5) * 90.0 + (nC.b - 0.5) * 16.0, st = texture2D(gNoise, vec2(hx / 610.0, 0.37)).g, st2 = 0.5, cr = 0.5;",
+    "#ifdef RJ_GLOW",
+    // Low: fractures from one noise read on the face itself
+    "    { vec2 sd = mix(P.zy, P.xy, step(abs(N.x), abs(N.z))); vec4 fr = texture2D(gNoise, vec2(sd.x + sd.y * 0.35, sd.y - sd.x * 0.22) / vec2(780.0, 1500.0)); cr = 0.5 + (fr.r * 0.45 + fr.b * 0.25 + fr.a * 0.30 - 0.5) * 0.8; }",
+    "#else",
+    "    if (mid > 0.0) st2 = texture2D(gNoise, vec2(hx / 118.0, 0.11)).b;",
+    "#endif",
     "    vec3 q = mix(vec3(0.430, 0.418, 0.402), vec3(0.590, 0.556, 0.505), st);",
     "    q = mix(q, mix(vec3(0.545, 0.330, 0.215), vec3(0.730, 0.560, 0.400), smoothstep(0.25, 0.8, st)), smoothstep(0.28, 0.5, dry));",
-    "    q *= 0.84 + 0.32 * mix(0.5, st2, mid) * (0.6 + 0.8 * a1);",
-    "    float cr = 0.5;",
+    "    q *= 0.84 + 0.32 * mix(0.5, st2, mid * (0.4 + 0.6 * a1)) ;",
     "#ifndef RJ_GLOW",
     // biplanar photo rock at two scales, projected from the side the face looks to
     "    if (D < 9000.0) { vec2 sd = abs(N.x) > abs(N.z) ? P.zy : P.xy; float sg = abs(N.x) > abs(N.z) ? 0.0 : 1.0; float up = smoothstep(0.55, 0.8, N.y); vec2 u0 = up > 0.5 ? p : sd;",
@@ -227,7 +232,7 @@
     "      if (near > 0.0) { vec4 r3 = texture2DGradEXT(gTRock, u0 / 6.3, gx / 6.3, gy / 6.3); cr += (r3.b - 0.5) * 0.6 * near; n2 += (r3.rg * 2.0 - 1.0) * 0.8 * near; }",
     "      rn3 = up > 0.5 ? vec3(n2.x, 0.0, -n2.y) : mix(vec3(0.0, n2.y, n2.x), vec3(n2.x, n2.y, 0.0), sg); }",
     "#endif",
-    "    q *= clamp(0.45 + 1.1 * cr, 0.3, 1.7) * (0.70 + 0.60 * rl.b) * (0.88 + 0.24 * rl.a);",
+    "    float flat_ = smoothstep(0.45, 0.85, N.y); q *= clamp(0.45 + 1.1 * cr, 0.3, 1.7) * (0.70 + 0.60 * mix(0.5, rl.b, flat_)) * (0.88 + 0.24 * mix(0.5, rl.a, flat_));",
     "    c = mix(c, q, rock); dN = mix(dN, dN * 1.15 + rn3 * 0.75, rock); }",
     // beach sand, wet at the waterline
     "  float sb = smoothstep(0.32, 0.55, sandV + (nC.g - 0.5) * 0.35 + (nB.a - 0.5) * 0.25) * (1.0 - rock);",
@@ -259,11 +264,25 @@
     "}"
   ].join("\n");
 
+  /** Near terrain on Low: the far shader's own light with the baked sun and sky visibility; no light loops, no photo detail. */
+  function liteMaterial(W) {
+    const F = W.farMat.uniforms, u = Object.assign({ sunDir: F.sunDir, sunCol: F.sunCol, skyAmb: F.skyAmb, gndAmb: F.gndAmb, fogCol: F.fogCol }, W.atmoUniforms(), W.waterU);
+    G.attach(u); if (RJ.sat) RJ.sat.attach(u);
+    return new THREE.ShaderMaterial({ uniforms: u, vertexColors: true, side: THREE.DoubleSide, defines: { RJ_GLOW: "" }, extensions: { derivatives: true, shaderTextureLOD: true },
+      vertexShader: G.VPARS + " attribute vec3 shade; varying vec2 vShade; varying vec3 vC; varying vec3 vN; varying vec3 vW; " + W.GLSL_CURVE +
+        " void main(){ " + G.VMAIN + " vShade = shade.xy; vC = color; vN = normal; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; mv.xyz = rjCurve(mv.xyz); gl_Position = projectionMatrix * mv; }",
+      fragmentShader: ["uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 skyAmb; uniform vec3 gndAmb; uniform vec3 fogCol; uniform vec3 fogSunDir; uniform vec3 fogSunCol; uniform vec4 fogParams;",
+        "varying vec2 vShade; varying vec3 vC; varying vec3 vN; varying vec3 vW;", RJ.sat ? RJ.sat.GLSL : "vec3 rjSat(vec3 b, vec2 p) { return b; }", G.GLSL, W.GLSL_FOGFAR || "",
+        "void main(){ vec3 D = vW - cameraPosition; float L = length(D); vec3 n0 = normalize(vN), dN; float gl, wat;",
+        "  vec3 alb = rjSat(rjGround(vW, n0, L, vC, dN, gl, wat), vW.xz), n = normalize(n0 + dN);",
+        "  vec3 col = alb * (sunCol * vShade.x * max(dot(n, sunDir), 0.0) + mix(gndAmb, skyAmb, n.y * 0.5 + 0.5) * vShade.y);",
+        "  gl_FragColor = vec4(rjFogMix(col, D, L, fogCol), 1.0); }"].join("\n") });
+  }
   /** Near terrain: per-fragment diffuse lighting with the baked sun visibility and occlusion, sun shadow map, giant and
    * cloud shadows. Phong instead of the old Standard material: same look on matte ground, no environment-map fetches. */
   G.nearMaterial = function (W, o) {
+    if (o.low) return liteMaterial(W);
     const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x8f969c, side: THREE.DoubleSide });
-    if (o.low) m.defines = Object.assign(m.defines || {}, { RJ_GLOW: "" });
     m.onBeforeCompile = (sh) => {
       G.attach(sh.uniforms);
       sh.vertexShader = sh.vertexShader
@@ -279,7 +298,7 @@
       if (RJ.sat) RJ.sat.attach(sh.uniforms);
       if (o.clouds) W.addCloudShadows(sh, "vWP");
     };
-    m.customProgramCacheKey = () => "rjGround" + (o.low ? "L" : "") + (o.clouds ? "C" : "");
+    m.customProgramCacheKey = () => "rjGround" + (o.clouds ? "C" : "");
     return m;
   };
   /** Far terrain: the same surface and light as the near chunks (uniforms shared with W.farMat), drawn by the backdrop camera. */
@@ -308,5 +327,8 @@
       ].join("\n").replace("void main(){", (W.GLSL_FOGFAR || "") + "\nvoid main(){")
     });
   };
+  /** Low samples the generated maps bilinearly from the nearest mip, without anisotropic filtering: half the texture work or less. */
+  G.setLite = function (on) { const an = on ? 1 : RJ.aniso ? RJ.aniso() : 4, mf = on ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter;
+    for (const k of ["gNoise", "gCanopy", "gFields", "gRelief"]) { const t = G.U[k].value, a = k === "gNoise" ? 1 : an; if (t && (t.anisotropy !== a || t.minFilter !== mf)) { t.anisotropy = a; t.minFilter = mf; t.needsUpdate = true; } } };
   G.tex = { canopyTex, fieldsTex, reliefTex, dataTex };
 })(window.RJ);

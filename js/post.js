@@ -96,8 +96,8 @@
         "}",
         // ACES filmic (Narkowicz fit) applied in linear light; the buffer holds display-referred values
         // with a gentler toe than the stock fit, which crushed shaded woods, cliffs and streets to black
-        "vec3 acesF(vec3 x){ return clamp((x * (2.51 * x + 0.16)) / (x * (2.43 * x + 0.68) + 0.155), 0.0, 1.0); }",
-        "vec3 tone(vec3 c){ vec3 lin = pow(max(c, 0.0), vec3(2.2)) * 0.9; return pow(acesF(lin), vec3(1.0 / 2.2)); }",
+// (one rational curve fitted to the whole chain, pow 2.2 -> filmic -> pow 1/2.2: within 0.8/255 of it everywhere)
+        "vec3 tone(vec3 c){ c = max(c, 0.0); return clamp(c * (0.88962 + c * (1.0422 + c * 5.501)) / (1.0 + c * (0.70049 + c * (1.0446 + c * 5.4848))), 0.0, 1.0); }",
         "void main(){",
         "  vec2 uv = vUv;",
         // shockwave refraction rings
@@ -130,8 +130,7 @@
         "    col = mix(col, texture2D(tBlur, uv).rgb, coc);",
         "  }",
         "  if (ao > 0.001 && useDepth > 0.5) col *= ssao(uv);",
-        "  vec3 bloom = texture2D(tBloom1, uv).rgb * 0.55 + texture2D(tBloom2, uv).rgb * 0.75;",
-        "  col += bloom * bloomStrength;",
+        "  if (bloomStrength > 0.0) col += (texture2D(tBloom1, uv).rgb * 0.55 + texture2D(tBloom2, uv).rgb * 0.75) * bloomStrength;",
         // sun shafts: march toward the sun through sky / bright-cloud pixels; lens flare ghosts along the optical axis
         "  if (sunP.z > 0.001 && useDepth > 0.5) {",
         "    float vis = 0.0;",
@@ -184,7 +183,7 @@
         ao: { value: 0 }, sunP: { value: new THREE.Vector3() }, sunC: { value: new THREE.Vector3(1, 0.9, 0.8) }, rays: { value: 0 }, flare: { value: 0 }, cine: { value: 0 }
       });
       P.fxaa = mk([
-        "uniform sampler2D tDiffuse; uniform vec2 resolution; varying vec2 vUv;",
+        "uniform sampler2D tDiffuse; uniform vec2 resolution; uniform float sharp; varying vec2 vUv;",
         "void main(){",
         "  vec2 inv = 1.0 / resolution;",
         "  vec3 rgbNW = texture2D(tDiffuse, vUv + vec2(-1.0, -1.0) * inv).rgb;",
@@ -196,6 +195,10 @@
         "  float lNW = dot(rgbNW, luma), lNE = dot(rgbNE, luma), lSW = dot(rgbSW, luma), lSE = dot(rgbSE, luma), lM = dot(rgbM, luma);",
         "  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));",
         "  float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));",
+        // sharpening in the same pass, from the samples already taken: flat areas (most of the screen) stop here
+        "  vec3 mn = min(rgbM, min(min(rgbNW, rgbNE), min(rgbSW, rgbSE))), mx = max(rgbM, max(max(rgbNW, rgbNE), max(rgbSW, rgbSE)));",
+        "  vec3 w = sharp > 0.0 ? sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-4), 0.0, 1.0)) * (-1.0 / mix(8.0, 4.5, sharp)) : vec3(0.0), sum = rgbNW + rgbNE + rgbSW + rgbSE;",
+        "  if (lMax - lMin < max(0.05, lMax * 0.13)) { gl_FragColor = vec4(clamp((rgbM + sum * w) / (1.0 + 4.0 * w), 0.0, 1.0), 1.0); return; }",
         "  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), ((lNW + lSW) - (lNE + lSE)));",
         "  float red = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);",
         "  float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);",
@@ -203,9 +206,10 @@
         "  vec3 a = 0.5 * (texture2D(tDiffuse, vUv + dir * (1.0 / 3.0 - 0.5)).rgb + texture2D(tDiffuse, vUv + dir * (2.0 / 3.0 - 0.5)).rgb);",
         "  vec3 b = a * 0.5 + 0.25 * (texture2D(tDiffuse, vUv - dir * 0.5).rgb + texture2D(tDiffuse, vUv + dir * 0.5).rgb);",
         "  float lB = dot(b, luma);",
-        "  gl_FragColor = vec4((lB < lMin || lB > lMax) ? a : b, 1.0);",
+        "  vec3 q = (lB < lMin || lB > lMax) ? a : b; w *= 0.6;",
+        "  gl_FragColor = vec4(clamp((q + sum * w) / (1.0 + 4.0 * w), 0.0, 1.0), 1.0);",
         "}"
-      ].join("\n"), { tDiffuse: { value: null }, resolution: { value: new THREE.Vector2() } });
+      ].join("\n"), { tDiffuse: { value: null }, resolution: { value: new THREE.Vector2() }, sharp: { value: 0 } });
 
       // SMAA 1x (three.js r128 shaders, vendored): edge detection -> blend weights -> neighbourhood blend.
       // Sharper and steadier than FXAA on wing edges, skyline and distant buildings; FXAA stays as the fallback.
@@ -449,7 +453,7 @@
     // contrast-adaptive sharpening last (Settings ▸ Sharpness); 0 skips the pass
     const sharp0 = S.sharpen != null ? +S.sharpen : 0.45;
     const sharp = P.cas ? RJ.clamp(sharp0 > 0.01 ? sharp0 + (P.sharpBoost || 0) : 0, 0, 1) : 0;
-    const casOn = sharp > 0.01 && aa !== "off";
+    const casOn = sharp > 0.01 && aa === "smaa"; // FXAA sharpens in its own pass
     const finalRT = casOn ? P.rtAA : null;
     if (aa === "smaa") {
       P.smaaE.uniforms.tDiffuse.value = src.texture;
@@ -460,7 +464,7 @@
     }
     if (fxaaOn) {
       P.fxaa.uniforms.tDiffuse.value = src.texture;
-      P.fxaa.uniforms.resolution.value.set(P.w, P.h);
+      P.fxaa.uniforms.resolution.value.set(P.w, P.h); P.fxaa.uniforms.sharp.value = sharp;
       pass(P.fxaa, finalRT);
     }
     if (casOn) {

@@ -459,7 +459,7 @@
    * RGB = how much light reaches the visible surface from the right, the left and above in the picture; A = cover. */
   C.puffAtlas = function (renderer) {
     if (C.atlas || !C.shapeTex) return C.atlas ? C.atlas.texture : null;
-    const S = 256, rt = new THREE.WebGLRenderTarget(S * 4, S * 2, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false });
+    const S = 256, rt = new THREE.WebGLRenderTarget(S * 4, S * 2, { minFilter: THREE.LinearMipmapNearestFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false });
     rt.texture.generateMipmaps = false;
     const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tS: { value: C.shapeTex }, tD: { value: C.detailTex }, cell: { value: new THREE.Vector2() } },
       vertexShader: "varying vec2 vU; void main(){ vU = (uv * 2.0 - 1.0) * 1.14; gl_Position = vec4(position.xy, 0.0, 1.0); }",
