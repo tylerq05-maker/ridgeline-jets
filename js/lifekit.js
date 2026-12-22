@@ -202,6 +202,8 @@
     S.local = (X, Z) => { const dx = X - S.x, dz = Z - S.z; return [dx * c - dz * s, dx * s + dz * c]; };
     /** Height of the bare ground at a local point, in local metres. */
     S.ground = (x, z) => { const p = S.world(x, 0, z); return RJ.world.gen.height(p[0], p[2]) - S.y; };
+    /** Something solid to fly into: a box from the ground to y (local metres), turned by ry. y0: free below it (bridges, roofs). */
+    S.solids = []; S.solid = (x, z, w, d, y, ry, y0) => { S.solids.push({ x, z, w: w / 2, d: d / 2, y, y0, c: Math.cos(ry || 0), s: Math.sin(ry || 0) }); };
     LK.sites.push(S); return S;
   };
   /** Compile, upload and draw once out of sight, so nothing stutters when it appears. */
@@ -241,6 +243,12 @@
   const A = RJ.atlas, up = A.update; A.update = function (dt, cam) { up.call(A, dt, cam); LK.update(dt, cam); };
   const en = A.ensure; A.ensure = function () { const had = A.built; en.apply(A, arguments); if (!had && A.built) for (const f of LK.starters) try { f(A.plan, A); } catch (e) { console.warn("Life kit starter", e); } };
   /** LK.start(fn(plan, atlas)): runs once when the world's landmarks have been placed. Register locations here. */
+  /** LK.plan(fn(gen, plan, sites)): runs while the ground is planned; push { type: "works", ops } sites here (terrain-gen.js applyWorks). */
+  LK.planners = []; LK.plan = (f) => LK.planners.push(f); LK.planSites = (g, P, s) => { for (const f of LK.planners) f(g, P, s); };
   LK.starters = []; LK.start = (f) => { LK.starters.push(f); if (A.built) f(A.plan, A); };
+  /* solid things of the locations join the landmarks' own */
+  const inside = (b, x, z) => { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.c - dz * b.s) < b.w && Math.abs(dx * b.s + dz * b.c) < b.d; };
+  if (A.heightAt) { const h0 = A.heightAt, s0 = A.solidAt; A.heightAt = function (x, z) { let h = h0(x, z); for (const S of LK.sites) { if (!S.solids.length || Math.abs(x - S.x) > S.r || Math.abs(z - S.z) > S.r) continue; const q = S.local(x, z); for (const b of S.solids) if (b.y0 == null && b.y + S.y > h && inside(b, q[0], q[1])) h = b.y + S.y; } return h; };
+    A.solidAt = function (p) { if (s0(p)) return true; for (const S of LK.sites) { if (!S.solids.length || Math.abs(p.x - S.x) > S.r || Math.abs(p.z - S.z) > S.r) continue; const q = S.local(p.x, p.z), y = p.y - S.y; for (const b of S.solids) if (b.y0 != null && y < b.y && y > b.y0 && inside(b, q[0], q[1])) return true; } return false; }; }
   if (RJ.village) { const p0 = RJ.village.preload; RJ.village.preload = function (x, z) { return Promise.all([p0 && p0.apply(this, arguments), LK.preload(x, z)]); }; }
 })(window.RJ);

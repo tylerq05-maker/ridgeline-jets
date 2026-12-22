@@ -112,6 +112,7 @@
         if (k >= 1) return 1;
       }
       for (const st of SITES) {
+        if (st.type === "works") continue;
         const dx = x - st.x, dz = z - st.z, f = (st.fall || 400) + 300, R = (st.r || (st.len || 0) / 2 || 0) + (st.type === "pad" ? st.len / 2 : 0) + f + 1500;
         if (dx * dx + dz * dz > R * R) continue;
         let d;
@@ -436,6 +437,7 @@
             if (o.h > ramp) o.h = lerp(o.h, ramp, w);
           }
         }
+        if (st.type === "works") { applyWorks(st, o, x, z, dx, dz); continue; }
         const m = siteMask(st, x, z);
         if (m <= 0) continue;
         if (st.type === "plateau") {
@@ -459,6 +461,23 @@
           o.h = lerp(o.h, Math.min(o.h, bowl), m);
           if (dd < 1.25) { o.wl = st.level; o.lakeSite = 1; }
         }
+      }
+    }
+    /** Ground works of a location (js/loc-*.js): a list of ops along capsules from (x0, z0, height e0) to (x1, z1, e1), in metres from
+     *  the site's centre. op: cut (never above e), fill (never below e), set, water (surface at e0), dry (no water) or pave.
+     *  r: half width; fall: width of the bank; wob: how far noise moves the edge; half: [nx, nz, c] only where x * nx + z * nz < c. */
+    function applyWorks(st, o, x, z, dx, dz) {
+      for (const w of st.ops) {
+        if (w.half && dx * w.half[0] + dz * w.half[1] >= w.half[2]) continue;
+        const ax = w.x1 - w.x0, az = w.z1 - w.z0, L2 = ax * ax + az * az, t = L2 ? clamp(((dx - w.x0) * ax + (dz - w.z0) * az) / L2, 0, 1) : 0;
+        const qx = dx - w.x0 - ax * t, qz = dz - w.z0 - az * t; let d = Math.sqrt(qx * qx + qz * qz) - w.r;
+        if (d > w.fall + (w.wob || 0) * 1.5) continue;
+        if (w.wob) d += (N2(x / (w.wob * 5), z / (w.wob * 5)) + N2(x / (w.wob * 1.7) + 9, z / (w.wob * 1.7)) * 0.4) * w.wob;
+        const k = d <= 0 ? 1 : w.fall ? 1 - smooth(0, w.fall, d) : 0; if (k <= 0) continue;
+        if (w.op === "pave") { o.urban = Math.max(o.urban, k * 0.9); continue; } // bare built ground: no trees or grass
+        if (w.op === "water") { o.wl = w.e0; o.lakeSite = 1; continue; } if (w.op === "dry") { o.wl = -1e9; continue; }
+        const e = w.e0 + (w.e1 - w.e0) * t - (w.bowl || 0) * clamp(-d / 60, 0, 1);
+        if (w.op === "cut" ? o.h > e : w.op === "fill" ? o.h < e : true) o.h = lerp(o.h, e, k); if (w.op === "fill" && k > 0.3) o.wl = -1e9;
       }
     }
     // legacy single-castle API, kept for callers
@@ -994,7 +1013,7 @@
         shade[idx * 3] = bake(bakeV, x, z); shade[idx * 3 + 1] = bake(bakeA, x, z); shade[idx * 3 + 2] = f.ero || 0;
         // water surface: rivers/lakes at their level, the sea at 0, otherwise buried under the ground
         let wy, depth, seaF = 0;
-        if (f.wl > -1e8 && f.wl > h - 40) { wy = f.wl; depth = f.wl - h; }
+        if (f.wl > -1e8 && f.wl > h - (f.lakeSite ? 400 : 40)) { wy = f.wl; depth = f.wl - h; }
         else if (h < 12) { wy = 0; depth = -h; seaF = 1; }
         else { wy = h - 15; depth = -15; }
         if (h < 12 && f.wl < 0.5) { wy = 0; depth = -h; seaF = 1; }

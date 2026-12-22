@@ -124,7 +124,7 @@
     // reservoir: flood the upstream valley from the dam face, lowering the level until it is contained
     const cell = 30, RAD = 2600, NG = Math.ceil(RAD / cell);
     let level = s.crest - 5, flood = null;
-    for (let tries = 0; tries < 9; tries++) {
+    for (let tries = s.lake ? 9 : 0; tries < 9; tries++) { // s.lake: the reservoir is part of the ground (js/loc-dam.js)
       const seen = new Uint8Array((2 * NG + 1) * (2 * NG + 1)), q = [];
       const id = (i, j) => (j + NG) * (2 * NG + 1) + (i + NG);
       let leak = false;
@@ -174,6 +174,7 @@
       if (Math.abs(lx) > hs + ext || lz > 60 || lz < -2700) return -Infinity;
       const z0 = zc(lx), d = lz - z0;
       if (d >= -1 && d <= th(0) + 1) return s.wl + (d <= 9 ? Hc + 1.3 : Hc * (1 - (d - 9) / 34));
+      if (s.lake && d < -1 && d > -130 && Math.abs(lx) < hs) return level;
       if (lm.flood && d < -1) { const i = Math.round(lx / cell), j = Math.round(lz / cell), G = lm.flood.NG; if (Math.abs(i) <= G && Math.abs(j) <= G && lm.flood.seen[lm.flood.id(i, j)]) return lm.level; }
       return -Infinity;
     };
@@ -458,6 +459,7 @@
     if (RJ.gcastles) try { RJ.gcastles.plan(gen, A.home, sites); } catch (e) { console.warn("Giant castle placement failed", e); }
     // landmarks that aren't terrain sites themselves: the eroded mountain shapes fade back to the planned ground round them
     for (const k of ["dam", "bridge", "summit"]) { const q = P[k]; if (q) sites.push({ type: "keep", kind: "keep-" + k, x: q.x, z: q.z, r: k === "summit" ? 450 : (q.span || 400) / 2 + 250, fall: 600, noClear: true }); }
+    if (RJ.lifekit && RJ.lifekit.planSites) try { RJ.lifekit.planSites(gen, P, sites); } catch (e) { console.warn("Location ground works failed", e); }
     W.castle = castle;
     W.setSites(sites);
     if (W.castleGroup) { W.scene.remove(W.castleGroup); RJ.castle.dispose(W.castleGroup); }
