@@ -42,6 +42,17 @@
   const ATMO = { sunDir: { x: 0.3, y: 0.6, z: -0.7 }, sunCol: { x: 1, y: 0.9, z: 0.8 }, params: { x: 9e-5, y: 2200, z: 0.5, w: 0 } };
   W.atmo = ATMO;
   W.GLSL_CURVE = "vec3 rjCurve(vec3 mv){ vec3 upV = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz; float h = dot(mv, upV); return mv - upV * (dot(mv, mv) - h * h) * 7.848e-8; }";
+  // the same height fog as the global chunk below, as a function for the backdrop materials
+  W.GLSL_FOGFAR = [
+    "vec3 rjFogMix(vec3 col, vec3 D, float L, vec3 fc) { vec3 N = D / L; float Hs = max(fogParams.y, 1.0);",
+    "  float e0 = exp(-max(cameraPosition.y, 0.0) / Hs), e1 = exp(-max(cameraPosition.y + D.y, 0.0) / Hs), K = abs(D.y) > 1.0 ? (e0 - e1) * Hs / D.y : e0;",
+    "  float Le = L * L / (L + fogParams.w + 0.001);",
+    "  vec3 f = 1.0 - exp(-fogParams.x * Le * max(K, 0.0) * vec3(0.8, 0.96, 1.3));",
+    // beyond the detailed world, extra aerial perspective so distant ranges recede
+    "  f = max(f, vec3(smoothstep(22000.0, 130000.0, L) * 0.8));",
+    "  float sg = pow(max(dot(N, fogSunDir), 0.0), 8.0) * fogParams.z;",
+    "  return mix(col, fc + fogSunCol * sg, clamp(f, 0.0, 1.0)); }"
+  ].join("\n");
   W.atmoUniforms = () => ({ fogSunDir: { value: ATMO.sunDir }, fogSunCol: { value: ATMO.sunCol }, fogParams: { value: ATMO.params } });
   (function patchFog() {
     const SC = THREE.ShaderChunk;
@@ -114,10 +125,10 @@
 
   /* ======================= QUALITY ======================= */
   W.QUALITY = {
-    low: { radius: 3, lods: [40, 24, 16], bake: 10, treeR: 0, treeSpacing: 60, shadow: 0, clouds: 0.55, mist: 0, pixel: 1, post: true, std: false, reflect: false, cloudShadow: false, farN: 110, farSpacing: 880 },
-    medium: { radius: 4, lods: [64, 32, 20], bake: 14, treeR: 1, treeSpacing: 50, shadow: 2048, clouds: 1, mist: 140, pixel: 1.25, post: true, std: true, reflect: false, cloudShadow: true, farN: 140, farSpacing: 700 },
-    high: { radius: 6, lods: [96, 48, 24], bake: 16, treeR: 2, treeSpacing: 38, shadow: 2048, clouds: 1.3, mist: 220, pixel: 1.5, post: true, std: true, reflect: true, cloudShadow: true, farN: 170, farSpacing: 600 },
-    ultra: { radius: 7, lods: [128, 64, 32], bake: 20, treeR: 2, treeSpacing: 32, shadow: 4096, clouds: 1.5, mist: 300, pixel: 2, post: true, std: true, reflect: true, cloudShadow: true, farN: 200, farSpacing: 520 }
+    low: { radius: 3, lods: [40, 24, 16], bake: 10, treeR: 2, treeNear: 0, treeSpacing: 40, shadow: 0, clouds: 0.55, mist: 0, pixel: 1, post: true, std: false, reflect: false, cloudShadow: false, farN: 120, farSpacing: 420, farBN: 120 },
+    medium: { radius: 4, lods: [64, 32, 20], bake: 14, treeR: 3, treeNear: 340, treeSpacing: 31, shadow: 2048, clouds: 1, mist: 140, pixel: 1.25, post: true, std: true, reflect: false, cloudShadow: true, farN: 170, farSpacing: 320, farBN: 140 },
+    high: { radius: 6, lods: [96, 48, 24], bake: 16, treeR: 4, treeNear: 480, treeSpacing: 28, shadow: 2048, clouds: 1.3, mist: 220, pixel: 1.5, post: true, std: true, reflect: true, cloudShadow: true, farN: 210, farSpacing: 280, farBN: 150 },
+    ultra: { radius: 7, lods: [128, 64, 32], bake: 20, treeR: 5, treeNear: 620, treeSpacing: 26, shadow: 4096, clouds: 1.5, mist: 300, pixel: 2, post: true, std: true, reflect: true, cloudShadow: true, farN: 250, farSpacing: 250, farBN: 160 }
   };
 
   /* ======================= INIT ======================= */
@@ -133,7 +144,8 @@
     scene.fog = new THREE.Fog(0xbcd9ee, 6000, 9000);
     initTerrainMaterials();
     initVegetation();
-    initFar(); initSky(); initWater(); initClouds(); initRain(); initWaterfallMat();
+    initSky(); initWater(); initFar(); initClouds(); initRain(); initWaterfallMat();
+    if (RJ.trees) RJ.trees.init(renderer);
     if (RJ.lighting && RJ.lighting.envMap) W.setWaterEnv(RJ.lighting.envMap);
     initWorkers();
     W.setQuality(RJ.settings.quality);
@@ -157,7 +169,7 @@
     W.terrainMat = W.Q.std ? W.terrainStd : W.terrainLam;
     W.terrainMat.needsUpdate = true;
     if (RJ.tex && RJ.tex.hq) RJ.tex.hq.value = q === "high" || q === "ultra" ? 1 : 0;
-    resetChunks(); W.far.center = null;
+    resetChunks(); W.far.center = W.farB.center = null;
     if (W.skyMesh) W.skyMesh.scale.setScalar(W.viewRange * 0.92);
     if (W.camera) { W.camera.far = W.viewRange * 1.05 + 2000; W.camera.updateProjectionMatrix(); }
     setupReflection();
@@ -195,70 +207,10 @@
 
   /* ======================= TERRAIN MATERIALS ======================= */
   function initTerrainMaterials() {
-    // Physically based terrain: baked sun visibility + AO, procedural micro detail, bump, cloud shadows
-    W.terrainStd = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0.0, envMapIntensity: 0.55, side: THREE.DoubleSide });
-    W.terrainStd.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec3 shade; varying vec2 vShade; varying float vEro; varying vec3 vWP; varying vec3 vWN; varying float vVD;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvShade = shade.xy; vEro = shade.z; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * normal); vVD = -mvPosition.z;");
-      shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec2 vShade; varying float vEro; varying vec3 vWP; varying vec3 vWN; varying float vVD;\n" + GLSL_NOISE)
-        .replace("#include <color_fragment>", [
-          "#include <color_fragment>",
-          RJ.sat ? "diffuseColor.rgb = rjSat(diffuseColor.rgb, vWP.xz);" : "",
-          "float rjFade = 1.0 - smoothstep(700.0, 3200.0, vVD);",
-          // large-scale tonal variation so repeated slopes never read as copies
-          "float rjMac = rjVN(vWP.xz * 0.0011) * 0.6 + rjVN(vWP.xz * 0.0042 + 3.1) * 0.4;",
-          "diffuseColor.rgb *= 0.9 + rjMac * 0.2;",
-          "diffuseColor.rgb *= mix(vec3(1.0), vec3(1.07, 1.0, 0.9), smoothstep(0.55, 0.85, rjVN(vWP.xz * 0.0007 + 7.0)));",
-          "float rjDn = rjVN(vWP.xz * 0.045) * 0.5 + rjVN(vWP.xz * 0.21) * 0.3 + rjVN(vWP.xz * 0.9) * 0.2;",
-          "diffuseColor.rgb *= mix(1.0, 0.84 + rjDn * 0.32, rjFade);",
-          "float rjSteep = 1.0 - clamp(vWN.y, 0.0, 1.0);",
-          "float rjStrata = 0.5 + 0.5 * sin(vWP.y * (0.11 + 0.08 * rjVN(vWP.xz * 0.003)) + rjVN(vWP.xz * 0.01) * 9.0 + rjVN(vWP.xz * 0.05) * 2.0);",
-          "diffuseColor.rgb *= mix(1.0, 0.93 + 0.1 * rjStrata, smoothstep(0.5, 0.85, rjSteep) * rjFade);",
-          // rain-washed vertical streaks down cliff faces
-          "float rjCl = rjVN(vec2((vWP.x + vWP.z) * 0.06, vWP.y * 0.01)) * 0.7 + rjVN(vec2((vWP.x - vWP.z) * 0.21, vWP.y * 0.03)) * 0.3;",
-          "diffuseColor.rgb *= mix(1.0, 0.93 + 0.12 * rjCl, smoothstep(0.45, 0.8, rjSteep) * (0.5 + 0.5 * rjFade));",
-          // snowfields: rock buttresses and outcrops break through wherever the slope steepens (per pixel, so detail
-          // survives far beyond the mesh resolution), and wind-packed snow gets a faint cold tone
-          "float rjSnowV = smoothstep(0.68, 0.8, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));",
-          "if (rjSnowV > 0.01) {",
-          "  float rjS1 = rjFbm(vWP.xz * 0.0024), rjS2 = rjVN(vWP.xz * 0.019 + 5.0), rjS3 = rjVN(vWP.xz * 0.12);",
-          "  float rjSt = rjSteep + (rjS1 - 0.5) * 0.38 + (rjS2 - 0.5) * 0.2 + (rjS3 - 0.5) * 0.12 * rjFade;",
-          "  float rjRk = smoothstep(0.22, 0.31, rjSt);",
-          "  vec3 rjRc = vec3(0.23, 0.22, 0.215) * (0.72 + 0.55 * rjS2) * (0.88 + 0.24 * rjStrata);",
-          "  diffuseColor.rgb = mix(diffuseColor.rgb, rjRc, rjSnowV * rjRk);",
-          "  rjSnowV *= 1.0 - rjRk;",
-          "  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.97, 0.99, 1.03) * (0.95 + 0.05 * rjS3), rjSnowV);",
-          "}"
-        ].join("\n"))
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor - smoothstep(0.85, 0.95, diffuseColor.b) * 0.18, 0.55, 1.0);")
-        .replace("#include <normal_fragment_maps>", [
-          "#include <normal_fragment_maps>",
-          "{ vec2 rjQ = vWP.xz * 0.09; float b0 = rjVN(rjQ), bx = rjVN(rjQ + vec2(0.15, 0.0)), bz = rjVN(rjQ + vec2(0.0, 0.15));",
-          "  vec2 rjQ2 = vWP.xz * 0.6; float c0 = rjVN(rjQ2), cx = rjVN(rjQ2 + vec2(0.15, 0.0)), cz = rjVN(rjQ2 + vec2(0.0, 0.15));",
-          "  vec3 rjB = vec3((b0 - bx) * 1.6 + (c0 - cx) * 0.5, 0.0, (b0 - bz) * 1.6 + (c0 - cz) * 0.5) * rjFade;",
-          "  rjB.xz += vec2(rjVN(vec2(vWP.x * 0.05 + vWP.z * 0.02, vWP.z * 0.35)) - rjVN(vec2(vWP.x * 0.05 + vWP.z * 0.02 + 0.2, vWP.z * 0.35))) * 1.4 * rjSnowV * rjFade;",
-          "  normal = normalize(normal + (viewMatrix * vec4(rjB, 0.0)).xyz); }"
-        ].join("\n"))
-        .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vShade.x; reflectedLight.directSpecular *= vShade.x; reflectedLight.indirectDiffuse *= vShade.y;\n" + GIANT_SHADOW);
-      Object.assign(shader.uniforms, { rjGA: W.giant.a, rjGB: W.giant.b, rjGN: W.giant.n, rjGOn: W.giant.on, rjGSun: W.giant.sun });
-      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 rjGA[6]; uniform vec4 rjGB[6]; uniform float rjGN; uniform float rjGOn; uniform vec3 rjGSun;");
-      W.addCloudShadows(shader, "vWP");
-      if (RJ.sat) { RJ.sat.attach(shader.uniforms); shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\n" + RJ.sat.GLSL); }
-      if (RJ.tex) RJ.tex.terrain(shader); // photo-scanned grass / rock / snow / sand detail (textures.js)
-    };
-    // Low quality: cheap Lambert with baked shading folded into the albedo
-    W.terrainLam = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    W.terrainLam.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec3 shade; varying vec2 vShade; varying vec3 vWP;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvShade = shade.xy; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-      shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec2 vShade; varying vec3 vWP;\n" + (RJ.sat ? RJ.sat.GLSL : ""))
-        .replace("#include <color_fragment>", "#include <color_fragment>\n" + (RJ.sat ? "diffuseColor.rgb = rjSat(diffuseColor.rgb, vWP.xz);\n" : "") + "diffuseColor.rgb *= mix(0.5, 1.0, vShade.x) * mix(0.75, 1.0, vShade.y);");
-      if (RJ.sat) RJ.sat.attach(shader.uniforms);
-    };
+    // js/ground.js: one surface shader for the chunks and the far terrain. Standard quality, and a lighter Low variant
+    RJ.ground.init();
+    W.terrainStd = RJ.ground.nearMaterial(W, { giant: GIANT_SHADOW, clouds: true });
+    W.terrainLam = RJ.ground.nearMaterial(W, { low: true });
   }
 
   function mergeGeos(parts) {
@@ -357,9 +309,9 @@
         "self.onmessage = function (e) {",
         "  var r = e.data; if (r.type === 'dem') { gen.setDEM(r.grids, r.sf); return; }",
         "  gen.setAirbase(r.ab); gen.setSites(r.sites || []);",
-        "  if (r.type === 'far') { var fo = gen.buildFar(r); self.postMessage(fo, [fo.pos.buffer, fo.nor.buffer, fo.col.buffer, fo.index.buffer]); return; }",
+        "  if (r.type === 'far') { var fo = gen.buildFar(r); self.postMessage(fo, [fo.pos.buffer, fo.nor.buffer, fo.col.buffer, fo.cov0.buffer, fo.cov1.buffer, fo.aux.buffer, fo.vis.buffer, fo.index.buffer]); return; }",
         "  var o = gen.buildChunk(r); o.reqId = r.reqId;",
-        "  var tr = [o.pos.buffer, o.nor.buffer, o.col.buffer, o.shade.buffer, o.index.buffer, o.heights.buffer, o.treeData.buffer, o.rockData.buffer, o.falls.buffer];",
+        "  var tr = [o.pos.buffer, o.nor.buffer, o.col.buffer, o.shade.buffer, o.cov0.buffer, o.cov1.buffer, o.aux.buffer, o.index.buffer, o.heights.buffer, o.treeData.buffer, o.rockData.buffer, o.falls.buffer];",
         "  if (o.wpos) { tr.push(o.wpos.buffer); tr.push(o.winfo.buffer); }",
         "  self.postMessage(o, tr);",
         "};"
@@ -415,7 +367,7 @@
   function disposeChunk(ch) {
     W.scene.remove(ch.mesh); ch.mesh.geometry.dispose();
     if (ch.water) { W.scene.remove(ch.water); ch.water.geometry.dispose(); }
-    for (const m of ch.extras) { W.scene.remove(m); if (m.isInstancedMesh && m.dispose) m.dispose(); else if (m.geometry && m.geometry !== W.conifer && m.geometry !== W.broadleaf && m.geometry !== W.rockGeo) m.geometry.dispose(); }
+    for (const m of ch.extras) { W.scene.remove(m); if (m.isInstancedMesh && m.dispose) m.dispose(); else if (m.userData.rjTree) { m.geometry.index = null; m.geometry.deleteAttribute("position"); m.geometry.dispose(); } else if (m.geometry && m.geometry !== W.conifer && m.geometry !== W.broadleaf && m.geometry !== W.rockGeo) m.geometry.dispose(); }
     for (const f of ch.falls) { const i = W.falls.indexOf(f); if (i >= 0) W.falls.splice(i, 1); }
   }
 
@@ -427,6 +379,7 @@
     geo.setAttribute("position", new THREE.BufferAttribute(d.pos, 3));
     geo.setAttribute("normal", new THREE.BufferAttribute(d.nor, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(d.col, 3));
+    geo.setAttribute("cov0", new THREE.BufferAttribute(d.cov0, 4, true)); geo.setAttribute("cov1", new THREE.BufferAttribute(d.cov1, 4, true)); geo.setAttribute("aux", new THREE.BufferAttribute(d.aux, 2)); // ground cover (js/ground.js)
     geo.setAttribute("shade", new THREE.BufferAttribute(d.shade, 3)); // sun visibility, AO, eroded-mountain mask
     geo.setIndex(new THREE.BufferAttribute(d.index, 1));
     geo.computeBoundingSphere();
@@ -463,30 +416,7 @@
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
       W.scene.add(im); ch.extras.push(im);
     };
-    if (d.treeData && d.treeData.length) {
-      const con = [], brd = [];
-      for (let i = 0; i < d.treeData.length; i += 6) (d.treeData[i + 4] < 0.5 ? con : brd).push(d.treeData[i], d.treeData[i + 1], d.treeData[i + 2], d.treeData[i + 3], d.treeData[i + 5]);
-      const fillTree = (im, i, L, o) => {
-        // non-uniform scale gives each instance its own silhouette: slender spruce, squat pine, tall broadleaf
-        // forests read at jet altitude: landscape trees are drawn 4x life size (W.TREE_SCALE)
-        const T = W.TREE_SCALE, r7 = (L[o + 4] * 7.13) % 1, r13 = (L[o + 4] * 13.7) % 1, wS = L[o + 3] * T * (0.72 + r7 * 0.55);
-        _s.set(wS, L[o + 3] * T * (0.8 + r13 * 0.65), wS * (0.9 + r13 * 0.2));
-        _q.setFromAxisAngle(RJ.V3(0, 1, 0), L[o + 4] * 6.28);
-        _m4.compose(_p.set(L[o] - d.cx * W.CH, L[o + 1], L[o + 2] - d.cz * W.CH), _q, _s);
-        im.setMatrixAt(i, _m4);
-        const r = L[o + 4];
-        const k = (r * 23.1) % 1; // blue-black spruce ↔ yellow-green pine
-        im.setColorAt(i, _c.setRGB(0.08 + r * 0.08 + k * 0.05, 0.17 + r * 0.1 + k * 0.05, 0.10 + r * 0.03 - k * 0.03));
-      };
-      const leafCol = (r) => {
-        const k = (r * 31.7) % 1;
-        if (k > 0.93) return _c.setRGB(0.42 + r * 0.2, 0.30 + r * 0.06, 0.08);   // early-turning maple / birch gold
-        if (k > 0.75) return _c.setRGB(0.26 + r * 0.1, 0.34 + r * 0.08, 0.11);   // olive
-        return _c.setRGB(0.15 + r * 0.12, 0.27 + r * 0.12, 0.10 + r * 0.04);
-      };
-      addInstanced(W.conifer, W.treeMat, con, 5, fillTree);
-      addInstanced(W.broadleaf, W.treeMat, brd, 5, (im, i, L, o) => { fillTree(im, i, L, o); im.setColorAt(i, leafCol(L[o + 4])); });
-    }
+    if (d.treeData && d.treeData.length && RJ.trees && RJ.trees.ready) { ch.treeData = d.treeData; RJ.trees.chunk(d, mesh, ch.extras); if (d.lod === 0) RJ.trees.dirty = true; }
     if (d.rockData && d.rockData.length) {
       addInstanced(W.rockGeo, W.rockMat, Array.from(d.rockData), 5, (im, i, L, o) => {
         const s = L[o + 3];
@@ -697,12 +627,12 @@
   W.setSites = function (list) {
     W.sites = (list || []).concat(W.castle ? [Object.assign({ type: "plateau", kind: "castle" }, W.castle)] : []);
     gen.setSites(W.sites);
-    resetChunks(); W.far.center = null;
+    resetChunks(); W.far.center = W.farB.center = null;
   };
   W.setCastle = function (c) {
     W.castle = c || null;
     W.sites = W.sites.filter((x) => x.kind !== "castle").concat(c ? [Object.assign({ type: "plateau", kind: "castle" }, c)] : []);
-    gen.setSites(W.sites); W.far.center = null;
+    gen.setSites(W.sites); W.far.center = W.farB.center = null;
     if (W.castleGroup) { W.scene.remove(W.castleGroup); RJ.castle.dispose(W.castleGroup); W.castleGroup = null; }
     resetChunks();
     if (c) { W.castleGroup = RJ.castle.build(c); W.scene.add(W.castleGroup); }
@@ -1019,53 +949,58 @@
     W.farCam.layers.set(W.BACK);
     if (RJ.sat) { RJ.sat.attach(W.far2Mat.uniforms); }
   }
+  /* Three nested rings of terrain beyond the chunks: a fine one that carries the forests, fields and ridges (≈ 300 m
+   * cells), a middle one to ≈ 63 km and an ultra-far one (5.2 km cells, ≈ 390 km radius) for the view from altitude.
+   * Each is discarded inside its inner neighbour, so nothing is drawn twice. */
   W.far2 = { mesh: null, center: null, pending: false, reqId: 0 };
+  W.farB = { mesh: null, center: null, pending: false, reqId: 0 };
+  const RINGS = [
+    { r: W.far, ring: 1, order: -5, move: 3600, key: true, n: () => W.Q.farN, sp: () => W.Q.farSpacing },
+    { r: W.farB, ring: 3, order: -6, move: 9000, key: true, n: () => W.Q.farBN, sp: () => 900 },
+    { r: W.far2, ring: 2, order: -7, move: 60000, n: () => 150, sp: () => 5200 }
+  ];
   function applyFar(d) {
-    if (d.ring === 2) {
-      if (d.reqId !== W.far2.reqId) return;
-      W.far2.pending = false;
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(d.pos, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(d.nor, 3)); geo.setAttribute("color", new THREE.BufferAttribute(d.col, 3));
-      geo.setIndex(new THREE.BufferAttribute(d.index, 1));
-      if (W.far2.mesh) { W.scene.remove(W.far2.mesh); W.far2.mesh.geometry.dispose(); }
-      const m = new THREE.Mesh(geo, W.far2Mat); m.position.set(d.cx, 0, d.cz); m.frustumCulled = false; m.renderOrder = -6; m.layers.set(W.BACK);
-      W.scene.add(m); W.far2.mesh = m; return;
-    }
-    if (d.reqId !== W.far.reqId) return;
-    W.far.pending = false;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(d.pos, 3));
-    geo.setAttribute("normal", new THREE.BufferAttribute(d.nor, 3));
-    geo.setAttribute("color", new THREE.BufferAttribute(d.col, 3));
+    const S = RINGS.find((q) => q.ring === d.ring), F = S.r;
+    if (d.reqId !== F.reqId) return;
+    F.pending = false;
+    const geo = new THREE.BufferGeometry(), A = (n, a, k, norm) => geo.setAttribute(n, new THREE.BufferAttribute(a, k, !!norm));
+    A("position", d.pos, 3); A("normal", d.nor, 3); A("color", d.col, 3); A("cov0", d.cov0, 4, true); A("cov1", d.cov1, 4, true); A("aux", d.aux, 2); A("vis", d.vis, 1, true);
     geo.setIndex(new THREE.BufferAttribute(d.index, 1));
-    if (W.far.mesh) { W.scene.remove(W.far.mesh); W.far.mesh.geometry.dispose(); }
-    const m = new THREE.Mesh(geo, W.farMat);
-    m.position.set(d.cx, 0, d.cz); m.frustumCulled = false; m.renderOrder = -5;
-    m.layers.set(W.BACK);
-    W.scene.add(m);
-    W.far.mesh = m;
+    if (F.mesh) { W.scene.remove(F.mesh); F.mesh.geometry.dispose(); }
+    if (!F.mats) F.mats = {};
+    const lk = W.Q.std ? "std" : "low", mat = F.mats[lk] || (F.mats[lk] = RJ.ground.farMaterial(W, { low: !W.Q.std }));
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(d.cx, 0, d.cz); m.frustumCulled = false; m.renderOrder = S.order; m.layers.set(W.BACK);
+    m.matrixAutoUpdate = false; m.updateMatrix();
+    F.half = -d.pos[0];
+    W.scene.add(m); F.mesh = m;
   }
   function updateFar(cam) {
     if (!W.workers.length) return;
-    // ultra-far ring: 150 × 5.2 km cells (≈ 390 km radius), rebuilt every 60 km, for the view from altitude
-    const c2 = W.far2.center, p2 = cam.position;
-    if (!W.far2.pending && (!c2 || Math.hypot(p2.x - c2.x, p2.z - c2.z) > 60000) && (!W.far.pending)) {
-      const st = 5200, cx = Math.round(p2.x / st) * st, cz = Math.round(p2.z / st) * st;
-      W.far2.center = { x: cx, z: cz }; W.far2.pending = true;
+    const p = cam.position;
+    for (const S of RINGS) {
+      const F = S.r, c = F.center, sp = S.sp(), snap = Math.max(sp, 900);
+      if (F.pending) return; // one at a time, nearest first
+      if (c && Math.hypot(p.x - c.x, p.z - c.z) <= S.move && (!S.key || c.sunKey === W.sunKey) && c.q === W.Q) continue;
+      const cx = Math.round(p.x / snap) * snap, cz = Math.round(p.z / snap) * snap;
+      F.center = { x: cx, z: cz, sunKey: W.sunKey, q: W.Q }; F.pending = true;
       let best = W.workers[0]; for (const s of W.workers) if (s.busy < best.busy) best = s;
-      best.busy++; best.w.postMessage({ type: "far", ring: 2, n: 150, spacing: st, cx, cz, ab: W.airbase || null, sites: W.sites, reqId: ++W.far2.reqId });
+      best.busy++;
+      best.w.postMessage({ type: "far", ring: S.ring, n: S.n(), spacing: sp, cx, cz, sun: [W.lightDir.x, W.lightDir.y, W.lightDir.z], ab: W.airbase || null, sites: W.sites, reqId: ++F.reqId });
+      return;
     }
-    if (W.far.pending) return;
-    const c = W.far.center, p = cam.position;
-    if (c && Math.hypot(p.x - c.x, p.z - c.z) < 4500) return;
-    const step = 2500, cx = Math.round(p.x / step) * step, cz = Math.round(p.z / step) * step;
-    W.far.center = { x: cx, z: cz };
-    W.far.pending = true;
-    const req = { type: "far", n: W.Q.farN || 150, spacing: W.Q.farSpacing || 650, cx, cz, ab: W.airbase || null, sites: W.sites, reqId: ++W.far.reqId };
-    let best = W.workers[0];
-    for (const s of W.workers) if (s.busy < best.busy) best = s;
-    best.busy++;
-    best.w.postMessage(req);
+  }
+  /** Where each ring starts and ends for this camera: just inside the ring's own mesh, from the camera outwards. */
+  function placeRings(cam) {
+    let inner = W.farMat.uniforms.hole.value;
+    for (const S of RINGS) {
+      const F = S.r, m = F.mesh; if (!m) continue;
+      const u = m.material.uniforms, off = Math.max(Math.abs(cam.position.x - m.position.x), Math.abs(cam.position.z - m.position.z));
+      const rim = Math.max(0, F.half - off);
+      u.hole.value = inner; u.rim.value = S.ring === 2 ? 1e9 : rim;
+      m.visible = rim > inner;
+      if (m.visible) inner = Math.max(inner, rim - S.sp() * 0.5);
+    }
   }
   /** Sky + distant terrain with a long-range camera; leaves color, clears depth. */
   W.renderBackdrop = function (renderer, camera) {
@@ -1096,7 +1031,7 @@
     if (!skyDrawn && W._fogOut && W._gameFog && fogC.equals(W._fogOut)) { fogC.copy(W._gameFog); W._fogOut = null; }
     if (W.skyMesh) W.skyMesh.visible = !skyDrawn;
     W.farMat.uniforms.fogCol.value.copy(W.scene.fog.color);
-    W.far2Mat.uniforms.hole.value = W.far.mesh ? (W.Q.farN || 150) * (W.Q.farSpacing || 650) * 0.46 : 0;
+    placeRings(fc);
     const acB = renderer.autoClear;
     if (skyDrawn) renderer.autoClear = false; // keep the sky just drawn
     renderer.render(W.scene, fc);
@@ -1485,7 +1420,7 @@
     if (W.farMat) {
       const FU = W.farMat.uniforms;
       FU.sunDir.value.copy(W.lightDir); FU.sunCol.value.copy(W.sun.color).multiplyScalar(W.sunIntensity);
-      FU.skyAmb.value.copy(W.hemi.color).multiplyScalar(W.hemiIntensity * 1.6); FU.gndAmb.value.copy(W.hemi.groundColor).multiplyScalar(W.hemiIntensity * 1.6);
+      FU.skyAmb.value.copy(W.hemi.color).multiplyScalar(W.hemiIntensity * 1.5); FU.gndAmb.value.copy(W.hemi.groundColor).multiplyScalar(W.hemiIntensity * 1.5);
     }
     if (W.airbaseLights) W.airbaseLights.visible = W.sunElev < 12 || wx.dark > 0.3;
     // cloud shadow projection along the sun
@@ -1979,6 +1914,7 @@
   W.update = function (dt, cam, focus, focusVel, focusAgl) {
     if (RJ.village) RJ.village.update(cam);
     W.camera = cam;
+    if (RJ.trees) RJ.trees.update(dt, cam);
     // very fast flight: stream terrain around a point ~3 s ahead so the world is ready before you arrive
     if (focusVel && focusVel.lengthSq() > 350 * 350) { _ahead.copy(focusVel).multiplyScalar(Math.min(4, 3500 / focusVel.length())).add(focus); W.updateChunks(_ahead, 6); }
     else W.updateChunks(focus, 6);

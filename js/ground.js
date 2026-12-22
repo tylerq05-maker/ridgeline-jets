@@ -1,0 +1,308 @@
+/* Jet City — the ground: one surface shader shared by the streamed terrain chunks and the far terrain, so the land
+ * looks the same from a metre away to the horizon and no ring shows where one mesh hands over to the other.
+ *
+ * The terrain workers write per-vertex cover amounts (terrain-gen.js coverFor: woodland, farmland, dryness, wetness,
+ * rock, snow, sand, special). The shader sharpens them per pixel against tileable noise, which keeps wood edges, snow
+ * lines and desert margins crisp however coarse the mesh is. Structure comes from a few textures generated here in
+ * code while the game loads: noise, a woodland canopy seen from above, a farmland pattern and an erosion relief; plus
+ * the photo-scanned grass / rock / sand / snow detail (assets/tex), packed so that one fetch gives relief and tone. */
+(function (RJ) {
+  "use strict";
+  const G = (RJ.ground = {});
+  const mul = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  function dataTex(d, n, aniso) {
+    const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+    t.anisotropy = aniso || 1; t.needsUpdate = true; return t;
+  }
+
+  /* ---------- woodland canopy from above: overlapping crowns. rg normal, b light and shade, a tone per crown ---------- */
+  function canopyTex(n) {
+    const H = new Float32Array(n * n), id = new Float32Array(n * n), rnd = mul(4711), C = 460; // ~21 crowns across the tile
+    const cell = Math.floor(Math.sqrt(C)), cs = n / cell;
+    for (let j = 0; j < cell; j++) for (let i = 0; i < cell; i++) for (let q = 0; q < 2; q++) {
+      const cx = (i + rnd()) * cs, cy = (j + rnd()) * cs, r = cs * (q ? 0.42 + rnd() * 0.25 : 0.62 + rnd() * 0.32), top = 0.55 + rnd() * 0.45, k = rnd(), pointy = rnd() < 0.45 ? 1 : 0;
+      const lob = 4 + Math.floor(rnd() * 4), ph = rnd() * 6.28, R = Math.ceil(r * 1.2);
+      for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+        const px = Math.floor(cx) + x, py = Math.floor(cy) + y, dx = px - cx, dy = py - cy, a = Math.atan2(dy, dx), d = Math.hypot(dx, dy) / (r * (1 + 0.13 * Math.sin(a * lob + ph) + 0.06 * Math.sin(a * lob * 2.7 + ph * 3)));
+        if (d >= 1) continue;
+        const h = top * (pointy ? 1 - d * 0.85 : Math.sqrt(1 - d * d) * 0.8 + 0.2) - 0.05, o = ((py % n + n) % n) * n + ((px % n + n) % n);
+        if (h > H[o]) { H[o] = h; id[o] = k; }
+      }
+    }
+    // leaf-scale roughness, then normals and a wide-kernel occlusion
+    for (let i = 0; i < n * n; i++) H[i] = Math.max(0.02, H[i] * (0.9 + rnd() * 0.2));
+    const out = new Uint8Array(n * n * 4), at = (x, y) => H[((y % n + n) % n) * n + ((x % n + n) % n)];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const h = at(x, y), dx = (at(x + 1, y) - at(x - 1, y) + (at(x + 2, y) - at(x - 2, y)) * 0.5) * 2.6, dy = (at(x, y + 1) - at(x, y - 1) + (at(x, y + 2) - at(x, y - 2)) * 0.5) * 2.6, l = 1 / Math.sqrt(1 + dx * dx + dy * dy);
+      let oc = 0; for (const s of [3, 7]) oc += Math.max(0, at(x + s, y) - h) + Math.max(0, at(x - s, y) - h) + Math.max(0, at(x, y + s) - h) + Math.max(0, at(x, y - s) - h);
+      const b = Math.max(0, Math.min(1, (0.34 + h * 0.72) * (1 - oc * 0.13))), o = (y * n + x) * 4;
+      out[o] = 128 - dx * l * 127; out[o + 1] = 128 - dy * l * 127; out[o + 2] = b * 255; out[o + 3] = (h > 0.1 ? id[y * n + x] : 0.5) * 255;
+    }
+    return out;
+  }
+
+  /* ---------- farmland: strips and blocks with hedges, lanes, plough lines. rgb colour, a hedge / copse ---------- */
+  function fieldsTex(n) {
+    const c = document.createElement("canvas"); c.width = c.height = n; const g = c.getContext("2d"), rnd = mul(90210);
+    const PAL = [[104, 116, 62], [122, 128, 70], [90, 106, 56], [138, 134, 80], [168, 150, 92], [186, 166, 106], [150, 128, 84], [118, 96, 68], [132, 108, 78], [98, 112, 66], [112, 122, 74], [174, 160, 104], [84, 98, 54]];
+    g.fillStyle = "rgb(112,118,70)"; g.fillRect(0, 0, n, n);
+    const hedge = [];
+    // wrap-around drawing: each polygon is painted at all tile offsets it can touch
+    const wrap = (fn) => { for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) { g.save(); g.translate(ox, oy); fn(); g.restore(); } };
+    const field = (P, ang) => {
+      const [r, gg, b] = PAL[Math.floor(rnd() * PAL.length)], j = 0.93 + rnd() * 0.14, base = [r * j, gg * j, b * j], lines = rnd() < 0.75, sp = 2 + Math.floor(rnd() * 3), dk = 0.05 + rnd() * 0.1, tilt = ang + (rnd() < 0.3 ? Math.PI / 2 : 0);
+      const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, R = Math.hypot(x1 - x0, y1 - y0) / 2 + 2;
+      if (R > n * 0.45) return;
+      wrap(() => {
+        g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.fillStyle = `rgb(${base.map((v) => v | 0).join()})`; g.fill();
+        if (lines) { g.save(); g.clip(); g.translate(cx, cy); g.rotate(tilt); g.fillStyle = `rgba(40,34,20,${dk})`; for (let y = -R; y < R; y += sp * 2) g.fillRect(-R, y, 2 * R, sp); g.restore(); }
+      });
+      hedge.push(P);
+    };
+    // recursive splitting of slightly skewed quads
+    const lerpP = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const split = (Q, d) => {
+      const w = Math.hypot(Q[1][0] - Q[0][0], Q[1][1] - Q[0][1]), h = Math.hypot(Q[3][0] - Q[0][0], Q[3][1] - Q[0][1]);
+      if (d <= 0 || Math.max(w, h) < n * 0.05 || (d < 3 && rnd() < 0.22)) return field(Q, Math.atan2(Q[1][1] - Q[0][1], Q[1][0] - Q[0][0]));
+      const t = 0.32 + rnd() * 0.36, u = Math.max(0.2, Math.min(0.8, t + (rnd() - 0.5) * 0.12));
+      if (w > h) { const a = lerpP(Q[0], Q[1], t), b = lerpP(Q[3], Q[2], u); split([Q[0], a, b, Q[3]], d - 1); split([a, Q[1], Q[2], b], d - 1); }
+      else { const a = lerpP(Q[0], Q[3], t), b = lerpP(Q[1], Q[2], u); split([Q[0], Q[1], b, a], d - 1); split([a, b, Q[2], Q[3]], d - 1); }
+    };
+    // districts: a jittered 4 × 4 lattice that wraps
+    const K = 4, J = []; for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) J.push([(i + (rnd() - 0.5) * 0.5) * n / K, (j + (rnd() - 0.5) * 0.5) * n / K]);
+    const jp = (i, j) => { const p = J[(j % K) * K + (i % K)]; return [p[0] + (i >= K ? n : 0), p[1] + (j >= K ? n : 0)]; };
+    for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) split([jp(i, j), jp(i + 1, j), jp(i + 1, j + 1), jp(i, j + 1)], 5);
+    // hedges, tree lines and lanes on the field borders
+    const c2 = document.createElement("canvas"); c2.width = c2.height = n; const g2 = c2.getContext("2d");
+    g2.fillStyle = "#000"; g2.fillRect(0, 0, n, n);
+    const seg = (a, b, w, st, gx) => { for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) { gx.strokeStyle = st; gx.lineWidth = w; gx.beginPath(); gx.moveTo(a[0] + ox, a[1] + oy); gx.lineTo(b[0] + ox, b[1] + oy); gx.stroke(); } };
+    for (const P of hedge) for (let i = 0; i < 4; i++) {
+      const a = P[i], b = P[(i + 1) % 4], q = rnd();
+      if (q < 0.5) seg(a, b, 1.3 + rnd() * 1.4, "#fff", g2); else if (q < 0.62) seg(a, b, 1.6, "rgb(176,164,132)", g);
+    }
+    for (let i = 0; i < 46; i++) { const x = rnd() * n, y = rnd() * n, r = 2 + rnd() * rnd() * 13; for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) { g2.fillStyle = "#fff"; g2.beginPath(); g2.ellipse(x + ox, y + oy, r, r * (0.5 + rnd() * 0.02 + 0.4), i, 0, 7); g2.fill(); } }
+    const A = g.getImageData(0, 0, n, n).data, B = g2.getImageData(0, 0, n, n).data, out = new Uint8Array(n * n * 4);
+    for (let i = 0; i < n * n; i++) { const v = 0.95 + rnd() * 0.1; out[i * 4] = Math.min(255, A[i * 4] * v); out[i * 4 + 1] = Math.min(255, A[i * 4 + 1] * v); out[i * 4 + 2] = Math.min(255, A[i * 4 + 2] * v); out[i * 4 + 3] = B[i * 4]; }
+    return out;
+  }
+
+  /* ---------- erosion relief: branching gullies and spurs. rg normal, b height, a fine cracks ---------- */
+  function reliefTex(n) {
+    const rnd = mul(31337), H = new Float32Array(n * n), F = new Float32Array(n * n);
+    const noise = (per) => {
+      const gx = [], gy = []; for (let i = 0; i < per * per; i++) { const a = rnd() * 6.2831853; gx.push(Math.cos(a)); gy.push(Math.sin(a)); }
+      return (u, v) => { const x = u * per, y = v * per, xi = Math.floor(x), yi = Math.floor(y), tx = x - xi, ty = y - yi, X0 = ((xi % per) + per) % per, X1 = (X0 + 1) % per, Y0 = (((yi % per) + per) % per) * per, Y1 = ((((yi + 1) % per) + per) % per) * per;
+        const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), a = gx[Y0 + X0] * tx + gy[Y0 + X0] * ty, b = gx[Y0 + X1] * (tx - 1) + gy[Y0 + X1] * ty, c = gx[Y1 + X0] * tx + gy[Y1 + X0] * (ty - 1), d = gx[Y1 + X1] * (tx - 1) + gy[Y1 + X1] * (ty - 1);
+        return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy; };
+    };
+    const N = [4, 8, 16, 32, 64, 128].map(noise);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = x / n, v = y / n, wx = N[1](u, v) * 0.05, wy = N[1](v + 0.31, u) * 0.05;
+      let s = 0, a = 1, w = 1;
+      for (let o = 0; o < 6; o++) { let r = 1 - Math.abs(N[o](u + wx, v + wy)) * 2.1; r = r * r * w; s += r * a; w = Math.min(1, Math.max(0, r * 1.6)); a *= 0.52; }
+      H[y * n + x] = s; F[y * n + x] = 1 - Math.min(1, Math.abs(N[3](u + wx, v)) * 5) * 0.6 - Math.min(1, Math.abs(N[4](u, v + wy)) * 4) * 0.4;
+    }
+    let lo = 1e9, hi = -1e9; for (const v of H) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    const out = new Uint8Array(n * n * 4), at = (x, y) => (H[((y + n) % n) * n + ((x + n) % n)] - lo) / (hi - lo);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * 11, dy = (at(x, y + 1) - at(x, y - 1)) * 11, l = 1 / Math.sqrt(1 + dx * dx + dy * dy), o = (y * n + x) * 4;
+      out[o] = 128 - dx * l * 127; out[o + 1] = 128 - dy * l * 127; out[o + 2] = at(x, y) * 255; out[o + 3] = F[y * n + x] * 255;
+    }
+    return out;
+  }
+
+  /* ---------- uniforms ---------- */
+  const flat = (r, g, b, a) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; };
+  G.U = {
+    gNoise: { value: null }, gCanopy: { value: null }, gFields: { value: null }, gRelief: { value: null },
+    gTGrass: { value: null }, gTRock: { value: null }, gTSand: { value: null }, gTSnow: { value: null }
+  };
+  G.init = function () {
+    if (G.ready) return; G.ready = true;
+    const gen = RJ.world.gen, an = Math.min(4, RJ.aniso ? RJ.aniso() : 4);
+    G.U.gNoise.value = dataTex(gen.noiseTile(), 256, 1);
+    G.U.gCanopy.value = dataTex(canopyTex(512), 512, an);
+    G.U.gFields.value = dataTex(fieldsTex(1024), 1024, an);
+    G.U.gRelief.value = dataTex(reliefTex(512), 512, an);
+    for (const k of ["gTGrass", "gTRock", "gTSand", "gTSnow"]) G.U[k].value = flat(128, 128, 128, 255);
+    pack();
+  };
+  /** Photo detail, packed: rg = normal, b = brightness around its own mean, so no colour of the photo reaches the land. */
+  function pack() {
+    const DIR = "assets/tex/", n = 512, L = new THREE.TextureLoader();
+    const one = (key, name) => {
+      let left = 2, A, N; const go = () => { if (--left || !A || !N) return;
+        const px = (img) => { const c = document.createElement("canvas"); c.width = c.height = n; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0, n, n); return g.getImageData(0, 0, n, n).data; };
+        const a = px(A.image), b = px(N.image), out = new Uint8Array(n * n * 4); let m = 0;
+        for (let i = 0; i < a.length; i += 4) m += a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11;
+        m /= n * n;
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4, o = ((n - 1 - y) * n + x) * 4; out[o] = b[i]; out[o + 1] = b[i + 1]; out[o + 2] = Math.max(0, Math.min(255, (a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11) / m * 128)); out[o + 3] = 255; }
+        G.U[key].value = dataTex(out, n, RJ.aniso ? RJ.aniso() : 4);
+        A.dispose(); N.dispose();
+      };
+      L.load(DIR + name + "_albedo.jpg", (t) => { A = t; go(); }, undefined, go); L.load(DIR + name + "_normal.jpg", (t) => { N = t; go(); }, undefined, go);
+    };
+    // spread over a few tasks so no single one blocks for long
+    [["gTGrass", "grass"], ["gTRock", "cliff"], ["gTSand", "sand"], ["gTSnow", "snow"]].forEach(([k, v], i) => setTimeout(() => one(k, v), i * 40));
+  }
+  G.attach = (u) => Object.assign(u, G.U);
+
+  /* ---------- shader ---------- */
+  G.VPARS = "attribute vec4 cov0; attribute vec4 cov1; attribute vec2 aux; varying vec4 vCov0; varying vec4 vCov1; varying vec2 vAux;";
+  G.VMAIN = "vCov0 = cov0; vCov1 = cov1; vAux = aux;";
+  G.GLSL = [
+    "uniform sampler2D gNoise; uniform sampler2D gCanopy; uniform sampler2D gFields; uniform sampler2D gRelief;",
+    "#ifndef RJ_GLOW", "uniform sampler2D gTGrass; uniform sampler2D gTRock; uniform sampler2D gTSand; uniform sampler2D gTSnow;", "#endif",
+    "varying vec4 vCov0; varying vec4 vCov1; varying vec2 vAux;",
+    // P world position, N mesh normal, D distance, vc regional colour. Out: dN normal offset (world), gl gloss, wat water
+    "vec3 rjGround(vec3 P, vec3 N, float D, vec3 vc, out vec3 dN, out float gl, out float wat) {",
+    "  vec2 p = P.xz; vec3 dPx = dFdx(P), dPy = dFdy(P); dN = vec3(0.0); gl = 0.0; wat = 0.0;",
+    "  float near = 1.0 - smoothstep(60.0, 620.0, D), mid = 1.0 - smoothstep(900.0, 4200.0, D), farK = smoothstep(1200.0, 6500.0, D);",
+    "  float forest = vCov0.x, farm = vCov0.y, dry = vCov0.z, wet = vCov0.w, rockV = vCov1.x, snowV = vCov1.y, sandV = vCov1.z, spec = vCov1.w;",
+    "  vec4 nA = texture2D(gNoise, p / 7300.0), nB = texture2D(gNoise, vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / 1310.0), nC = texture2D(gNoise, vec2(p.x * 0.28 - p.y * 0.96, p.x * 0.96 + p.y * 0.28) / 233.0);",
+    "  vec4 rl = texture2D(gRelief, vec2(p.x * 0.94 + p.y * 0.34, p.y * 0.94 - p.x * 0.34) / 2350.0);",
+    "  float slope = 1.0 - clamp(N.y, 0.0, 1.0);",
+    // erosion relief stands in for the slopes a coarse mesh can't carry; it fades in with distance on hilly ground
+    "  float hill = smoothstep(0.015, 0.16, slope) * (1.0 - spec);",
+    "  vec2 rn = rl.rg * 2.0 - 1.0; rn = vec2(rn.x * 0.94 - rn.y * 0.34, rn.x * 0.34 + rn.y * 0.94);",
+    "  float rk = hill * (0.22 + 0.5 * farK) * (1.0 - sandV);",
+    "  dN.xz += rn * rk; float slP = slope + rk * (dot(rn, normalize(N.xz + 1e-4)) * 0.22 + (0.5 - rl.b) * 0.1);",
+    // open ground: several greens, drying to straw, bare soil in patches
+    "  float a1 = nA.g, a2 = nB.r, a3 = nC.b, a4 = nC.a;",
+    "  vec3 c = mix(vec3(0.265, 0.345, 0.150), vec3(0.385, 0.430, 0.215), a2);",
+    "  c = mix(c, vec3(0.200, 0.310, 0.135), smoothstep(0.45, 0.95, wet + (nA.b - 0.5) * 0.5) * 0.7);",
+    "  float dr = dry * 1.5 + (a1 - 0.5) * 0.55 + (nB.g - 0.5) * 0.45 - wet * 0.35 + 0.12 + smoothstep(500.0, 1900.0, P.y) * 0.35;",
+    "  c = mix(c, vec3(0.475, 0.430, 0.255), smoothstep(0.1, 0.85, dr) * 0.8);",
+    "  c = mix(c, vec3(0.400, 0.330, 0.235), smoothstep(0.74, 0.97, nB.b + (a4 - 0.5) * 0.4 + dry * 0.25) * 0.55);",
+    "  c *= (0.80 + 0.40 * a3) * (0.90 + 0.20 * nB.a);",
+    // desert: pale sand to red earth, gravel flats, scrub in the washes
+    "  float ds = smoothstep(0.40, 0.54, dry + (nB.b - 0.5) * 0.34 + (nA.r - 0.5) * 0.24);",
+    "  if (ds > 0.0) {",
+    "    vec3 s = mix(vec3(0.735, 0.605, 0.430), vec3(0.620, 0.425, 0.285), smoothstep(0.25, 0.85, nA.b * 0.65 + nB.g * 0.35));",
+    "    s = mix(s, vec3(0.545, 0.470, 0.375), smoothstep(0.55, 0.8, nB.r + (a3 - 0.5) * 0.3) * 0.6);",
+    "    s *= 0.88 + 0.24 * mix(rl.b, a4, 0.45);",
+    "    float scr = smoothstep(0.62, 0.70, a4 * 0.62 + a3 * 0.2 + rl.a * 0.18) * (1.0 - smoothstep(0.6, 0.98, dry + (nA.g - 0.5) * 0.4)) + smoothstep(0.80, 0.92, rl.a + (a4 - 0.5) * 0.3) * 0.55;",
+    "    s = mix(s, vec3(0.330, 0.325, 0.205), clamp(scr, 0.0, 1.0) * 0.72);",
+    "    c = mix(c, s, ds); }",
+    // farmland
+    "  float hedge = 0.0;",
+    "  if (farm > 0.02) {",
+    "    float fm = smoothstep(0.0, 0.05, farm * 1.1 - 0.05 - (nA.b * 0.6 + nB.a * 0.4) * 0.9);",
+    "    if (fm > 0.0) { vec4 f = texture2D(gFields, p / 5200.0); vec3 fc = f.rgb * mix(vec3(0.92, 1.0, 0.9), vec3(1.08, 1.0, 0.95), a1); fc = mix(fc, c, 0.18); hedge = f.a * fm; c = mix(c, fc * (0.92 + 0.16 * a4), fm); } }",
+    // woodland: the canopy from above, with a shaded fringe on the ground around it
+    "  float e = forest * 1.12 - 0.06 - (nA.r * 0.5 + nB.g * 0.5) + (a3 - 0.5) * 0.07;",
+    "  float riv = 1.0 - smoothstep(1.6, 3.4, abs(vAux.x) + (nC.g - 0.5) * 1.8); riv *= step(6.0, vAux.y) * (1.0 - smoothstep(0.3, 0.6, dry)) * (1.0 - spec) * (1.0 - smoothstep(700.0, 1400.0, P.y));",
+    "  float wo = max(max(smoothstep(-0.02, 0.03, e) * step(0.01, forest), hedge), riv * smoothstep(0.35, 0.6, nC.r + nB.b * 0.4));",
+    "  c *= 1.0 - 0.38 * smoothstep(-0.07, 0.0, e) * step(0.01, forest);",
+    "  if (wo > 0.0) {",
+    "    vec4 k = texture2D(gCanopy, p / 640.0 + nA.zw * 0.5); vec2 kn = k.rg * 2.0 - 1.0;",
+    "    float cold = clamp(smoothstep(250.0, 900.0, P.y) + (nB.b - 0.5) * 0.9, 0.0, 1.0);",
+    "    vec3 t = mix(mix(vec3(0.195, 0.265, 0.115), vec3(0.290, 0.330, 0.140), k.a), mix(vec3(0.115, 0.180, 0.115), vec3(0.175, 0.225, 0.130), k.a), cold);",
+    "    t = mix(t, vec3(0.375, 0.330, 0.140), smoothstep(0.86, 0.97, k.a) * (1.0 - cold) * 0.6);",
+    "    t *= (0.42 + 0.95 * k.b) * (0.86 + 0.28 * nB.r);",
+    "    c = mix(c, t, wo); dN.xz = mix(dN.xz, dN.xz * 0.5 + kn * mix(0.95, 0.75, farK), wo); }",
+    // rock: slope, spurs and height, broken along the relief's own ridges
+    "  float rt = slP + rockV * 0.13 * (1.0 - farm) + (rl.b - 0.5) * 0.10 + (a3 - 0.5) * 0.07 - wo * 0.05;",
+    "  float rock = smoothstep(0.225, 0.300, rt) * (1.0 - spec * 0.7), scree = smoothstep(0.150, 0.215, rt) * (1.0 - rock) * smoothstep(0.05, 0.35, rockV + ds * 0.5 + smoothstep(900.0, 1700.0, P.y));",
+    "  c = mix(c, mix(vec3(0.455, 0.430, 0.390), vec3(0.560, 0.450, 0.340), ds) * (0.72 + 0.56 * a4), scree * 0.85);",
+    "  vec3 rn3 = vec3(0.0);",
+    "  if (rock > 0.0) {",
+    "    float hx = P.y + (nB.r - 0.5) * 90.0 + (nC.b - 0.5) * 16.0, st = texture2D(gNoise, vec2(hx / 610.0, 0.37)).g, st2 = texture2D(gNoise, vec2(hx / 118.0, 0.11)).b;",
+    "    vec3 q = mix(vec3(0.330, 0.320, 0.310), vec3(0.480, 0.450, 0.405), st);",
+    "    q = mix(q, mix(vec3(0.545, 0.330, 0.215), vec3(0.730, 0.560, 0.400), smoothstep(0.25, 0.8, st)), smoothstep(0.28, 0.5, dry));",
+    "    q *= 0.84 + 0.32 * mix(0.5, st2, mid) * (0.6 + 0.8 * a1);",
+    "    float cr = 0.5;",
+    "#ifndef RJ_GLOW",
+    // biplanar photo rock at two scales, projected from the side the face looks to
+    "    if (D < 9000.0) { vec2 sd = abs(N.x) > abs(N.z) ? P.zy : P.xy; float sg = abs(N.x) > abs(N.z) ? 0.0 : 1.0; float up = smoothstep(0.55, 0.8, N.y); vec2 u0 = up > 0.5 ? p : sd;",
+    // explicit gradients: the projection switches between neighbouring pixels, which would confuse mip selection
+    "      vec2 gx = up > 0.5 ? dPx.xz : sg < 0.5 ? dPx.zy : dPx.xy, gy = up > 0.5 ? dPy.xz : sg < 0.5 ? dPy.zy : dPy.xy;",
+    "      vec4 r1 = texture2DGradEXT(gTRock, u0 / 210.0 + 0.13, gx / 210.0, gy / 210.0), r2 = texture2DGradEXT(gTRock, u0 / 37.0, gx / 37.0, gy / 37.0); float k1 = 1.0 - smoothstep(4000.0, 9000.0, D);",
+    "      cr = 0.5 + (r1.b - 0.5) * 0.9 * k1 + (r2.b - 0.5) * 0.7 * mid; vec2 n2 = (r1.rg * 2.0 - 1.0) * 0.8 * k1 + (r2.rg * 2.0 - 1.0) * 0.8 * mid;",
+    "      if (near > 0.0) { vec4 r3 = texture2DGradEXT(gTRock, u0 / 6.3, gx / 6.3, gy / 6.3); cr += (r3.b - 0.5) * 0.6 * near; n2 += (r3.rg * 2.0 - 1.0) * 0.8 * near; }",
+    "      rn3 = up > 0.5 ? vec3(n2.x, 0.0, -n2.y) : mix(vec3(0.0, n2.y, n2.x), vec3(n2.x, n2.y, 0.0), sg); }",
+    "#endif",
+    "    q *= clamp(0.45 + 1.1 * cr, 0.3, 1.7) * (0.70 + 0.60 * rl.b) * (0.88 + 0.24 * rl.a);",
+    "    c = mix(c, q, rock); dN = mix(dN, dN * 1.15 + rn3 * 0.75, rock); }",
+    // beach sand, wet at the waterline
+    "  float sb = smoothstep(0.32, 0.55, sandV + (nC.g - 0.5) * 0.35 + (nB.a - 0.5) * 0.25) * (1.0 - rock);",
+    "  vec3 snd = mix(vec3(0.760, 0.690, 0.535), vec3(0.690, 0.600, 0.445), a2) * (0.93 + 0.14 * a4); c = mix(c, snd, sb);",
+    "#ifndef RJ_FAR",
+    "  float wt = smoothstep(2.4, 0.4, P.y + (nC.b - 0.5) * 1.6) * (1.0 - rock * 0.5); c *= 1.0 - 0.42 * wt; gl = wt * 0.35;",
+    "  if (P.y < -1.0) c = mix(c, vec3(0.42, 0.42, 0.33), smoothstep(-1.0, -20.0, P.y) * 0.8);",
+    "#endif",
+    // snow: settles on gentle ground above a ragged line, stays off steep rock and lies deeper in the gullies
+    "  if (snowV > 0.01) {",
+    "    float sc = snowV * 1.5 - 0.25 + (nB.r - 0.5) * 0.34 + (a3 - 0.5) * 0.22 + (0.5 - rl.b) * 0.40; float sn = smoothstep(0.10, 0.34, sc) * (1.0 - smoothstep(0.30, 0.42, slP + (a4 - 0.5) * 0.10 + (rl.b - 0.5) * 0.16 - snowV * 0.05));",
+    "    vec3 sw = mix(vec3(0.800, 0.850, 0.925), vec3(0.930, 0.945, 0.965), 0.35 + 0.65 * rl.b) * (0.96 + 0.06 * a4);",
+    "    sn *= 1.0 - wo * 0.55; c = mix(c, sw, sn); dN = mix(dN, dN * 0.55, sn); gl = max(gl, sn * 0.12); spec *= 1.0 - sn; }",
+    // towns, ash, glacier ice, landmark ground: the regional colour, given the same grain as everything else
+    "  if (spec > 0.004) { float w = smoothstep(0.05, 0.75, spec + (a3 - 0.5) * 0.3 * (1.0 - spec)); c = mix(c, vc * (0.84 + 0.32 * mix(a4, rl.b, 0.5)), w); dN *= 1.0 - w * 0.4; }",
+    // close-up grain
+    "#ifndef RJ_GLOW",
+    "  if (mid > 0.0) { float open = (1.0 - rock); vec2 g2 = vec2(p.x * 0.6 - p.y * 0.8, p.x * 0.8 + p.y * 0.6);",
+    "    vec4 t1 = sb > 0.5 || ds > 0.6 ? texture2D(gTSand, g2 / 31.0) : snowV > 0.6 ? texture2D(gTSnow, g2 / 31.0) : texture2D(gTGrass, g2 / 31.0);",
+    "    float dt = (t1.b - 0.5) * 0.75 * mid; vec2 dn = (t1.rg * 2.0 - 1.0) * 0.5 * mid;",
+    "    if (near > 0.0) { vec4 t2 = sb > 0.5 || ds > 0.6 ? texture2D(gTSand, p / 5.3) : snowV > 0.6 ? texture2D(gTSnow, p / 5.3) : texture2D(gTGrass, p / 5.3); dt += (t2.b - 0.5) * 0.9 * near; dn += (t2.rg * 2.0 - 1.0) * 0.7 * near; }",
+    "    c *= 1.0 + dt * open * 1.3; dN.xz += vec2(dn.x, -dn.y) * open * (1.0 - wo * 0.6); }",
+    "#endif",
+    // far water: rivers follow the signed distance to the river line, the coast follows the true height
+    "#ifdef RJ_FAR",
+    "  wat = max(1.0 - smoothstep(0.75, 1.25, abs(vAux.x)), 1.0 - smoothstep(-3.0, 1.5, vAux.y)); ",
+    "#endif",
+    "  return c;",
+    "}"
+  ].join("\n");
+
+  /** Near terrain: per-fragment diffuse lighting with the baked sun visibility and occlusion, sun shadow map, giant and
+   * cloud shadows. Phong instead of the old Standard material: same look on matte ground, no environment-map fetches. */
+  G.nearMaterial = function (W, o) {
+    const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: 0x8f969c, side: THREE.DoubleSide });
+    if (o.low) m.defines = Object.assign(m.defines || {}, { RJ_GLOW: "" });
+    m.onBeforeCompile = (sh) => {
+      G.attach(sh.uniforms);
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\n" + G.VPARS + "\nattribute vec3 shade; varying vec2 vShade; varying vec3 vWP; varying vec3 vWN; varying float vVD;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\n" + G.VMAIN + "\nvShade = shade.xy; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = mat3(modelMatrix) * normal; vVD = -mvPosition.z;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec2 vShade; varying vec3 vWP; varying vec3 vWN; varying float vVD;\n" + (RJ.sat ? RJ.sat.GLSL + "\n" : "") + G.GLSL + (o.giant ? "\nuniform vec4 rjGA[6]; uniform vec4 rjGB[6]; uniform float rjGN; uniform float rjGOn; uniform vec3 rjGSun;" : ""))
+        .replace("#include <color_fragment>", "vec3 rjN0 = normalize(vWN), rjDN; float rjGl, rjWat; diffuseColor.rgb = rjGround(vWP, rjN0, vVD, vColor.rgb, rjDN, rjGl, rjWat);" + (RJ.sat ? "\ndiffuseColor.rgb = rjSat(diffuseColor.rgb, vWP.xz);" : ""))
+        .replace("#include <specularmap_fragment>", "float specularStrength = rjGl;")
+        .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(rjN0 + rjDN, 0.0)).xyz);")
+        .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vShade.x; reflectedLight.directSpecular *= vShade.x; reflectedLight.indirectDiffuse *= vShade.y * 1.5;\n" + (o.giant || ""));
+      if (o.giant) Object.assign(sh.uniforms, { rjGA: W.giant.a, rjGB: W.giant.b, rjGN: W.giant.n, rjGOn: W.giant.on, rjGSun: W.giant.sun });
+      if (RJ.sat) RJ.sat.attach(sh.uniforms);
+      if (o.clouds) W.addCloudShadows(sh, "vWP");
+    };
+    m.customProgramCacheKey = () => "rjGround" + (o.low ? "L" : "") + (o.clouds ? "C" : "");
+    return m;
+  };
+  /** Far terrain: the same surface and light as the near chunks (uniforms shared with W.farMat), drawn by the backdrop camera. */
+  G.farMaterial = function (W, o) {
+    const u = Object.assign({}, W.farMat.uniforms, { hole: { value: 0 }, rim: { value: 1e9 }, deepC: W.waterMat ? W.waterMat.uniforms.deep : { value: new THREE.Color(0.03, 0.11, 0.16) }, skyC: W.skyMat ? W.skyMat.uniforms.top : { value: new THREE.Color(0.3, 0.5, 0.8) } }, W.cloudShadowU);
+    G.attach(u); if (RJ.sat) RJ.sat.attach(u);
+    return new THREE.ShaderMaterial({
+      uniforms: u, vertexColors: true, defines: Object.assign({ RJ_FAR: "" }, o.low ? { RJ_GLOW: "" } : {}), extensions: { derivatives: true, shaderTextureLOD: true },
+      vertexShader: G.VPARS + " attribute float vis; varying float vVis; varying vec3 vC; varying vec3 vN; varying vec3 vW; " + W.GLSL_CURVE +
+        " void main(){ " + G.VMAIN + " vVis = vis; vC = color; vN = normal; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; mv.xyz = rjCurve(mv.xyz); gl_Position = projectionMatrix * mv; }",
+      fragmentShader: [
+        "uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 skyAmb; uniform vec3 gndAmb; uniform vec3 fogCol; uniform float hole; uniform float rim; uniform vec3 deepC; uniform vec3 skyC;",
+        "uniform vec3 fogSunDir; uniform vec3 fogSunCol; uniform vec4 fogParams;",
+        "varying float vVis; varying vec3 vC; varying vec3 vN; varying vec3 vW;",
+        RJ.sat ? RJ.sat.GLSL : "vec3 rjSat(vec3 b, vec2 p) { return b; }",
+        W.GLSL_CLOUDSHADOW, G.GLSL,
+        "void main(){",
+        "  float hd = length(vW.xz - cameraPosition.xz); if (hd < hole || hd > rim) discard;",
+        "  vec3 D = vW - cameraPosition; float L = length(D); vec3 V = D / L, n0 = normalize(vN), dN; float gl, wat;",
+        "  vec3 alb = rjSat(rjGround(vW, n0, L, vC, dN, gl, wat), vW.xz); vec3 n = normalize(n0 + dN);",
+        "  vec3 sunL = sunCol * vVis * rjCloudShadow(vW);",
+        "  vec3 col = alb * (sunL * max(dot(n, sunDir), 0.0) + mix(gndAmb, skyAmb, n.y * 0.5 + 0.5));",
+        "  if (wat > 0.0) { float fr = 0.03 + 0.85 * pow(1.0 - max(-V.y, 0.0), 5.0); vec3 R = reflect(V, vec3(0.0, 1.0, 0.0)); vec3 wc = mix(deepC, mix(fogCol, skyC, sqrt(max(R.y, 0.0))), fr) + sunL * pow(max(dot(R, sunDir), 0.0), 90.0) * 0.8; col = mix(col, wc, wat); }",
+        "  gl_FragColor = vec4(rjFogMix(col, D, L, fogCol), 1.0);",
+        "}"
+      ].join("\n").replace("void main(){", (W.GLSL_FOGFAR || "") + "\nvoid main(){")
+    });
+  };
+  G.tex = { canopyTex, fieldsTex, reliefTex, dataTex };
+})(window.RJ);

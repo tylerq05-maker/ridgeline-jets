@@ -7,7 +7,7 @@
 (function (RJ) {
   "use strict";
   const NF = (RJ.nearfield = {});
-  const U = { time: { value: 0 }, jet: { value: new THREE.Vector4(0, -1e6, 0, 0) }, rad: { value: 160 } };
+  const U = { time: { value: 0 }, jet: { value: new THREE.Vector4(0, -1e6, 0, 0) }, rad: { value: 108 } };
   const hash = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
 
   // terrain generator fields, cached per tile (they are the slow part)
@@ -19,7 +19,7 @@
       if (tiles.size > 6000) tiles.clear();
       const W = RJ.world, cx = (tx + 0.5) * T, cz = (tz + 0.5) * T, f = W.fields(cx, cz);
       const ab = W.gen.airbaseMask ? W.gen.airbaseMask(cx, cz) : 0;
-      t = { dry: f.dry || 0, h: f.h, urban: (f.urban || 0) + (f.nyc || 0), snow: f.snowZ || 0, glac: f.glac || 0, ash: f.ash || 0, mtn: f.mtn || 0, ab,
+      t = { dry: f.dry || 0, h: f.h, urban: (f.urban || 0) + (f.nyc || 0), snow: f.snowZ || 0, glac: f.glac || 0, ash: f.ash || 0, mtn: f.mtn || 0, canyon: f.canyon || 0, ab,
         water: f.h < 1.5 || (f.wl > -1e8 && f.wl > f.h - 0.5) };
       tiles.set(k, t);
     }
@@ -29,16 +29,16 @@
   /* ---------- grass: clumps of bent blades ---------- */
   function grassGeo() {
     const pos = [], col = [], nor = [];
-    const blades = 9;
+    const blades = 16;
     for (let b = 0; b < blades; b++) {
-      const a = hash(b, 1) * Math.PI * 2, r = hash(b, 2) * 0.9, h = 0.55 + hash(b, 3) * 0.75, w = 0.07 + hash(b, 4) * 0.05;
+      const a = hash(b, 1) * Math.PI * 2, r = Math.sqrt(hash(b, 2)) * 1.25, h = 0.42 + hash(b, 3) * 0.75, w = 0.030 + hash(b, 4) * 0.028;
       const bx = Math.cos(a) * r, bz = Math.sin(a) * r, lean = (hash(b, 5) - 0.5) * 0.5, fa = hash(b, 6) * Math.PI;
       const sx = Math.cos(fa) * w, sz = Math.sin(fa) * w, lx = Math.cos(a) * lean, lz = Math.sin(a) * lean;
       // two segments: a wide base quad and a pointed tip, the tip leaning over
       const p0 = [bx - sx, 0, bz - sz], p1 = [bx + sx, 0, bz + sz];
       const p2 = [bx - sx * 0.6 + lx * 0.35, h * 0.55, bz - sz * 0.6 + lz * 0.35], p3 = [bx + sx * 0.6 + lx * 0.35, h * 0.55, bz + sz * 0.6 + lz * 0.35];
       const p4 = [bx + lx, h, bz + lz];
-      const c0 = [0.55, 0.55, 0.5], c1 = [0.85, 0.88, 0.8], c2 = [1.08, 1.1, 0.95];
+      const c0 = [0.8, 0.8, 0.8], c1 = [1.0, 1.02, 0.95], c2 = [1.28, 1.26, 1.12];
       const tri = (A, B, C, ca, cb, cc) => { pos.push(...A, ...B, ...C); col.push(...ca, ...cb, ...cc); for (let i = 0; i < 3; i++) nor.push(0, 1, 0); };
       tri(p0, p1, p3, c0, c0, c1); tri(p0, p3, p2, c0, c1, c1); tri(p2, p3, p4, c1, c1, c2);
     }
@@ -50,11 +50,18 @@
     return g;
   }
   function grassMat() {
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const m = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, specular: 0x000000, shininess: 1 });
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { rjTime: U.time, rjJet: U.jet, rjRad: U.rad });
+      Object.assign(sh.uniforms, { rjTime: U.time, rjJet: U.jet, rjRad: U.rad, gNoise: RJ.ground.U.gNoise });
+      RJ.world.addCloudShadows(sh, "vGW");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vGW;").replace("#include <normal_fragment_maps>", "normal = normalize(vNormal);").replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= 1.5;");
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nuniform float rjTime; uniform vec4 rjJet; uniform float rjRad;")
+        .replace("#include <common>", "#include <common>\nuniform float rjTime; uniform vec4 rjJet; uniform float rjRad; uniform sampler2D gNoise; varying vec3 vGW;")
+        // the ground shader's own green under each clump (js/ground.js), so the blades grow out of the same colour
+        .replace("#include <color_vertex>", ["#include <color_vertex>", "#ifdef USE_INSTANCING", "{ vec2 p = instanceMatrix[3].xz; vec4 nA = texture2D(gNoise, p / 7300.0), nB = texture2D(gNoise, vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / 1310.0); float dry = instanceColor.r, wet = instanceColor.g;",
+          "  vec3 c = mix(vec3(0.265, 0.345, 0.150), vec3(0.385, 0.430, 0.215), nB.r); c = mix(c, vec3(0.200, 0.310, 0.135), smoothstep(0.45, 0.95, wet + (nA.b - 0.5) * 0.5) * 0.7);",
+          "  float dr = dry * 1.5 + (nA.g - 0.5) * 0.55 + (nB.g - 0.5) * 0.45 - wet * 0.35 + 0.12 + smoothstep(500.0, 1900.0, instanceMatrix[3].y) * 0.35; c = mix(c, vec3(0.475, 0.430, 0.255), smoothstep(0.1, 0.85, dr) * 0.8);",
+          "  vColor.rgb = color.rgb * c * (0.9 + 0.35 * instanceColor.b); vGW = instanceMatrix[3].xyz; }", "#else", "vGW = vec3(0.0);", "#endif"].join("\n"))
         .replace("#include <begin_vertex>", [
           "#include <begin_vertex>",
           "#ifdef USE_INSTANCING",
@@ -93,7 +100,7 @@
   NF.rockGeo = rockGeo;
   NF.rockMat = function () {
     // boulders get no baked terrain occlusion, so full sky light made them glow pale blue against shaded slopes
-    const m = new THREE.MeshStandardMaterial({ color: 0xbdb9b0, roughness: 0.95, metalness: 0, flatShading: true, envMapIntensity: 0.35 });
+    const m = new THREE.MeshStandardMaterial({ color: 0x8d8a83, roughness: 0.95, metalness: 0, flatShading: true, envMapIntensity: 0.25 });
     if (RJ.tex) RJ.tex.detail(m, "cliff", { space: "object", scale: 0.9, albedo: 0.85, normal: 0.9 });
     return m;
   };
@@ -142,10 +149,8 @@
     this._s.set(s * (hash(wx, wz + 1) < 0.5 ? -1 : 1), s * (0.8 + hash(wx + 1, wz) * 0.5), s * (hash(wx + 2, wz) < 0.5 ? -1 : 1));
     this._m.compose(this._p.set(x, h - 0.05, z), this._q.identity(), this._s);
     this.mesh.setMatrixAt(i, this._m);
-    // greens like the terrain's own grass, drying toward straw on arid ground and olive up high
-    const v = hash(wx * 1.3, wz * 0.7), dry = RJ.clamp(t.dry * 1.6, 0, 1), alp = RJ.smooth(1200, 1900, t.h);
-    const r = 0.3 + v * 0.08, g = 0.43 + v * 0.06, b = 0.17 + v * 0.03;
-    this._c.setRGB(r + (0.6 - r) * dry + (0.4 - r) * alp * 0.6, g + (0.53 - g) * dry + (0.43 - g) * alp * 0.6, b + (0.3 - b) * dry + (0.29 - b) * alp * 0.6);
+    
+    this._c.setRGB(t.dry, 0.35 + (1 - t.dry) * (t.canyon * 0.4) - RJ.smooth(700, 1700, t.h) * 0.3, hash(wx * 1.3, wz * 0.7)); // dryness, wetness, random: coloured in the shader
     this.mesh.setColorAt(i, this._c);
   }
   /* boulders: scree on slopes and in the mountains, the odd glacial erratic on open ground */
@@ -175,7 +180,7 @@
   let grass = null, rocks = null, scene = null, sprayAcc = 0;
   function build() {
     scene = RJ.world.scene;
-    grass = new Layer({ R: 160, S: 3.6, geo: grassGeo(), mat: grassMat() }); grass.place = placeGrass;
+    grass = new Layer({ R: 110, S: 2.1, geo: grassGeo(), mat: grassMat() }); grass.place = placeGrass;
     rocks = new Layer({ R: 1300, S: 34, geo: rockGeo(), mat: NF.rockMat() }); rocks.place = placeRock;
     scene.add(grass.mesh); scene.add(rocks.mesh);
   }
@@ -193,7 +198,7 @@
     // grass only matters within a couple of hundred metres of the ground; boulders out to a kilometre and a half
     grass.mesh.visible = agl < 260;
     rocks.mesh.visible = agl < 1600;
-    if (grass.mesh.visible) grass.update(p.x, p.z, S.quality === "ultra" ? 3000 : RJ.perf && RJ.perf.farShed ? 1000 : 1600);
+    if (grass.mesh.visible) grass.update(p.x, p.z, S.quality === "ultra" ? 3000 : RJ.perf && RJ.perf.farShed ? 1200 : 2000);
     if (rocks.mesh.visible) rocks.update(p.x, p.z, 400);
     // downwash from the followed jet
     if (focus) { const fg = focus.y - W.ground(focus.x, focus.z); U.jet.value.set(focus.x, focus.y, focus.z, RJ.clamp(1 - (fg - 8) / 45, 0, 1)); }

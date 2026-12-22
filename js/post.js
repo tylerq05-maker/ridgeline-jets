@@ -95,7 +95,8 @@
         "  return 1.0 - occ / 8.0 * ao * (1.0 - smoothstep(900.0, 2500.0, d));",
         "}",
         // ACES filmic (Narkowicz fit) applied in linear light; the buffer holds display-referred values
-        "vec3 acesF(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }",
+        // with a gentler toe than the stock fit, which crushed shaded woods, cliffs and streets to black
+        "vec3 acesF(vec3 x){ return clamp((x * (2.51 * x + 0.16)) / (x * (2.43 * x + 0.68) + 0.155), 0.0, 1.0); }",
         "vec3 tone(vec3 c){ vec3 lin = pow(max(c, 0.0), vec3(2.2)) * 0.9; return pow(acesF(lin), vec3(1.0 / 2.2)); }",
         "void main(){",
         "  vec2 uv = vUv;",

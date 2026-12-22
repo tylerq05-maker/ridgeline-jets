@@ -1,0 +1,28 @@
+// the fixed viewpoints (yaw 0 = north, clockwise; pitch + = up; agl = metres above the ground)
+module.exports = {
+  forest0: { x: -1500, z: -2598, agl: 6, yaw: 330, pitch: 4 },
+  meadow0: { x: -4229, z: -1539, agl: 4, yaw: 300, pitch: 2 },
+  low300: { x: -9265, z: -9818, agl: 300, yaw: 140, pitch: -8 },
+  mid3k: { x: -9000, z: -4000, y: 3000, yaw: 200, pitch: -14 },
+  high12k: { x: 6000, z: 14000, y: 12000, yaw: 330, pitch: -16 },
+  coast: { x: 3000, z: -5600, y: 650, yaw: 25, pitch: -12 },
+  beach: { x: 3749, z: -6496, agl: 12, yaw: 60, pitch: -3 },
+  desertedge: { x: 1553, z: 5795, y: 1900, yaw: 160, pitch: -18 },
+  desert0: { x: 2337, z: 10237, agl: 40, yaw: 200, pitch: -4 },
+  forestabove: { x: -10383, z: -1564, agl: 900, yaw: 45, pitch: -35 },
+  farmland: { x: -8486, z: -8484, agl: 1300, yaw: 60, pitch: -28 },
+  mountains: { x: -14000, z: 13000, y: 3000, yaw: 60, pitch: -9 },
+  cliff: { x: 600, z: 1500, agl: 160, yaw: 340, pitch: 2 },
+  river: { x: -8760, z: 700, y: 700, yaw: 350, pitch: -20 },
+  cbelow: { x: -9265, z: -9818, agl: 500, yaw: 100, pitch: 14 },
+  camong: { x: -9000, z: -4000, y: 2900, yaw: 100, pitch: 1 },
+  csea: { x: -9000, z: -4000, y: 4300, yaw: 250, pitch: -7, weather: "cloudsea" },
+  cloudin: { x: -9000, z: -4000, y: 2300, yaw: 250, pitch: 0, weather: "cloudsea" },
+  sunrise: { x: -9265, z: -9818, y: 1700, yaw: 95, pitch: -4, time: "dawn" },
+  noon: { x: -9265, z: -9818, y: 1700, yaw: 95, pitch: -4, time: "noon" },
+  sunset: { x: -9265, z: -9818, y: 1700, yaw: 262, pitch: -2, time: "sunset" },
+  dusk: { x: -9265, z: -9818, y: 1700, yaw: 255, pitch: 0, elev: -4, az: 270, time: "sunset" },
+  night: { x: -9265, z: -9818, y: 1700, yaw: 40, pitch: 0, time: "night" },
+  overcast: { x: -9265, z: -9818, y: 900, yaw: 95, pitch: -2, weather: "overcast" },
+  storm: { x: -9265, z: -9818, y: 900, yaw: 95, pitch: 2, weather: "storm" }
+};

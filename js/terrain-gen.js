@@ -498,7 +498,7 @@
 
       let h = 140 + fbm(N1, X / 5, Z / 5, 4) * 170 + fbm(N2, X / 1.3, Z / 1.3, 3) * 35 + Math.max(0, cont) * 480;
       h += cliff * 150 * smooth(-0.1, -0.02, cont) * (1 - mtn);
-      const cv = Math.abs(fbm(N3, (X + wx * 0.5) / 9, (Z + wz * 0.5) / 9, 3));
+      const scv = fbm(N3, (X + wx * 0.5) / 9, (Z + wz * 0.5) / 9, 3), cv = Math.abs(scv); // signed: crosses zero along the river line
       // mountains: the planned form, or (once the landmark sites are set) the eroded one, blended back to the planned
       // form round every landmark, airport and the home runway
       let gul = 0, ero = 0;
@@ -522,6 +522,7 @@
       const lake = smooth(0.35, 0.75, N2(X / 7 + 50, Z / 7 - 20)) * (1 - dry) * smooth(0.1, 0.4, mtn + 0.2);
       const cw = (0.045 + 0.02 * dry) * (1 + 1.6 * lake);
       const canyon = 1 - smooth(0, cw, cv);
+      let rv = dry < 0.75 ? scv / (cw * (0.15 + 0.26 * lake)) : 9; // signed distance to the river line, 1 = the bank
       const floorH = 55 + dry * 70 + mtn * 380;
       let wl = -1e9;
       if (canyon > 0) {
@@ -705,7 +706,7 @@
         if (m > 0) { h = lerp(h, AB.elev, m); if (m > 0.2) wl = -1e9; }
       }
       const o = { h, land, mtn: Math.max(mtn, him), dry: dry * (1 - him) * (1 - lush) * (1 - snowZ), canyon, cv, wl,
-        forest: Math.max(forest * (1 - him) * (1 - ash), lush * 0.75, snowZ * smooth(1500, 700, h) * 0.8), lakeSite: 0, him, glac, snowZ, ash, urban: 0, nyc: 0, sf: 0, rocky,
+        forest: Math.max(forest * (1 - him) * (1 - ash), lush * 0.75, snowZ * smooth(1500, 700, h) * 0.8), lakeSite: 0, rv, lush, him, glac, snowZ, ash, urban: 0, nyc: 0, sf: 0, rocky,
         ero: ero * (1 - him) * (1 - lush) * (1 - snowZ) * (1 - ash), gul };
       // eroded ranges: conifer forest climbs the lower slopes up to a ragged tree line (~1,700–1,900 m)
       if (o.ero > 0.01 && h > 60) {
@@ -830,6 +831,84 @@
       return out;
     }
 
+    /* ---------------- ground cover (js/ground.js) ----------------
+     * Per-vertex cover amounts for the ground shader; the shader sharpens them per pixel against tiling noise, so
+     * wood edges, snow lines and desert margins stay crisp at any mesh resolution. Tree placement tests the same
+     * noise (woodNoise), so the trees stand exactly where the shader paints woodland. */
+    let NTILE = null;
+    const NT = 256;
+    /** 256² RGBA tileable noise, each channel equalised to a uniform 0…255 distribution. */
+    function noiseTile() {
+      if (NTILE) return NTILE;
+      const out = new Uint8Array(NT * NT * 4), v = new Float32Array(NT * NT);
+      for (let ch = 0; ch < 4; ch++) {
+        const rnd = mulberry32(9127 + ch * 77);
+        v.fill(0);
+        for (let per = 4, amp = 1; per <= 128; per *= 2, amp *= ch === 3 ? 0.72 : 0.58) {
+          const gx = new Float32Array(per * per), gy = new Float32Array(per * per);
+          for (let i = 0; i < per * per; i++) { const a = rnd() * 6.2831853; gx[i] = Math.cos(a); gy[i] = Math.sin(a); }
+          const cs = NT / per;
+          for (let y = 0; y < NT; y++) {
+            const fy = y / cs, y0 = Math.floor(fy), ty = fy - y0, r0 = y0 * per, r1 = ((y0 + 1) % per) * per, sy = ty * ty * ty * (ty * (ty * 6 - 15) + 10);
+            for (let x = 0; x < NT; x++) {
+              const fx = x / cs, xi = Math.floor(fx), tx = fx - xi, x1 = (xi + 1) % per, sx = tx * tx * tx * (tx * (tx * 6 - 15) + 10);
+              const a = gx[r0 + xi] * tx + gy[r0 + xi] * ty, b = gx[r0 + x1] * (tx - 1) + gy[r0 + x1] * ty;
+              const c = gx[r1 + xi] * tx + gy[r1 + xi] * (ty - 1), d = gx[r1 + x1] * (tx - 1) + gy[r1 + x1] * (ty - 1);
+              const p = a + (b - a) * sx, q = c + (d - c) * sx;
+              v[y * NT + x] += (p + (q - p) * sy) * amp;
+            }
+          }
+        }
+        const sorted = Float32Array.from(v).sort(), N = NT * NT, edge = new Float32Array(257);
+        for (let k = 0; k <= 256; k++) edge[k] = sorted[Math.min(N - 1, Math.floor(k * N / 256))];
+        for (let i = 0; i < N; i++) { let lo = 0, hi = 256; const q = v[i]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (q >= edge[m]) lo = m; else hi = m; } out[i * 4 + ch] = lo; }
+      }
+      return (NTILE = out);
+    }
+    function nsamp(ch, u, v) {
+      const T = NTILE || noiseTile(), x = u * NT - 0.5, y = v * NT - 0.5, xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, M = NT - 1;
+      const a = T[((yi & M) * NT + (xi & M)) * 4 + ch], b = T[((yi & M) * NT + ((xi + 1) & M)) * 4 + ch], c = T[(((yi + 1) & M) * NT + (xi & M)) * 4 + ch], d = T[(((yi + 1) & M) * NT + ((xi + 1) & M)) * 4 + ch];
+      return ((a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy) / 255;
+    }
+    /** The woodland threshold: a point is wooded where the forest amount exceeds this (twin of rjWood in ground.js). */
+    function woodNoise(x, z) { return nsamp(0, x / 7300, z / 7300) * 0.5 + nsamp(1, (x * 0.8 + z * 0.6) / 1310, (z * 0.8 - x * 0.6) / 1310) * 0.5; }
+    const CV = [0, 0, 0, 0, 0, 0, 0, 0];
+    function coverFor(o, f, ny, x, z, nx, nz) {
+      const X = x / 1000, Z = z / 1000, h = f.h, slope = 1 - ny, wild = 1 - Math.max(f.him, f.snowZ, f.ash);
+      const v = N2(x / 260, z / 260), v2 = N3(x / 70, z / 70);
+      const big = fbm(N2, X / 13 + 3, Z / 13 - 8, 3), rk = f.rocky || 0;
+      // farmland: broad lowland districts on gentle ground
+      let farm = smooth(0.0, 0.22, fbm(N3, X / 21 - 9, Z / 21 + 4, 2) + 0.1 - big * 0.35) * (1 - smooth(0.08, 0.26, f.mtn)) * (1 - smooth(0.2, 0.42, f.dry)) *
+        (1 - smooth(0.03, 0.09, slope)) * smooth(14, 30, h) * (1 - smooth(520, 800, h)) * wild * (1 - (f.lush || 0));
+      let forest = clamp(0.4 + big * 1.0 + f.forest * 0.62, 0, 1);
+      forest = Math.max(forest * wild, f.forest * Math.max(f.snowZ, f.lush || 0), f.him * smooth(3700, 3000, h) * smooth(-14000, -3000, z - EVZ) * 0.75);
+      forest *= (1 - smooth(0.16, 0.46, f.dry)) * (1 - farm * 0.75) * smooth(9, 26, h) * (1 - smooth(0.3, 0.5, slope));
+      if (f.him < 0.5) { const tl = 1850 + v * 160 - (f.snowZ || 0) * 400; forest *= 1 - smooth(tl - 420, tl + 140, h); }
+      let special = Math.max(f.urban, f.ash * 0.92, f.nyc > 0.5 || f.sf > 0.5 && f.urban > 0.3 ? smooth(22, 5, h) : 0, f.glac * f.him), sand = 0;
+      if (h < 24) { const top = 6 + v * 3 + (1 - rk) * 4; sand = smooth(top + 7, top - 1, h) * (1 - rk * 0.7) * (f.nyc > 0.5 ? 0 : 1); }
+      if (f.wl > 600 && f.snowZ > 0.2 && h <= f.wl + 1) special = Math.max(special, f.snowZ); // frozen lakes
+      // snow amount before slope (the shader sheds it from steep rock)
+      const E = f.ero || 0, gul = f.gul || 0, north = nz != null ? clamp(-nz * 2.2, -1, 1) * E : 0;
+      const sl = 2250 + v * 200 - f.dry * 400 - north * 260 + gul * 320 * E;
+      let snow = smooth(sl - 150, sl + 450, h) * (1 - f.him);
+      if (f.snowZ > 0.01) snow = Math.max(snow, smooth(700, 1150, h + v * 160) * f.snowZ);
+      if (f.him > 0.01) { const nn = smooth(-4000, -16000, z - EVZ); snow = Math.max(snow, smooth(-250, 500, h - lerp(5300, 5900, nn) - v * 250) * f.him * (0.8 + 0.2 * smooth(-0.3, 0.4, v2))); }
+      let rock = Math.max(smooth(1900, 2500, h) * 0.5, E * smooth(0.0, 0.25, gul) * smooth(900, 1600, h) * 0.5, f.him * smooth(4300, 5600, h) * 0.7, rk * smooth(30, 8, h) * 0.5);
+      let dry = Math.max(f.dry, f.him * lerp(0.36, 0.5, smooth(-4000, -16000, z - EVZ)) * smooth(2600, 4200, h));
+      if (AB) { const m = airbaseMask(x, z); if (m > 0) { forest *= 1 - smooth(0.02, 0.3, m); farm *= 1 - m; } }
+      if (SITES.length) {
+        const cl = clearMask(x, z); if (cl > 0) { forest *= 1 - smooth(0.2, 0.6, cl); farm *= 1 - smooth(0.0, 0.4, cl); }
+        for (const st of SITES) {
+          if (st.kind === "dubai") { const d = Math.hypot(x - st.x, z - st.z), w = 1 - smooth(st.r + 1500, st.r + 9000, d); if (w > 0) { sand = Math.max(sand, w * 0.9); forest *= 1 - smooth(0, 0.2, w); farm *= 1 - smooth(0, 0.2, w); dry = Math.max(dry, w); } }
+          if (st.urban) { const d = Math.hypot(x - st.x, z - st.z); if (d < st.urban * 1.06) { const w = 1 - smooth(st.urban * 0.8, st.urban * 1.06, d); special = Math.max(special, w * 0.55 * smooth(2.5, 6, h)); forest *= 1 - w * 0.8; farm *= 1 - w; } }
+        }
+      }
+      const wet = clamp((1 - f.dry) * (f.canyon * 0.55 + (f.lush || 0) * 0.5 + 0.35 - big * 0.4 - smooth(700, 1700, h) * 0.3), 0, 1);
+      o[0] = forest * (1 - special); o[1] = farm * (1 - special); o[2] = dry; o[3] = wet; o[4] = rock; o[5] = snow; o[6] = sand; o[7] = special;
+      return o;
+    }
+    const q8 = (v) => (v <= 0 ? 0 : v >= 1 ? 255 : (v * 255 + 0.5) | 0);
+
     /* ---------------- chunk builder ---------------- */
     /** Builds all vertex data for one terrain chunk. Pure function of its request. */
     function buildChunk(req) {
@@ -892,6 +971,7 @@
       const skirtN = 4 * N1g, vcount = N1g * N1g + skirtN;
       const pos = new Float32Array(vcount * 3), nor = new Float32Array(vcount * 3), col = new Float32Array(vcount * 3);
       const shade = new Float32Array(vcount * 3); // baked sun visibility, ambient occlusion, eroded-mountain mask
+      const cov0 = new Uint8Array(vcount * 4), cov1 = new Uint8Array(vcount * 4), aux = new Float32Array(vcount * 2);
       const heights = new Float32Array(N1g * N1g);
       const c = [0, 0, 0];
       let hasWater = false;
@@ -908,6 +988,9 @@
         const f = fA[idx];
         colorFor(c, f, ny, x, z, -dx * il, -dz * il);
         col[idx * 3] = c[0]; col[idx * 3 + 1] = c[1]; col[idx * 3 + 2] = c[2];
+        coverFor(CV, f, ny, x, z, -dx * il, -dz * il);
+        for (let q = 0; q < 4; q++) { cov0[idx * 4 + q] = q8(CV[q]); cov1[idx * 4 + q] = q8(CV[q + 4]); }
+        aux[idx * 2] = f.wl > -1e8 || Math.abs(f.rv) > 1 ? f.rv : 9; aux[idx * 2 + 1] = h;
         shade[idx * 3] = bake(bakeV, x, z); shade[idx * 3 + 1] = bake(bakeA, x, z); shade[idx * 3 + 2] = f.ero || 0;
         // water surface: rivers/lakes at their level, the sea at 0, otherwise buried under the ground
         let wy, depth, seaF = 0;
@@ -928,6 +1011,7 @@
         const src = edges[k], d = N1g * N1g + k;
         pos[d * 3] = pos[src * 3]; pos[d * 3 + 1] = pos[src * 3 + 1] - 120; pos[d * 3 + 2] = pos[src * 3 + 2];
         for (let q = 0; q < 3; q++) { nor[d * 3 + q] = nor[src * 3 + q]; col[d * 3 + q] = col[src * 3 + q]; }
+        for (let q = 0; q < 4; q++) { cov0[d * 4 + q] = cov0[src * 4 + q]; cov1[d * 4 + q] = cov1[src * 4 + q]; } aux[d * 2] = aux[src * 2]; aux[d * 2 + 1] = aux[src * 2 + 1];
         shade[d * 3] = shade[src * 3]; shade[d * 3 + 1] = shade[src * 3 + 1]; shade[d * 3 + 2] = shade[src * 3 + 2];
       }
       const idxCount = n * n * 6 + 4 * n * 6;
@@ -956,29 +1040,50 @@
       const rnd = mulberry32((req.cx * 73856093) ^ (req.cz * 19349663) ^ 0x5bd1e995);
 
       // --- vegetation and rocks ---
+      // treeData stride 8: x, y, z (relative to the chunk centre), scale, kind + random, ± sun visibility, ground slope x, z (js/trees.js). Trees stand where the ground
+      // shader paints woodland (same cover amounts, same noise), thin out along its edge and dot the open country.
       const trees = [], rocks = [];
       if (req.trees) {
-        const sp = req.treeSpacing || 46, m = Math.floor(size / sp);
+        const sp = req.treeSpacing || 34, m = Math.floor(size / sp), ox = req.cx * size, oz = req.cz * size;
+        const cov = (arr, k, x, z) => {
+          const fx = (x - x0) / step, fz = (z - z0) / step, i = clamp(Math.floor(fx), 0, n - 1), j = clamp(Math.floor(fz), 0, n - 1), u = clamp(fx - i, 0, 1), w = clamp(fz - j, 0, 1);
+          const a = arr[(j * N1g + i) * 4 + k], b = arr[(j * N1g + i + 1) * 4 + k], cc = arr[((j + 1) * N1g + i) * 4 + k], d = arr[((j + 1) * N1g + i + 1) * 4 + k];
+          return ((a * (1 - u) + b * u) * (1 - w) + (cc * (1 - u) + d * u) * w) / 255;
+        };
         for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
-          const x = x0 + (i + rnd()) * sp, z = z0 + (j + rnd()) * sp;
-          const r1 = rnd(), r2 = rnd();
-          const fi = clamp(Math.round((z - z0) / step), 0, n) * N1g + clamp(Math.round((x - x0) / step), 0, n);
-          const f = fA[fi];
+          const x = x0 + (i + 0.08 + rnd() * 0.84) * sp, z = z0 + (j + 0.08 + rnd() * 0.84) * sp;
+          const r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd();
+          const F = cov(cov0, 0, x, z), D = cov(cov0, 2, x, z), fm = cov(cov0, 1, x, z), sn = cov(cov1, 1, x, z), bch = cov(cov1, 2, x, z), spc = cov(cov1, 3, x, z);
+          if (spc > 0.4 || F < 0.02 && D < 0.25 && r1 > 0.05 && bch < 0.2) continue;
+          const f = fA[clamp(Math.round((z - z0) / step), 0, n) * N1g + clamp(Math.round((x - x0) / step), 0, n)];
           const h = sample(x, z);
-          if (h < 18 || h > 2150 || f.dry > 0.3) continue;
-          if (f.wl > -1e8 && h - f.wl < 4) continue;
+          if (h < 3 || h > 3900 || f.wl > -1e8 && h - f.wl < 3) continue;
           if (AB && airbaseMask(x, z) > 0.05) continue;
-          if (SITES.length && clearMask(x, z) > 0.55) continue;
-          if (SITES.length && SITES.some((st) => st.kind === "dubai" && (x - st.x) * (x - st.x) + (z - st.z) * (z - st.z) < Math.pow(st.r + 6000, 2))) continue;
-          const hx2 = sample(x + 15, z), hz2 = sample(x, z + 15);
-          const sl2 = Math.max(Math.abs(hx2 - h), Math.abs(hz2 - h)) / 15;
-          if (sl2 > 0.75) continue;
-          const dens = f.forest * (1 - smooth(1700, 2150, h));
-          if (dens > r1 * 0.9 + 0.08) {
-            const conifer = h > 600 || f.mtn > 0.35 || r2 < 0.45 ? 0 : 1;
-            trees.push(x, h - 0.8, z, 0.7 + rnd() * 0.75, conifer, r2);
+          if (SITES.length && clearMask(x, z) > 0.4) continue;
+          const sl2 = Math.max(Math.abs(sample(x + 15, z) - h), Math.abs(sample(x, z + 15) - h)) / 15;
+          if (sl2 > 0.8) continue;
+          const e = F * 1.12 - 0.06 - woodNoise(x, z), wood = smooth(-0.03, 0.05, e);
+          let kind = -1, scale = 0.72 + r3 * r3 * 0.75;
+          const palmy = bch > 0.12 && h < 16 && D + (0.5 + 0.5 * N1(x / 5200 + 3, z / 5200 - 6)) > 0.75;
+          if (wood > r1) {
+            // stands: neighbouring woods differ in species
+            const st = N3(x / 1500 + 11, z / 1500 - 5) * 0.5 + 0.5, cold = Math.max(smooth(260, 800, h), smooth(0.2, 0.5, f.mtn), f.snowZ || 0, f.him || 0);
+            const con = clamp(cold * 1.1 + (st - 0.5) * 0.9 * (1 - cold) + 0.12, 0.05, 0.97);
+            if (r2 < con) kind = r4 < 0.05 && h > 900 ? 5 : N2(x / 800 - 3, z / 800 + 9) + r4 * 0.8 > 0.55 ? 1 : r4 < 0.62 ? 0 : 2;
+            else kind = r4 < 0.24 + st * 0.35 ? 4 : 3;
+            if (e < 0.03) scale *= 0.72; // younger trees along the edge
+            if (h > 1500) scale *= 1 - 0.45 * smooth(1500, 2050, h);
+          } else if (palmy && r1 < 0.16 && sl2 < 0.3) kind = 6;
+          else if (h > 14 && sn < 0.5) {
+            if (e > -0.1 && r1 < 0.16) { kind = 7; scale *= 0.9; } // shrubs fringe the woods
+            else if (D > 0.25 && D < 0.92 && r1 < 0.13 * (1 - smooth(0.6, 0.92, D)) * smooth(0.2, 0.7, nsamp(2, x / 610, z / 610)) + 0.008) { kind = r2 < 0.12 && D < 0.5 ? 3 : 7; if (kind === 3) scale *= 0.7; }
+            else if (D <= 0.35 && h < 1700 && r1 < 0.0035 + 0.05 * smooth(0.62, 0.8, nsamp(2, x / 610, z / 610))) kind = fm > 0.3 || h < 500 ? 3 : r2 < 0.5 ? 1 : 7;
           }
-          if (sl2 > 0.3 && f.mtn > 0.25 && r2 < 0.08) rocks.push(x, h - 1.5, z, 2 + rnd() * 5, rnd());
+          if (kind >= 0) { // slope for the ground shade; a negative sun visibility marks a tree standing in the open
+            const gx = (sample(x + 15, z) - h) / 15, gz = (sample(x, z + 15) - h) / 15, vis = Math.max(0.02, bake(bakeV, x, z));
+            trees.push(x - ox, h - 0.6, z - oz, scale, kind + r2 * 0.999, wood > 0.5 ? vis : -vis, gx, gz);
+          }
+          if (sl2 > 0.3 && f.mtn > 0.25 && r4 < 0.03 && req.lod === 0) rocks.push(x, h - 1.5, z, 2 + r3 * 5, r1);
         }
       }
 
@@ -1010,7 +1115,7 @@
 
       return {
         cx: req.cx, cz: req.cz, n, step, x0, z0, lod: req.lod, sunKey: req.sunKey, trees: !!req.trees,
-        pos, nor, col, shade, index, heights,
+        pos, nor, col, shade, cov0, cov1, aux, index, heights,
         wpos: hasWater ? wpos : null, winfo: hasWater ? winfo : null,
         treeData: new Float32Array(trees), rockData: new Float32Array(rocks), falls: new Float32Array(falls)
       };
@@ -1032,8 +1137,12 @@
         H[j * E + i] = Math.max(f.h, -1);
         if (i >= 1 && i <= N1g && j >= 1 && j <= N1g) F[(j - 1) * N1g + (i - 1)] = f;
       }
-      const pos = new Float32Array(N1g * N1g * 3), nor = new Float32Array(N1g * N1g * 3), col = new Float32Array(N1g * N1g * 3);
+      const NV = N1g * N1g, pos = new Float32Array(NV * 3), nor = new Float32Array(NV * 3), col = new Float32Array(NV * 3);
+      const cov0 = new Uint8Array(NV * 4), cov1 = new Uint8Array(NV * 4), aux = new Float32Array(NV * 2), vis = new Uint8Array(NV);
       const c = [0, 0, 0];
+      // terrain self-shadowing: march each cell toward the sun across the height grid
+      const sun = req.sun, sh = sun ? Math.hypot(sun[0], sun[2]) : 0, tanE = sh > 1e-4 ? sun[1] / sh : 10, dxs = sh > 1e-4 ? sun[0] / sh : 0, dzs = sh > 1e-4 ? sun[2] / sh : 0;
+      const Hat = (fi, fj) => { const i = Math.floor(fi), j = Math.floor(fj); if (i < 0 || j < 0 || i >= E - 1 || j >= E - 1) return -1e9; const u = fi - i, w = fj - j, q = j * E + i; return (H[q] * (1 - u) + H[q + 1] * u) * (1 - w) + (H[q + E] * (1 - u) + H[q + E + 1] * u) * w; };
       for (let j = 0; j < N1g; j++) for (let i = 0; i < N1g; i++) {
         const k = j * N1g + i, e = (j + 1) * E + (i + 1), h = H[e];
         const dx = (H[e + 1] - H[e - 1]) / (2 * sp), dz = (H[e + E] - H[e - E]) / (2 * sp);
@@ -1041,6 +1150,12 @@
         pos[k * 3] = -half + i * sp; pos[k * 3 + 1] = Math.max(h, 0); pos[k * 3 + 2] = -half + j * sp;
         nor[k * 3] = -dx * il; nor[k * 3 + 1] = il; nor[k * 3 + 2] = -dz * il;
         const f = F[k];
+        let vv = 1;
+        if (sun && req.ring !== 2) { if (sun[1] <= 0.005) vv = 0.25; else for (let s = 0.8; s < 26; s *= 1.45) { const ray = h + 3 + s * sp * tanE, hl = Hat(i + 1 + dxs * s, j + 1 + dzs * s); if (hl > -1e8) vv = Math.min(vv, clamp((ray - hl) / (10 + s * sp * 0.045) * 0.5 + 0.5, 0, 1)); if (vv < 0.004 || ray > 6000) break; } }
+        vis[k] = q8(vv);
+        coverFor(CV, f, il, req.cx - half + i * sp, req.cz - half + j * sp, -dx * il, -dz * il);
+        for (let q = 0; q < 4; q++) { cov0[k * 4 + q] = q8(CV[q]); cov1[k * 4 + q] = q8(CV[q + 4]); }
+        aux[k * 2] = f.wl > -1e8 || Math.abs(f.rv) > 1 ? f.rv : 9; aux[k * 2 + 1] = f.h;
         if (h <= 0.5 || (f.wl > -1e8 && f.wl > h)) { c[0] = 0.05; c[1] = 0.11; c[2] = 0.15; }
         else colorFor(c, f, il, req.cx - half + i * sp, req.cz - half + j * sp, -dx * il, -dz * il);
         col[k * 3] = c[0]; col[k * 3 + 1] = c[1]; col[k * 3 + 2] = c[2];
@@ -1051,10 +1166,10 @@
         const a = j * N1g + i, b = a + 1, cc = a + N1g, d = cc + 1;
         index[p++] = a; index[p++] = cc; index[p++] = b; index[p++] = b; index[p++] = cc; index[p++] = d;
       }
-      return { far: true, ring: req.ring || 1, cx: req.cx, cz: req.cz, pos, nor, col, index, reqId: req.reqId };
+      return { far: true, ring: req.ring || 1, cx: req.cx, cz: req.cz, pos, nor, col, cov0, cov1, aux, vis, index, reqId: req.reqId };
     }
 
-    return { everest: { x: EVX, z: EVZ, h: 8848.86, r: EVR, lat: 27.98806, lon: 86.92528, mN: 110900, mE: 98300.6 }, sfZone: SF, sfHeight: (x, z) => (SFD ? sfHeight(x, z) : NaN), setDEM, zones: ZONES, nyc: NY, fields, height, setAirbase, airbaseMask, setErode, keepMask, setCastle, castleMask, setSites, siteMask, clearMask, buildChunk, buildFar, smooth, fbm, N1, N2, N3, mulberry32 };
+    return { everest: { x: EVX, z: EVZ, h: 8848.86, r: EVR, lat: 27.98806, lon: 86.92528, mN: 110900, mE: 98300.6 }, sfZone: SF, sfHeight: (x, z) => (SFD ? sfHeight(x, z) : NaN), setDEM, zones: ZONES, nyc: NY, fields, height, setAirbase, airbaseMask, setErode, keepMask, setCastle, castleMask, setSites, siteMask, clearMask, noiseTile, woodNoise, buildChunk, buildFar, smooth, fbm, N1, N2, N3, mulberry32 };
   }
   root.makeTerrainGen = makeTerrainGen;
 })(window.RJ = window.RJ || {});
