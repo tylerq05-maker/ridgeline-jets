@@ -256,9 +256,15 @@
     if (!T.ready) return;
     const W = RJ.world, Q = W.Q, p = cam.position;
     T.U.time.value = (T.U.time.value + dt) % 6283;
-    const shed = RJ.perf && RJ.perf.farShed ? 0.72 : 1, Rn = (Q.treeNear || 0) * shed, Rf = Q.treeR * W.CH * shed;
-    T.U.near.value.set(Rn ? Rn * 0.94 : -2, Rn || -1); T.U.far.value.set(Rf * 0.68, Rf);
-    if (!Rn) { for (const m of T.near) m.visible = false; return; }
+    // height above the ground counts towards the distance: from high up the painted canopy carries the woods alone
+    const shed = RJ.perf && RJ.perf.farShed ? 0.72 : 1, R0 = Q.treeR * W.CH * shed, agl = Math.max(0, p.y - Math.max(0, W.terrainHeight(p.x, p.z)));
+    const up = Math.min(1, agl / (R0 * 1.15)), Rf = R0 * Math.sqrt(1 - up * up), Rn = agl > 2200 ? 0 : (Q.treeNear || 0) * shed;
+    T.U.near.value.set(Rn ? Rn * 0.94 : -2, Rn || -1); T.U.far.value.set(Rf * 0.68, Rf + 0.01);
+    for (const ch of W.chunks.values()) if (ch.treeData) {
+      const d = Math.hypot(Math.max(0, Math.abs(ch.cx * W.CH - p.x) - W.CH / 2), Math.max(0, Math.abs(ch.cz * W.CH - p.z) - W.CH / 2));
+      for (const m of ch.extras) if (m.userData.rjTree) m.visible = d < (m.material === T.matShade ? Math.min(Rf, agl > 4200 ? 0 : 4200) : Rf);
+    }
+    if (!Rn) { for (const m of T.near) m.visible = false; T.dirty = true; return; }
     if (!T.dirty && last.distanceToSquared(p) < 22 * 22) return;
     last.copy(p); T.dirty = false;
     const cnt = new Array(NK).fill(0), R2 = (Rn + 26) * (Rn + 26), S = W.TREE_SCALE, c0x = Math.round((p.x - Rn) / W.CH), c1x = Math.round((p.x + Rn) / W.CH), c0z = Math.round((p.z - Rn) / W.CH), c1z = Math.round((p.z + Rn) / W.CH);

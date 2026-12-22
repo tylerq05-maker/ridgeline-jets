@@ -160,7 +160,8 @@
     "  vec2 p = P.xz; vec3 dPx = dFdx(P), dPy = dFdy(P); dN = vec3(0.0); gl = 0.0; wat = 0.0;",
     "  float near = 1.0 - smoothstep(60.0, 620.0, D), mid = 1.0 - smoothstep(900.0, 4200.0, D), farK = smoothstep(1200.0, 6500.0, D);",
     "  float forest = vCov0.x, farm = vCov0.y, dry = vCov0.z, wet = vCov0.w, rockV = vCov1.x, snowV = vCov1.y, sandV = vCov1.z, spec = vCov1.w;",
-    "  vec4 nA = texture2D(gNoise, p / 7300.0), nB = texture2D(gNoise, vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / 1310.0), nC = vec4(0.5);", "  if (D < 24000.0) nC = texture2D(gNoise, vec2(p.x * 0.28 - p.y * 0.96, p.x * 0.96 + p.y * 0.28) / 233.0);",
+    "  vec4 nA = texture2D(gNoise, p / 7300.0), nB = texture2D(gNoise, vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / 1310.0), nC = vec4(0.5);",
+    "  if (D < 13000.0) nC = mix(texture2D(gNoise, vec2(p.x * 0.28 - p.y * 0.96, p.x * 0.96 + p.y * 0.28) / 233.0), nC, smoothstep(9000.0, 13000.0, D));",
     "  vec4 rl = texture2D(gRelief, vec2(p.x * 0.94 + p.y * 0.34, p.y * 0.94 - p.x * 0.34) / 2350.0);",
     "  float slope = 1.0 - clamp(N.y, 0.0, 1.0);",
     // erosion relief stands in for the slopes a coarse mesh can't carry; it fades in with distance on hilly ground

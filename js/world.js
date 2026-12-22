@@ -528,6 +528,7 @@
       if (onProgress) onProgress(total ? 1 - left / total : 1);
       if (left > 0) await new Promise((r) => setTimeout(r, W.workers.length ? 16 : 0));
     }
+    for (let i = 0; i < 60; i++) hazeStandIns(9); // light the landmarks' far stand-ins now, so their shaders are built while loading
   };
 
   /* ======================= WATERFALLS ======================= */
