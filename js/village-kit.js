@@ -154,26 +154,27 @@
       for (let y = 0; y < N; y++) { const yu = ((y + 1) % N) * N, yd = ((y + N - 1) % N) * N, y0 = y * N; for (let x = 0; x < N; x++) { const dx = (H[y0 + (x + N - 1) % N] - H[y0 + (x + 1) % N]) * s, dy = (H[yd + x] - H[yu + x]) * s, l2 = 1 / Math.sqrt(dx * dx + dy * dy + 1), j = off + (y0 + x) * 4; B[j] = (dx * l2 * 0.5 + 0.5) * 255; B[j + 1] = (dy * l2 * 0.5 + 0.5) * 255; } }
       await K.breathe();
     }
-    const Arr = THREE.DataArrayTexture || THREE.DataTexture2DArray, an = Math.min(RJ.aniso ? RJ.aniso() : 4, q === "medium" ? 4 : 8);
+    const Arr = THREE.DataArrayTexture || THREE.DataTexture2DArray, an = Math.min(RJ.aniso ? RJ.aniso() : 4, q === "medium" || q === "low" ? 2 : 8);
     const mk = (d) => { const t = new Arr(d, N, N, n); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = an; t.unpackAlignment = 4; t.needsUpdate = true; return t; };
     tex = { alb: mk(A), nrm: mk(B), N };
-    U.vAlb.value = tex.alb; U.vNrm.value = tex.nrm;
+    U.vTexN.value = N; U.vAlb.value = tex.alb; U.vNrm.value = tex.nrm;
     return tex;
   };
 
   /* ======================= MATERIALS ======================= */
   /** Uniforms shared by every village material: clock, night, wind, the glow of big techniques, the shadow map. */
+  K.ENV = 0.6; // the open sky's share of the light on materials that do not sample the sky map
   const NG = (K.NGLOW = 4);
   const U = (K.U = { vAlb: { value: null }, vNrm: { value: null }, vTime: { value: 0 }, vNight: { value: 0 }, vWind: { value: new THREE.Vector4(1, 0.4, 1, 0) },
     vGlowP: { value: Array.from({ length: NG }, () => new THREE.Vector4(0, -1e6, 0, 1)) }, vGlowC: { value: Array.from({ length: NG }, () => new THREE.Vector3()) },
-    vShTex: { value: null }, vLmTex: { value: null }, vLmXf: { value: new THREE.Vector3(0, 0, 0) }, vShXf: { value: new THREE.Vector4(0, 0, 1, 0) }, vShSh: { value: new THREE.Vector3(0, 0, 258) }, vSky: { value: new THREE.Color(0.5, 0.65, 0.85) }, vSunC: { value: new THREE.Color(1, 1, 1) } });
+    vShTex: { value: null }, vLmTex: { value: null }, vLmXf: { value: new THREE.Vector3(0, 0, 0) }, vShXf: { value: new THREE.Vector4(0, 0, 1, 0) }, vShSh: { value: new THREE.Vector3(0, 0, 258) }, vTexN: { value: 256 }, vEnv: { value: new THREE.Vector3(0.3, 0.33, 0.36) }, vSky: { value: new THREE.Color(0.5, 0.65, 0.85) }, vSunC: { value: new THREE.Color(1, 1, 1) } });
   K.GLSL_VS = "uniform float vTime; uniform float vNight; uniform vec4 vWind;\n";
   K.GLSL_FS = [
     "precision highp sampler2DArray;",
     "uniform sampler2DArray vAlb; uniform sampler2DArray vNrm; uniform float vTime; uniform float vNight;",
-    "uniform vec4 vGlowP[" + NG + "]; uniform vec3 vGlowC[" + NG + "]; uniform sampler2D vShTex; uniform sampler2D vLmTex; uniform vec3 vLmXf; uniform vec4 vShXf; uniform vec3 vShSh; uniform vec3 vSky; uniform vec3 vSunC;",
+    "uniform vec4 vGlowP[" + NG + "]; uniform vec3 vGlowC[" + NG + "]; uniform sampler2D vShTex; uniform sampler2D vLmTex; uniform vec3 vLmXf; uniform vec4 vShXf; uniform vec3 vShSh; uniform vec3 vSky; uniform vec3 vSunC; uniform vec3 vEnv; uniform float vTexN;",
     // light thrown by fires, lightning and lanterns of the big techniques (no scene lights: nothing recompiles)
-    "vec3 vGlow(vec3 wp, vec3 wn){ vec3 s = vec3(0.0); for (int i = 0; i < " + NG + "; i++) { vec3 d = vGlowP[i].xyz - wp; float l = length(d), r = vGlowP[i].w; float a = max(0.0, 1.0 - l / r); if (a > 0.0) s += vGlowC[i] * a * a * (0.35 + 0.65 * max(0.0, dot(wn, d / max(l, 1.0)))); } return s; }",
+    "vec3 vGlow(vec3 wp, vec3 wn){ vec3 s = vec3(0.0); if (dot(vGlowC[0], vec3(1.0)) <= 0.0) return s; for (int i = 0; i < " + NG + "; i++) { vec3 d = vGlowP[i].xyz - wp; float l = length(d), r = vGlowP[i].w; float a = max(0.0, 1.0 - l / r); if (a > 0.0) s += vGlowC[i] * a * a * (0.35 + 0.65 * max(0.0, dot(wn, d / max(l, 1.0)))); } return s; }",
     "vec3 vLamp(vec3 wp){ if (vNight < 0.02 || vLmXf.z == 0.0) return vec3(0.0); float l = texture2D(vLmTex, (wp.xz - vLmXf.xy) * vLmXf.z + 0.5).r; return vec3(1.0, 0.55, 0.23) * (l * l * 1.0 + l * 0.3) * vNight * exp(-max(0.0, wp.y - 285.0) * 0.022); }",
     "vec2 vShade(vec3 wp){ vec2 q = (wp.xz - vShSh.xy * (wp.y - vShSh.z) - vShXf.xy) * vShXf.z + 0.5; if (vShXf.w < 0.5 || q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return vec2(0.0); return texture2D(vShTex, q).rg * vShXf.w; }",
     // tangent frame from screen derivatives, so meshes carry no tangents
@@ -195,7 +196,7 @@
       const rep = (a, b) => { if (b != null) f = f.replace("#include <" + a + ">", b); };
       rep("map_fragment", o.fsMap); rep("color_fragment", o.fsColor); rep("roughnessmap_fragment", o.fsRough); rep("normal_fragment_maps", o.fsNormal); rep("emissivemap_fragment", o.fsEmis);
       rep("lights_fragment_end", "#include <lights_fragment_end>\n{ vec3 wN = inverseTransformDirection(normal, viewMatrix);\n" + (cs ? "float cS = rjCloudShadow(vWp); reflectedLight.directDiffuse *= cS; reflectedLight.directSpecular *= cS;\n" : "") +
-        (o.fsShade || "") + "reflectedLight.indirectDiffuse *= " + (o.fill || 1.45).toFixed(2) + ";\nreflectedLight.indirectDiffuse += diffuseColor.rgb * (vGlow(vWp, wN) + vLamp(vWp)); }");
+        (o.fsShade || "") + (o.sky ? "reflectedLight.indirectDiffuse += diffuseColor.rgb * vEnv * (0.62 + 0.38 * wN.y);\n" : "") + "reflectedLight.indirectDiffuse *= " + (o.fill || 1.45).toFixed(2) + ";\nreflectedLight.indirectDiffuse += diffuseColor.rgb * (vGlow(vWp, wN) + vLamp(vWp)); }");
       if (o.fsAO) rep("aomap_fragment", "#include <aomap_fragment>\n" + o.fsAO);
       if (o.fsEnd) f = f.replace("#include <dithering_fragment>", "#include <dithering_fragment>\n" + o.fsEnd);
       if (o.fsOut) { const c = RJ.OUT_CHUNK || "#include <output_fragment>"; f = f.replace(c, o.fsOut + "\n" + c); }
@@ -203,12 +204,14 @@
     };
     return m;
   };
-  let houseMat = null;
+  let houseMat = null, houseFar = null;
   /** The material of every building, wall, prop and bridge. Vertex attribute aM: layer, window id, occlusion, tint. */
-  K.material = function () {
-    if (houseMat) return houseMat;
-    houseMat = K.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, name: "villageBuild" }), {
-      key: "build",
+  K.material = function (far) { // far: the same picture without mirror-like light, for everything a street or more away
+    if (!far) return houseMat || (houseMat = buildMaterial(false)); return houseFar || (houseFar = buildMaterial(true));
+  };
+  function buildMaterial(far) {
+    return K.patch(far ? new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x000000, shininess: 1, name: "villageBuildFar" }) : new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x3a3936, shininess: 16, name: "villageBuild" }), {
+      key: far ? "buildfar" : "build", sky: true,
       vsHead: "attribute vec4 aM; varying vec4 vM; varying vec2 vTuv; varying float vSeed;\n",
       vsColor: "vColor.xyz = color.xyz;\n#ifdef USE_COLOR_ALPHA\n vColor.w = 1.0;\n#endif\n#ifdef USE_INSTANCING_COLOR\n vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, step(0.5, aM.w));\n#endif\n",
       vsBody: ["vM = aM; vTuv = uv; vSeed = 0.0;", "#ifdef USE_INSTANCING", " vSeed = fract(dot(instanceMatrix[3].xz, vec2(0.0137, 0.0291)));", "#endif",
@@ -216,15 +219,13 @@
         "if (aM.w > 0.2 && aM.w < 0.4) { float ph = vTime * 2.1 + position.x * 0.9 + position.z * 0.7 + vSeed * 40.0; transformed += normal * (sin(ph) * 0.05 + sin(ph * 2.3) * 0.02) * (1.0 - uv.y) * 2.0; }"].join("\n"),
       fsHead: "varying vec4 vM; varying vec2 vTuv; varying float vSeed; vec4 tN;\n",
       fsMap: "float vLay = floor(vM.x * 255.0 + 0.5); vec4 tA = texture(vAlb, vec3(vTuv, vLay)); tN = texture(vNrm, vec3(vTuv, vLay)); diffuseColor.rgb *= tA.rgb;\n",
-      fsRough: "float roughnessFactor = roughness * tA.a;\n",
-      fsNormal: "normal = vBump(normal, -vViewPosition, vTuv, tN.rg * 2.0 - 1.0);\n",
+      fsNormal: (far ? "if (vViewPosition.z < 1300.0) " : "") + "normal = vBump(normal, -vViewPosition, vTuv, tN.rg * 2.0 - 1.0);\n",
       // windows: lamplight behind paper and lattice after dark (each window its own), a faint interior glow by day
       fsEmis: "{ float id = vM.y * 255.0; float on = id < 0.5 ? 0.0 : id > 254.5 ? 1.0 : step(vHash(vec2(id * 0.137, vSeed * 91.7)), 0.62); float g = tN.a * step(0.5, id); vec3 warm = mix(vec3(1.0, 0.52, 0.2), vec3(1.0, 0.72, 0.4), vHash(vec2(vSeed, id))); totalEmissiveRadiance += warm * g * (on * vNight * (id > 254.5 ? 1.7 : 1.05) + (id > 254.5 ? 0.35 : 0.09)) * (id > 254.5 ? diffuseColor.rgb + 0.25 : vec3(1.0)); }\n",
       fsShade: "float hS = vShade(vWp).g; reflectedLight.directDiffuse *= 1.0 - hS; reflectedLight.directSpecular *= 1.0 - hS; reflectedLight.directDiffuse *= mix(1.0, vM.z, 0.4);\n",
-      fsAO: "reflectedLight.indirectDiffuse *= vM.z * tN.b; reflectedLight.indirectSpecular *= vM.z * tN.b;\n",
+      fsAO: "reflectedLight.indirectDiffuse *= vM.z * tN.b;" + (far ? "" : " reflectedLight.directSpecular *= (1.0 - tA.a) * 2.2;") + "\n",
     });
-    return houseMat;
-  };
+  }
 
   /* ======================= THE MODELLING TOOLS ======================= */
   const V3 = (x, y, z) => [x, y, z];

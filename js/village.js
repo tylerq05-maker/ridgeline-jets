@@ -113,7 +113,7 @@
   /** Hand the game's light of the moment to the village's own materials. */
   function light() {
     const W = RJ.world, U = K().U, el = W.sunElev != null ? W.sunElev : 30, n = Math.min(1, Math.max(0, (4 - el) / 9)); U.vNight.value = n; if (!W.sun || !W.hemi) return;
-    U.vSky.value.copy(W.hemi.color).multiplyScalar(W.hemi.intensity * 1.5); U.vSunC.value.copy(W.sun.color).multiplyScalar(W.sun.intensity || W.sunIntensity || 0);
+    U.vSky.value.copy(W.hemi.color).multiplyScalar(W.hemi.intensity * 1.5); U.vEnv.value.set(W.hemi.color.r, W.hemi.color.g, W.hemi.color.b).multiplyScalar(W.hemi.intensity * K().ENV); U.vSunC.value.copy(W.sun.color).multiplyScalar(W.sun.intensity || W.sunIntensity || 0);
   }
   function townUpdate(cam, dt) {
     const p = cam.position, D = Math.hypot(p.x - site.x, p.z - site.z), o = T.group; o.visible = D < 60000; if (!o.visible) return; if (RJ.state && RJ.state.paused) dt = 0;

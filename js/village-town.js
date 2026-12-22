@@ -7,7 +7,7 @@
   const T = (RJ.vtown = { built: false, items: [], stats: { near: 0, mid: 0, far: 0 } });
   const sets = []; // { id, items, inst: [lod0, lod1, lod2], caps }
   const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _c = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
-  const DIST = { low: [240, 950, 0.7], medium: [430, 1500, 0.85], high: [680, 2300, 1], ultra: [1000, 3400, 1.2] };
+  const DIST = { low: [200, 800, 0.6], medium: [300, 1150, 0.75], high: [680, 2300, 1], ultra: [1000, 3400, 1.2] };
 
   T.build = async function (group) {
     const by = {}; T.group = group;
@@ -17,7 +17,7 @@
       const v = /^stall(\d)$/.exec(id), def = H.list.find((h) => h.id === id) || H.marks[v ? "stall" : id]; if (!def) { console.warn("village: no design", id); continue; }
       const mdl = (T.models[id] = await H.make(def, v ? +v[1] : 0)), items = by[id], small = !!v || id === "lamp"; mdl.small = small;
       for (const it of items) { const sc = it.sc || 1; if (it.hill || (id !== "wallbay" && id !== "bridge" && !G.flat(it.u, it.v))) { const y = G.meshH(it.x, it.z); if (y > 0) it.y = Math.min(it.y, y + (id === "heronstilt" ? 1 : 0)); } _m.compose(_p.set(it.x, it.y, it.z), _q.setFromAxisAngle(UP, it.ry), _s.set(sc * (it.sl || 1), sc, sc)); it.m = new Float32Array(_m.elements); const sh = it.sh || 1, wm = it.wm || 0; it.c = [sh * (1 + wm), sh, sh * (1 - wm)]; it.r = mdl.r * 1.15 * sc * (it.sl || 1) + 8; it.top = it.y + mdl.top * sc; it.cy = it.y + mdl.top * sc * 0.5; it.mdl = mdl; it.def = def; }
-      const inst = mdl.lods.map((g, i) => { const m = new THREE.InstancedMesh(g, K.material(), i === 0 ? Math.min(items.length, small ? 260 : 90) : items.length); m.setColorAt(0, _c.setRGB(1, 1, 1)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0; m.receiveShadow = i === 0; m.castShadow = i === 0 && !small; m.name = "village:" + id + ":" + i; group.add(m); return m; });
+      const inst = mdl.lods.map((g, i) => { const m = new THREE.InstancedMesh(g, K.material(i > 0), i === 0 ? Math.min(items.length, small ? 260 : 90) : items.length); m.setColorAt(0, _c.setRGB(1, 1, 1)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0; m.receiveShadow = i === 0; m.castShadow = i === 0 && !small; m.renderOrder = 0.1 + i * 0.2; m.name = "village:" + id + ":" + i; group.add(m); return m; });
       sets.push({ id, items, inst, small, n: [0, 0, 0] }); T.items.push(...items); await K.breathe();
     }
     await buildSolid(); lampMap(); T.built = true; return T;

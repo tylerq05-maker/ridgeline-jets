@@ -59,12 +59,16 @@
     const B = new K.Builder(1); B.lump(0, 0, 0, 1, 0.86, 0.8, { l: K.L.rock, c: [0.72, 0.62, 0.52], rough: 0.55, rep: [2, 2] }); const lg = K.geometry(B, 1), kg = new THREE.InstancedBufferGeometry(); kg.setIndex(lg.index); for (const k in lg.attributes) kg.setAttribute(k, lg.attributes[k]); KB = new THREE.InstancedInterleavedBuffer(new Float32Array(KN * 12).fill(-1e5), 12, 1); KB.setUsage(THREE.DynamicDrawUsage); ["p0", "p1", "p2"].forEach((n, i) => kg.setAttribute(n, new THREE.InterleavedBufferAttribute(KB, 4, i * 4))); kg.instanceCount = KN; kg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     km = new THREE.Mesh(kg, K.patch(new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0, vertexColors: true, name: "villageRubble" }), { key: "vrub", vsHead: "attribute vec4 p0; attribute vec4 p1; attribute vec4 p2; attribute vec4 aM; varying vec2 vRv;\nmat3 rotA(vec3 a, float t){ float c = cos(t), s = sin(t), o = 1.0 - c; return mat3(o*a.x*a.x+c, o*a.x*a.y+a.z*s, o*a.z*a.x-a.y*s, o*a.x*a.y-a.z*s, o*a.y*a.y+c, o*a.y*a.z+a.x*s, o*a.z*a.x+a.y*s, o*a.y*a.z-a.x*s, o*a.z*a.z+c); }\n",
       vsNormal: "float tg = vTime - p0.w; float tl = min(tg, p2.y); mat3 rR = rotA(normalize(vec3(sin(p2.w * 9.0), 1.0, cos(p2.w * 7.0))), p2.w * 6.0 + tl * p2.z); objectNormal = rR * objectNormal;\n", vsColor: "vColor.xyz = color.xyz * (0.8 + 0.4 * fract(p2.w * 7.7));\n", vsBody: "if (tg < 0.0 || tg > p1.w) transformed = vec3(0.0, -1.0e5, 0.0); else { float sk = p2.x * min(1.0, tg * 8.0) * (1.0 - smoothstep(p1.w - 1.2, p1.w, tg)); transformed = p0.xyz + p1.xyz * tl + vec3(0.0, -44.0 * tl * tl, 0.0) + rR * (position * sk * vec3(1.0, 0.8 + 0.4 * fract(p2.w * 3.3), 1.0)); } vRv = uv;\n",
-      fsHead: "varying vec2 vRv;\n", fsMap: "diffuseColor.rgb *= texture(vAlb, vec3(vRv, " + K.L.rock + ".0)).rgb * 1.5;\n", fsNormal: "normal = normalize(vNormal);\n" })); km.frustumCulled = false; km.name = "villageRubble"; group.add(km); X.meshes = [pm, rm, km]; X.ready = true;
+      fsHead: "varying vec2 vRv;\n", fsMap: "diffuseColor.rgb *= texture(vAlb, vec3(vRv, " + K.L.rock + ".0)).rgb * 1.5;\n", fsNormal: "normal = normalize(vNormal);\n" })); km.frustumCulled = false; km.name = "villageRubble"; group.add(km); X.meshes = [pm, rm, km]; for (const [q, n] of [[PP, N], [PR, NR], [PK, KN]]) { q.n = n; q.end = new Float64Array(n); q.top = 0; } X.ready = true;
   };
 
   /** Start one particle. f: flags (1 light, 2 flat, 4 streak, 8 flutter). */
+  // slots are taken from the bottom and only the part in use is drawn; a slot still alive is stepped over
+  const pool = () => ({ end: null, top: 0, n: 0 }), PP = pool(), PR = pool(), PK = pool();
+  const take = (q, i, end) => { if (i > 24 && q.end[0] < now) i = 0; for (let k = 0; k < 24 && q.end[i] > now; k++) if (++i >= q.n) i = 0; q.end[i] = end; if (i >= q.top) q.top = i + 1; return i; };
+  const shrink = (q) => { while (q.top > 0 && q.end[q.top - 1] < now) q.top--; return q.top; };
   X.p = function (cell, f, x, y, z, vx, vy, vz, life, s0, s1, grav, drag, c0, c1) {
-    if (!X.ready) return; const a = P.array, o = pi * FL; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = now + (X.delay || 0); a[o + 4] = vx; a[o + 5] = vy; a[o + 6] = vz; a[o + 7] = life; a[o + 8] = s0; a[o + 9] = s1; a[o + 10] = grav; a[o + 11] = drag; a[o + 12] = cell + 16 * f; a[o + 13] = c0; a[o + 14] = c1 == null ? c0 : c1; a[o + 15] = Math.random();
+    if (!X.ready) return; pi = take(PP, pi, now + (X.delay || 0) + life); const a = P.array, o = pi * FL; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = now + (X.delay || 0); a[o + 4] = vx; a[o + 5] = vy; a[o + 6] = vz; a[o + 7] = life; a[o + 8] = s0; a[o + 9] = s1; a[o + 10] = grav; a[o + 11] = drag; a[o + 12] = cell + 16 * f; a[o + 13] = c0; a[o + 14] = c1 == null ? c0 : c1; a[o + 15] = Math.random();
     if (pi < dirty.p0) dirty.p0 = pi; if (pi > dirty.p1) dirty.p1 = pi; if (++pi >= N) pi = 0; X.spawned = (X.spawned || 0) + 1;
   };
   const rr = (a) => (Math.random() - 0.5) * 2 * a; X.rr = rr; X.delay = 0;
@@ -77,10 +81,10 @@
   X.flash = (x, y, z, s, c, life) => X.p(C.flare, 1, x, y, z, 0, 0, 0, life || 0.22, s * 0.7, s * 1.3, 0, 1, COL.white, c || COL.steel);
   X.ringOut = (x, y, z, s, c, life) => X.p(C.ring, c === COL.foam ? 2 : 3, x, y + 2, z, 0, 0, 0, life || 0.7, s * 0.15, s, 0, 1, c, c);
   X.mark = (cell, x, y, z, s, life, c) => X.p(cell, 2, x, y + 1.2, z, 0, 0, 0, life, s, s, 0, 1, c == null ? COL.scorch : c);
-  X.rock = function (x, y, z, vx, vy, vz, size, ground, stay) { const a = KB.array, o = ki * 12, A = 44, h = y - (ground == null ? y : ground), t = (vy + Math.sqrt(Math.max(0, vy * vy + 4 * A * h))) / (2 * A); a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = now + (X.delay || 0); a[o + 4] = vx; a[o + 5] = vy; a[o + 6] = vz; a[o + 7] = t + (stay || 2.5); a[o + 8] = size; a[o + 9] = t; a[o + 10] = 3 + Math.random() * 6; a[o + 11] = Math.random(); if (ki < dirty.k0) dirty.k0 = ki; if (ki > dirty.k1) dirty.k1 = ki; if (++ki >= KN) ki = 0; return t; };
+  X.rock = function (x, y, z, vx, vy, vz, size, ground, stay) { if (!X.ready) return 0; const a = KB.array, A = 44, h = y - (ground == null ? y : ground), t = (vy + Math.sqrt(Math.max(0, vy * vy + 4 * A * h))) / (2 * A); ki = take(PK, ki, now + (X.delay || 0) + t + (stay || 2.5)); const o = ki * 12; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = now + (X.delay || 0); a[o + 4] = vx; a[o + 5] = vy; a[o + 6] = vz; a[o + 7] = t + (stay || 2.5); a[o + 8] = size; a[o + 9] = t; a[o + 10] = 3 + Math.random() * 6; a[o + 11] = Math.random(); if (ki < dirty.k0) dirty.k0 = ki; if (ki > dirty.k1) dirty.k1 = ki; if (++ki >= KN) ki = 0; return t; };
 
   function seg(ax, ay, az, bx, by, bz, w, w1, birth, life, kind, r, g, b, e0, e1) {
-    const a = R.array; let o = ri * 60; const tx = bx - ax, ty = by - ay, tz = bz - az, l = Math.hypot(tx, ty, tz) || 1; for (let k = 0; k < 4; k++) { const en = k > 1; a[o] = en ? bx : ax; a[o + 1] = en ? by : ay; a[o + 2] = en ? bz : az; a[o + 3] = tx / l; a[o + 4] = ty / l; a[o + 5] = tz / l; a[o + 6] = k & 1 ? 1 : -1; a[o + 7] = birth; a[o + 8] = life; a[o + 9] = en ? w1 : w; a[o + 10] = kind; a[o + 11] = r; a[o + 12] = g; a[o + 13] = b; a[o + 14] = en ? e1 : e0; o += 15; }
+    ri = take(PR, ri, birth + life); const a = R.array; let o = ri * 60; const tx = bx - ax, ty = by - ay, tz = bz - az, l = Math.hypot(tx, ty, tz) || 1; for (let k = 0; k < 4; k++) { const en = k > 1; a[o] = en ? bx : ax; a[o + 1] = en ? by : ay; a[o + 2] = en ? bz : az; a[o + 3] = tx / l; a[o + 4] = ty / l; a[o + 5] = tz / l; a[o + 6] = k & 1 ? 1 : -1; a[o + 7] = birth; a[o + 8] = life; a[o + 9] = en ? w1 : w; a[o + 10] = kind; a[o + 11] = r; a[o + 12] = g; a[o + 13] = b; a[o + 14] = en ? e1 : e0; o += 15; }
     if (ri < dirty.r0) dirty.r0 = ri; if (ri > dirty.r1) dirty.r1 = ri; if (++ri >= NR) ri = 0;
   }
   X.seg = (ax, ay, az, bx, by, bz, w, life, r, g, b) => { if (X.ready) seg(ax, ay, az, bx, by, bz, w, w, now, life, 0, r, g, b, 1, 1); };
@@ -96,9 +100,9 @@
     let b = a + n; if (buf.clearUpdateRanges) { for (const r of buf.updateRanges) { a = Math.min(a, r.start); b = Math.max(b, r.start + r.count); } buf.clearUpdateRanges(); buf.addUpdateRange(a, b - a); }
     else if (buf.updateRange) { const r = buf.updateRange; if (r.count > 0) { a = Math.min(a, r.offset); b = Math.max(b, r.offset + r.count); } r.offset = a; r.count = b - a; } buf.needsUpdate = true;
   };
-  X.begin = function () { now = K.U.vTime.value; };
+  X.begin = function () { now = K.U.vTime.value; if (!X.ready) return; pm.geometry.instanceCount = shrink(PP); pm.visible = PP.top > 0; const k = shrink(PR); rm.geometry.setDrawRange(0, k * 6); rm.visible = k > 0; if (km.isInstancedMesh) km.count = shrink(PK); else km.geometry.instanceCount = shrink(PK); km.visible = PK.top > 0; };
   /** Send what was started this frame. */
-  X.flush = function () { if (!X.ready) return; const d = dirty; if (d.p1 >= 0) range(P, d.p0 * FL, (d.p1 - d.p0 + 1) * FL); if (d.r1 >= 0) range(R, d.r0 * 60, (d.r1 - d.r0 + 1) * 60); if (d.k1 >= 0) range(KB, d.k0 * 12, (d.k1 - d.k0 + 1) * 12); d.p0 = d.r0 = d.k0 = 1e9; d.p1 = d.r1 = d.k1 = -1; };
+  X.flush = function () { if (!X.ready) return; if (PP.top > 0) { pm.visible = true; pm.geometry.instanceCount = PP.top; } if (PR.top > 0) { rm.visible = true; rm.geometry.setDrawRange(0, PR.top * 6); } if (PK.top > 0) { km.visible = true; if (km.isInstancedMesh) km.count = PK.top; else km.geometry.instanceCount = PK.top; } const d = dirty; if (d.p1 >= 0) range(P, d.p0 * FL, (d.p1 - d.p0 + 1) * FL); if (d.r1 >= 0) range(R, d.r0 * 60, (d.r1 - d.r0 + 1) * 60); if (d.k1 >= 0) range(KB, d.k0 * 12, (d.k1 - d.k0 + 1) * 12); d.p0 = d.r0 = d.k0 = 1e9; d.p1 = d.r1 = d.k1 = -1; };
 
   /* ---- light thrown on the surroundings: the strongest four of the moment ---- */
   const GL = []; for (let i = 0; i < 14; i++) GL.push({ x: 0, y: 0, z: 0, rad: 1, r: 0, g: 0, b: 0, t: 1, T: 1, on: false, hold: false });
@@ -108,5 +112,5 @@
     best[0] = best[1] = best[2] = best[3] = null; const p = cam.position; for (const q of GL) { if (!q.on) continue; q.t += dt; if (q.hold) q.k = Math.min(1, q.k + dt * 3); else { q.k = 1 - q.t / q.T; if (q.k <= 0) { q.on = false; continue; } } q.sc = ((q.r + q.g + q.b) * q.k * q.rad) / (300 + Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z)); for (let i = 0; i < 4; i++) if (!best[i] || q.sc > best[i].sc) { for (let j = 3; j > i; j--) best[j] = best[j - 1]; best[i] = q; break; } }
     const A = K.U.vGlowP.value, B = K.U.vGlowC.value; for (let i = 0; i < 4; i++) { const q = best[i]; if (q) { A[i].set(q.x, q.y, q.z, q.rad); B[i].set(q.r * q.k, q.g * q.k, q.b * q.k); } else { A[i].set(0, -1e5, 0, 1); B[i].set(0, 0, 0); } }
   };
-  X.wrap = function () { P.array.fill(-1e5); R.array.fill(-1e5); KB.array.fill(-1e5); range(P, 0, P.array.length); range(R, 0, R.array.length); range(KB, 0, KB.array.length); };
+  X.wrap = function () { for (const q of [PP, PR, PK]) { q.end.fill(0); q.top = 0; } P.array.fill(-1e5); R.array.fill(-1e5); KB.array.fill(-1e5); range(P, 0, P.array.length); range(R, 0, R.array.length); range(KB, 0, KB.array.length); };
 })(window.RJ);

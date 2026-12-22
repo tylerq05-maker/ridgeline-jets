@@ -149,7 +149,7 @@
   }
 
   /* ---- each frame ---- */
-  const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(); let D0 = 420, D1 = 1500, D2 = 5200, tick = 0;
+  const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(); let D0 = 330, D1 = 950, D2 = 5000, tick = 0;
   function show(a, cam, dt) {
     const p = cam.position, dx = a.x - p.x, dy = a.y + 9 - p.y, dz = a.z - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) * L.zoom; if (a.hide || d > D2) { a.tier = 3; return; } sph.center.set(a.x, a.y + 9, a.z); sph.radius = 26; if (!fr.intersectsSphere(sph)) { a.tier = 3; return; } const tier = d < D0 ? 0 : d < D1 ? 1 : 2, was = a.tier; a.tier = tier; if (a.hill && a.leg <= RUN) a.y = G.landH(a.x, a.z);
     // stride phase follows the ground covered, so feet do not slide

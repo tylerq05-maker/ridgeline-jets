@@ -76,7 +76,7 @@
 
   /* ---- a cast and its moves ---- */
   const HERO = L.FIG * 1.28;
-  function troupe(o, id, clan, n, more) { const l = []; for (let i = 0; i < n; i++) l.push(L.clan(clan, Object.assign({ x: o.x, z: o.z, y: o.y, role: "cast", busy: id, scale: HERO * (i ? rnd(0.95, 1.03) : 1.1), clip: C.idle }, more))); return l; }
+  function troupe(o, id, clan, n, more) { const l = []; const R = id === "lake" ? 430 : 70, a0 = clan * 2.1 + n; for (let i = 0; i < n; i++) { const a = a0 + i * 0.16, x = o.x + Math.sin(a) * R, z = o.z + Math.cos(a) * R; l.push(L.clan(clan, Object.assign({ x, z, y: o.y, role: "cast", busy: id, scale: HERO * (i ? rnd(0.95, 1.03) : 1.1), clip: C.idle }, more))); } return l; }
   const face = (l, p) => { for (const a of l) L.faceTo(a, p); }, all = (l, c, lag) => { for (const a of l) { L.hold(a, 60, c); a.ct = now + (lag ? Math.random() * lag : 0); } };
   const leapTo = (a, x, z, y, then, o) => { L.leap(a, x, y == null ? a.y : y, z, Object.assign({ flip: chance(0.4) ? 1 : 0 }, o)); a.landing = true; a.after = then || C.guard; };
   const runTo = (a, x, z, then, v) => { L.run(a, x, a.y, z, v || 66); a.after = then || C.guard; };

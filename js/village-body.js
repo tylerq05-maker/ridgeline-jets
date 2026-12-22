@@ -10,7 +10,7 @@
   const MAIN = 0, ACC = 1, SKIN = 2, HAIR = 3, DARK = 4, STEEL = 5, PALE = 6, STRAW = 7;
   // bones: 0 hips 1 chest 2 head 3,4 left arm 5,6 right arm 7,8 left leg 9,10 right leg 11 scarf 12 front skirt 13 back skirt 14 right-hand weapon 15 back
   function body(kind, lod) {
-    const P = [], N = [], A = [], I = [], seg = lod === 0 ? 8 : lod === 1 ? 5 : 4, on = (l) => lod <= l;
+    const P = [], N = [], A = [], I = [], seg = lod === 0 ? 8 : lod === 1 ? 5 : 3, on = (l) => lod <= l;
     /** Rings [x, y, z, rx, rz] joined into a closed limb. */
     const limb = (bone, slot, rings, o) => { o = o || {}; const n = o.n || seg, st = P.length / 3; rings.forEach((r, j) => { const p = rings[Math.max(0, j - 1)], q = rings[Math.min(rings.length - 1, j + 1)], dy = q[1] - p[1] || 1e-3, sl = -((q[3] + q[4]) - (p[3] + p[4])) / 2 / dy; for (let k = 0; k < n; k++) { const a = ((k + 0.5) / n) * TAU, c = Math.cos(a), s = Math.sin(a), l = Math.hypot(c, s, sl); P.push(r[0] + s * r[3], r[1], r[2] + c * r[4]); N.push(s / l, (sl * Math.sign(dy) * Math.sign(dy)) / l, c / l); A.push(bone, slot); } }); const up = rings[rings.length - 1][1] > rings[0][1]; for (let j = 0; j < rings.length - 1; j++) for (let k = 0; k < n; k++) { const a = st + j * n + k, b = st + j * n + ((k + 1) % n), c = a + n, d = b + n; if (up) I.push(a, b, d, a, d, c); else I.push(a, d, b, a, c, d); } for (const e of [0, rings.length - 1]) { if (o.open) break; const r = rings[e], m = P.length / 3, top = (e === 0) !== up; P.push(r[0], r[1], r[2]); N.push(0, top ? 1 : -1, 0); A.push(bone, slot); for (let k = 0; k < n; k++) { const a = st + e * n + k, b = st + e * n + ((k + 1) % n); if (top) I.push(m, a, b); else I.push(m, b, a); } } };
     /** Flat cloth panel, seen from both sides. */
