@@ -197,6 +197,7 @@
       rep("lights_fragment_end", "#include <lights_fragment_end>\n{ vec3 wN = inverseTransformDirection(normal, viewMatrix);\n" + (cs ? "float cS = rjCloudShadow(vWp); reflectedLight.directDiffuse *= cS; reflectedLight.directSpecular *= cS;\n" : "") +
         (o.fsShade || "") + "reflectedLight.indirectDiffuse *= " + (o.fill || 1.45).toFixed(2) + ";\nreflectedLight.indirectDiffuse += diffuseColor.rgb * (vGlow(vWp, wN) + vLamp(vWp)); }");
       if (o.fsAO) rep("aomap_fragment", "#include <aomap_fragment>\n" + o.fsAO);
+      if (o.fsEnd) f = f.replace("#include <dithering_fragment>", "#include <dithering_fragment>\n" + o.fsEnd);
       if (o.fsOut) { const c = RJ.OUT_CHUNK || "#include <output_fragment>"; f = f.replace(c, o.fsOut + "\n" + c); }
       sh.vertexShader = v; sh.fragmentShader = f;
     };
