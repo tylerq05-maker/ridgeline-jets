@@ -117,14 +117,15 @@
   }
   function townUpdate(cam, dt) {
     const p = cam.position, D = Math.hypot(p.x - site.x, p.z - site.z), o = T.group; o.visible = D < 60000; if (!o.visible) return; if (RJ.state && RJ.state.paused) dt = 0;
-    const W = RJ.world, k = K(), r = RJ.view && RJ.view.renderer; tt += dt; k.U.vTime.value = tt % 3600; light();
+    const W = RJ.world, k = K(), r = RJ.view && RJ.view.renderer; tt += dt; k.U.vTime.value = tt % 10800; light();
     if (r && W.lightDir && D < 30000) { _d.copy(W.lightDir); RJ.vtown.shadow(r, _d, W.night ? 0.45 : 0.86); }
     RJ.vwoods.update(cam); RJ.vtown.update(cam); for (const n of later) if (RJ[n] && RJ[n].update) RJ[n].update(cam, dt, D);
     if (RJ.vfx && RJ.vfx.ready) { RJ.vfx.lights(cam, dt); RJ.vfx.flush(); }
   }
   addEventListener("webglcontextrestored", () => { if (RJ.vtown) RJ.vtown.forceShadow(); }, true);
   /** Test hooks: run the village's people and battles without drawing. */
-  V.lifeSim = (sec, step, cam) => { if (!T.built) return null; const st = step || 0.05; for (let t = 0; t < sec; t += st) { tt += st; K().U.vTime.value = tt % 3600; for (const n of later) if (RJ[n] && RJ[n].update) RJ[n].update(cam || RJ.camera, st, 0); if (RJ.vfx && RJ.vfx.ready) { RJ.vfx.lights(cam || RJ.camera, st); RJ.vfx.flush(); } } return V.lifeReport(); };
+  V.setClock = (t) => { tt = t; };
+  V.lifeSim = (sec, step, cam) => { if (!T.built) return null; const st = step || 0.05; for (let t = 0; t < sec; t += st) { tt += st; K().U.vTime.value = tt % 10800; for (const n of later) if (RJ[n] && RJ[n].update) RJ[n].update(cam || RJ.camera, st, 0); if (RJ.vfx && RJ.vfx.ready) { RJ.vfx.lights(cam || RJ.camera, st); RJ.vfx.flush(); } } return V.lifeReport(); };
   V.lifeCast = (kind, who) => (RJ.vbattle && RJ.vbattle.cast ? RJ.vbattle.cast(kind, who) : null);
   V.lifeReport = () => (RJ.vlife && RJ.vlife.report ? RJ.vlife.report() : null);
   V.landH = (x, z) => (site && T.built ? G().landH(x, z) : 0);

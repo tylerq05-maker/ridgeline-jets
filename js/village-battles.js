@@ -223,7 +223,9 @@
   };
   let last = 0;
   V.update = function (cam, dt) {
-    if (!V.ready) return; const n = K.U.vTime.value; if (n < last) { for (const s of V.shows) s.t -= last - n; for (const e of SL) if (e.on) { e.t0 -= last - n; if (e.gone) e.gone -= last - n; } for (const e of shots) if (e.on) e.t0 -= last - n; } last = now = n; if (dt <= 0) return; const p = cam.position;
+    if (!V.ready) return; const n = K.U.vTime.value; if (n < last) { // the clock starts over (every three hours): the shows do too
+      now = n; V.cast(V.solo || ""); for (const w of V.shows) { w.it = null; w.t = n; } for (const e of SL) e.on = false; for (const e of shots) e.on = false; for (const a of L.cast) a.at = 0;
+    } last = now = n; if (dt <= 0) return; const p = cam.position;
     for (const s of V.shows) { const d = Math.hypot(s.o.x - p.x, s.o.y - p.y, s.o.z - p.z); s.d = d; if (d > s.reach && !V.solo) { if (s.t < now) s.t = now; continue; } if (V.solo && V.solo !== s.id) continue; if (!s.it) { s.it = s.gen(s.o); s.t = now + s.wait; } let g = 0; while (s.t <= now && g++ < 4) { let r; try { r = s.it.next(); } catch (e) { if (!V.err) console.warn("village battle " + s.id, e && e.stack); V.err = s.id; s.it = null; s.t = now + 5; break; } if (r.done) { s.it = null; s.t = now + 6; break; } s.t += r.value; if (now - s.t > 0.4) s.t = now; } }
     runShots(dt); runSlabs(); for (const e of shells) if (e.on) { e.t += dt; const u = e.t / e.T; if (u >= 1) { e.on = false; e.m.visible = false; } else { e.u.uR.value = e.r0 + (e.r1 - e.r0) * (1 - (1 - u) * (1 - u)); e.u.uA.value = 0.42 * (1 - u) * (1 - u); } }
   };
