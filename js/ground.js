@@ -194,13 +194,17 @@
     "  float e = forest * 1.12 - 0.06 - (nA.r * 0.5 + nB.g * 0.5) + (a3 - 0.5) * 0.07;",
     "  float riv = 1.0 - smoothstep(1.6, 3.4, abs(vAux.x) + (nC.g - 0.5) * 1.8); riv *= step(6.0, vAux.y) * (1.0 - smoothstep(0.3, 0.6, dry)) * (1.0 - spec) * (1.0 - smoothstep(700.0, 1400.0, P.y));",
     "  float wo = max(max(smoothstep(-0.02, 0.03, e) * step(0.01, forest), hedge), riv * smoothstep(0.35, 0.6, nC.r + nB.b * 0.4));",
-    "  c *= 1.0 - 0.38 * smoothstep(-0.07, 0.0, e) * step(0.01, forest);",
+    "  c *= 1.0 - 0.38 * smoothstep(100.0, 500.0, D) * smoothstep(-0.07, 0.0, e) * step(0.01, forest);",
     "  if (wo > 0.0) {",
     "    vec4 k = texture2D(gCanopy, p / 640.0 + nA.zw * 0.5); vec2 kn = k.rg * 2.0 - 1.0;",
     "    float cold = clamp(smoothstep(250.0, 900.0, P.y) + (nB.b - 0.5) * 0.9, 0.0, 1.0);",
     "    vec3 t = mix(mix(vec3(0.195, 0.265, 0.115), vec3(0.290, 0.330, 0.140), k.a), mix(vec3(0.115, 0.180, 0.115), vec3(0.175, 0.225, 0.130), k.a), cold);",
     "    t = mix(t, vec3(0.375, 0.330, 0.140), smoothstep(0.86, 0.97, k.a) * (1.0 - cold) * 0.6);",
     "    t *= (0.42 + 0.95 * k.b) * (0.86 + 0.28 * nB.r);",
+    // among the trees themselves: leaf litter and moss, not the crowns seen from the air
+    "#ifndef RJ_FAR",
+    "    float fl = 1.0 - smoothstep(160.0, 620.0, D); if (fl > 0.0) { vec3 lf = mix(vec3(0.395, 0.320, 0.215), vec3(0.275, 0.345, 0.150), smoothstep(0.35, 0.7, a3 * 0.6 + a4 * 0.4)) * (0.82 + 0.3 * a4); t = mix(t, lf, fl * (1.0 - hedge * 0.6)); kn *= 1.0 - fl; }",
+    "#endif",
     "    c = mix(c, t, wo); dN.xz = mix(dN.xz, dN.xz * 0.5 + kn * mix(0.95, 0.75, farK), wo); }",
     // rock: slope, spurs and height, broken along the relief's own ridges
     "  float rt = slP + rockV * 0.13 * (1.0 - farm) + (rl.b - 0.5) * 0.10 + (a3 - 0.5) * 0.07 - wo * 0.05;",
@@ -209,7 +213,7 @@
     "  vec3 rn3 = vec3(0.0);",
     "  if (rock > 0.0) {",
     "    float hx = P.y + (nB.r - 0.5) * 90.0 + (nC.b - 0.5) * 16.0, st = texture2D(gNoise, vec2(hx / 610.0, 0.37)).g, st2 = texture2D(gNoise, vec2(hx / 118.0, 0.11)).b;",
-    "    vec3 q = mix(vec3(0.330, 0.320, 0.310), vec3(0.480, 0.450, 0.405), st);",
+    "    vec3 q = mix(vec3(0.430, 0.418, 0.402), vec3(0.590, 0.556, 0.505), st);",
     "    q = mix(q, mix(vec3(0.545, 0.330, 0.215), vec3(0.730, 0.560, 0.400), smoothstep(0.25, 0.8, st)), smoothstep(0.28, 0.5, dry));",
     "    q *= 0.84 + 0.32 * mix(0.5, st2, mid) * (0.6 + 0.8 * a1);",
     "    float cr = 0.5;",
@@ -249,7 +253,7 @@
     "#endif",
     // far water: rivers follow the signed distance to the river line, the coast follows the true height
     "#ifdef RJ_FAR",
-    "  wat = max(1.0 - smoothstep(0.75, 1.25, abs(vAux.x)), 1.0 - smoothstep(-3.0, 1.5, vAux.y)); ",
+    "  float rvE = fwidth(vAux.x); wat = max((1.0 - smoothstep(0.75 - rvE * 0.5, 1.25 + rvE * 0.5, abs(vAux.x))) * min(1.0, 0.8 / max(rvE, 0.001)), 1.0 - smoothstep(-3.0, 1.5, vAux.y)); ",
     "#endif",
     "  return c;",
     "}"
@@ -270,7 +274,7 @@
         .replace("#include <color_fragment>", "vec3 rjN0 = normalize(vWN), rjDN; float rjGl, rjWat; diffuseColor.rgb = rjGround(vWP, rjN0, vVD, vColor.rgb, rjDN, rjGl, rjWat);" + (RJ.sat ? "\ndiffuseColor.rgb = rjSat(diffuseColor.rgb, vWP.xz);" : ""))
         .replace("#include <specularmap_fragment>", "float specularStrength = rjGl;")
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(rjN0 + rjDN, 0.0)).xyz);")
-        .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vShade.x; reflectedLight.directSpecular *= vShade.x; reflectedLight.indirectDiffuse *= vShade.y * 1.3;\n" + (o.giant || ""));
+        .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vShade.x; reflectedLight.directSpecular *= vShade.x; reflectedLight.indirectDiffuse *= vShade.y * 2.3;\n" + (o.giant || ""));
       if (o.giant) Object.assign(sh.uniforms, { rjGA: W.giant.a, rjGB: W.giant.b, rjGN: W.giant.n, rjGOn: W.giant.on, rjGSun: W.giant.sun });
       if (RJ.sat) RJ.sat.attach(sh.uniforms);
       if (o.clouds) W.addCloudShadows(sh, "vWP");
@@ -280,7 +284,7 @@
   };
   /** Far terrain: the same surface and light as the near chunks (uniforms shared with W.farMat), drawn by the backdrop camera. */
   G.farMaterial = function (W, o) {
-    const u = Object.assign({}, W.farMat.uniforms, { hole: { value: 0 }, rim: { value: 1e9 }, deepC: W.waterMat ? W.waterMat.uniforms.deep : { value: new THREE.Color(0.03, 0.11, 0.16) }, skyC: W.skyMat ? W.skyMat.uniforms.top : { value: new THREE.Color(0.3, 0.5, 0.8) } }, W.cloudShadowU);
+    const u = Object.assign({}, W.farMat.uniforms, { hole: { value: 0 }, rim: { value: 1e9 }, deepC: W.waterMat ? W.waterMat.uniforms.deep : { value: new THREE.Color(0.03, 0.11, 0.16) }, skyC: W.skyMat ? W.skyMat.uniforms.top : { value: new THREE.Color(0.3, 0.5, 0.8) } }, W.cloudShadowU, W.waterU);
     G.attach(u); if (RJ.sat) RJ.sat.attach(u);
     return new THREE.ShaderMaterial({
       uniforms: u, vertexColors: true, defines: Object.assign({ RJ_FAR: "" }, o.low ? { RJ_GLOW: "" } : {}), extensions: { derivatives: true, shaderTextureLOD: true },
@@ -291,14 +295,14 @@
         "uniform vec3 fogSunDir; uniform vec3 fogSunCol; uniform vec4 fogParams;",
         "varying float vVis; varying vec3 vC; varying vec3 vN; varying vec3 vW;",
         RJ.sat ? RJ.sat.GLSL : "vec3 rjSat(vec3 b, vec2 p) { return b; }",
-        W.GLSL_CLOUDSHADOW, G.GLSL,
+        W.GLSL_CLOUDSHADOW, G.GLSL, W.GLSL_SEA,
         "void main(){",
         "  float hd = length(vW.xz - cameraPosition.xz); if (hd < hole || hd > rim) discard;",
         "  vec3 D = vW - cameraPosition; float L = length(D); vec3 V = D / L, n0 = normalize(vN), dN; float gl, wat;",
         "  vec3 alb = rjSat(rjGround(vW, n0, L, vC, dN, gl, wat), vW.xz); vec3 n = normalize(n0 + dN);",
         "  vec3 sunL = sunCol * vVis * rjCloudShadow(vW);",
         "  vec3 col = alb * (sunL * max(dot(n, sunDir), 0.0) + mix(gndAmb, skyAmb, n.y * 0.5 + 0.5));",
-        "  if (wat > 0.0) { float fr = 0.03 + 0.85 * pow(1.0 - max(-V.y, 0.0), 5.0); vec3 R = reflect(V, vec3(0.0, 1.0, 0.0)); vec3 wc = mix(deepC, mix(fogCol, skyC, sqrt(max(R.y, 0.0))), fr) + sunL * pow(max(dot(R, sunDir), 0.0), 90.0) * 0.8; col = mix(col, wc, wat); }",
+        "  if (wat > 0.0) { vec3 N, R; float fr; vec3 wc = rjSea(vW, -V, L, rjWaves(vW.xz, 1.0), 1.0, deepC * (0.35 + 0.65 * clamp(length(sunCol) * 0.7, 0.0, 1.0)), sunL, sunDir, N, R, fr); col = mix(col, wc, wat); }",
         "  gl_FragColor = vec4(rjFogMix(col, D, L, fogCol), 1.0);",
         "}"
       ].join("\n").replace("void main(){", (W.GLSL_FOGFAR || "") + "\nvoid main(){")

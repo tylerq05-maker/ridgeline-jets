@@ -37,6 +37,7 @@ async function boot(url, o = {}) {
         for (let i = 0; i < 400; i++) { W.update(i < 3 ? 0.016 : 0.0001, cam, f, new THREE.Vector3(0, 0, -200), y - g); if (RJ.lighting) RJ.lighting.update(0.016); const left = W.pending.size + W.ready.length; if (i > 6 && !left && !W.far.pending && !W.far2.pending && !(W.farB && (W.farB.pending || !W.farB.center))) break; await nap(60); }
         if (RJ.sat) { RJ.sat.update(1, f); }
         for (let i = 0; i < 12; i++) if (RJ.nearfield) RJ.nearfield.update(0.016, cam, f, new THREE.Vector3());
+        if (W.hazeStandIns) for (let i = 0; i < 30; i++) W.hazeStandIns(9);
         if (V.after) V.after(v);
       },
       frame(n) { for (let i = 0; i < (n || 1); i++) { W.renderReflection(RJ.renderer, RJ.camera); RJ.post.render(RJ.scene, RJ.camera, null, W.grade, 0.0001, { world: true }); } },

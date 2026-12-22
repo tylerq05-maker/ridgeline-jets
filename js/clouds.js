@@ -454,6 +454,32 @@
     } catch (e) { console.warn("Volumetric clouds unavailable", e); C.ok = false; }
   };
 
+  /* ---------------- cumulus atlas for the billboard clouds (Low quality) ----------------
+   * Four cumulus shapes seen from the side (top row) and from above (bottom row), marched once out of the same noise.
+   * RGB = how much light reaches the visible surface from the right, the left and above in the picture; A = cover. */
+  C.puffAtlas = function (renderer) {
+    if (C.atlas || !C.shapeTex) return C.atlas ? C.atlas.texture : null;
+    const S = 256, rt = new THREE.WebGLRenderTarget(S * 4, S * 2, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false });
+    rt.texture.generateMipmaps = false;
+    const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tS: { value: C.shapeTex }, tD: { value: C.detailTex }, cell: { value: new THREE.Vector2() } },
+      vertexShader: "varying vec2 vU; void main(){ vU = (uv * 2.0 - 1.0) * 1.14; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: ["precision highp sampler3D; uniform sampler3D tS; uniform sampler3D tD; uniform vec2 cell; varying vec2 vU;",
+        "vec3 h3(float n){ return fract(sin(vec3(n, n + 1.7, n + 3.1) * 12.9898) * 43758.5453); }",
+        "float dn(vec3 p, bool fine){ float s = -1.0; for (int i = 0; i < 9; i++) { vec3 h = h3(cell.x * 17.0 + float(i) * 5.3); float a = h.x * 6.283, q = i == 0 ? 0.0 : 0.22 + 0.36 * h.y, rr = i == 0 ? 0.46 : 0.20 + 0.20 * h.z; vec3 c = vec3(cos(a) * q, -0.42 + rr * 0.55 + (i == 0 ? 0.10 : 0.22 * h.y * (1.0 - q)), sin(a) * q); s = max(s, 1.3 * (1.0 - length((p - c) * vec3(1.0, 1.05, 1.0)) / (rr * 1.18))); }",
+        "  if (s <= 0.0) return 0.0; s -= (1.0 - texture(tS, p * 0.55 + cell.x * 0.37).r) * 0.62 + (fine ? 1.0 - texture(tD, p * 1.1 + 0.2).r * 0.6 - texture(tD, p * 2.9).r * 0.4 : 0.5) * 0.46;",
+        "  return clamp(s * 7.0, 0.0, 1.0) * smoothstep(-0.44, -0.36, p.y); }",
+        "float lt(vec3 p, vec3 l){ float o = 0.0, d = 0.035; for (int k = 0; k < 5; k++) { p += l * d; o += dn(p, k < 1) * d; d *= 1.7; } return exp(-o * 9.0) * 0.72 + exp(-o * 2.2) * 0.28; }",
+        "void main(){ vec3 r = vec3(1.0, 0.0, 0.0), u = cell.y > 0.5 ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0), f = cell.y > 0.5 ? vec3(0.0, -1.0, 0.0) : vec3(0.0, 0.0, -1.0);",
+        "  vec3 o = r * vU.x + u * vU.y - f; float T = 1.0; vec3 c = vec3(0.0); const float N = 44.0;",
+        "  for (float i = 0.0; i < N; i++) { vec3 p = o + f * ((i + 0.5) * 2.0 / N); float d = dn(p, true); if (d <= 0.003) continue; float a = 1.0 - exp(-d * 1.3); c += T * a * vec3(lt(p, r), lt(p, -r), lt(p, u)); T *= 1.0 - a; if (T < 0.02) break; }",
+        "  float al = 1.0 - T; gl_FragColor = vec4(al > 0.001 ? c / al : vec3(0.7), smoothstep(0.02, 0.98, al)); }"].join("\n") });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), sc = new THREE.Scene(); q.frustumCulled = false; sc.add(q);
+    const prev = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false; rt.scissorTest = true;
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) { if (i + j * 4 === 7) rt.texture.generateMipmaps = true; rt.viewport.set(i * S, j * S, S, S); rt.scissor.set(i * S, j * S, S, S); m.uniforms.cell.value.set(i, j); renderer.setRenderTarget(rt); renderer.render(sc, C.qCam); }
+    renderer.setRenderTarget(prev); renderer.autoClear = ac; m.dispose(); q.geometry.dispose();
+    C.atlas = rt; return rt.texture;
+  };
+
   /** Quality tiers: render-target scale/cap, march iterations (coarse probes + fine samples), fine step = clamp(t * lodk, minStep, 900 m). */
   const QUAL = {
     low: null,
@@ -630,6 +656,7 @@
     U.sunDir.value.copy(W.lightDir || W.sunDir);
     const sunUp = W.night ? 0.9 : RJ.smooth(-5, 4, W.sunElev);
     U.sunCol.value.copy(W.sun.color).multiplyScalar((W.sunIntensity || 1) * 1.05 * sunUp + 0.02);
+    if (W.night) { const c = U.sunCol.value, l = (c.r + c.g + c.b) / 3; c.lerp(new THREE.Color(l * 0.92, l, l * 1.16), 0.7).multiplyScalar(1.25); }
     // daylight and twilight: the sun's colour where the clouds actually are (redder, and still shining
     // on the clouds for a few minutes after the ground below has gone into shadow)
     if (W.cloudSun && !W.night) {

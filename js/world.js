@@ -1173,6 +1173,31 @@
     const prev = renderer.getRenderTarget(), ac = renderer.autoClear, sm = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true;
     renderer.setRenderTarget(L.rt); renderer.render(L.sc, L.cam); renderer.setRenderTarget(prev); renderer.autoClear = ac; renderer.shadowMap.autoUpdate = sm;
   }
+  /** The far stand-ins of landmarks are flat, unfogged materials; on the backdrop layer they stood out as black cut-outs.
+   *  Give each the sun, the sky's light and the same haze as the terrain behind it (once per material). */
+  let hzT = 0;
+  function hazeStandIns(dt) {
+    if ((hzT -= dt) > 0) return; hzT = 0.8;
+    for (const c of W.scene.children) {
+      if (c.userData.rjHz) continue;
+      const deep = /:far$/.test(c.name), L = [];
+      if (deep) c.traverse((o) => L.push(o)); else if (c.children.length <= 14) L.push(c, ...c.children, ...[].concat(...c.children.map((k) => k.children)));
+      for (const o of L) {
+        const m = o.isMesh && o.material;
+        if (!m || o.layers.mask !== 1 << W.BACK || !m.isMeshBasicMaterial || m.fog || (m.transparent && !deep) || Object.prototype.hasOwnProperty.call(m, "onBeforeCompile")) continue;
+        c.userData.rjHz = true;
+        m.onBeforeCompile = (sh) => {
+          for (const k of ["sunDir", "sunCol", "skyAmb", "gndAmb", "fogCol", "fogSunDir", "fogSunCol", "fogParams", "fogB", "fogC"]) sh.uniforms[k] = W.farMat.uniforms[k];
+          sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRjW;").replace("#include <project_vertex>", "#include <project_vertex>\nvRjW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+          sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRjW; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 skyAmb; uniform vec3 gndAmb; uniform vec3 fogCol; uniform vec3 fogSunDir; uniform vec3 fogSunCol; uniform vec4 fogParams;\n" + W.GLSL_FOGFAR)
+            .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n{ vec3 D = vRjW - cameraPosition, n = normalize(cross(dFdx(vRjW), dFdy(vRjW))); if (dot(n, D) > 0.0) n = -n; gl_FragColor.rgb = rjFogMix(gl_FragColor.rgb * (sunCol * max(dot(n, sunDir), 0.0) + mix(gndAmb, skyAmb, n.y * 0.5 + 0.5)), D, length(D), fogCol); }");
+        };
+        m.customProgramCacheKey = () => "rjHazeFlat"; m.extensions = Object.assign(m.extensions || {}, { derivatives: true }); m.needsUpdate = true;
+      }
+      if (c.userData.rjHz) { if (RJ.warmUp) RJ.warmUp(c); if (deep) break; }
+    }
+  }
+  W.hazeStandIns = hazeStandIns;
   function initSky() {
     initSkyLut();
     W.skyMat = new THREE.ShaderMaterial({
@@ -1221,7 +1246,7 @@
         "    c += (vec3(0.26, 0.31, 0.44) * exp(-max(ma - 1.0, 0.0) * 0.28) * 0.7 + vec3(0.05, 0.07, 0.12) * pow(max(mc, 0.0), 6.0)) * night * (1.0 - gray * 0.7); }",
         // high clouds, lit by the same sky: cirrus streaks combed by the wind, and altocumulus fields with real gaps
         "  if (h > 0.0 && alt < 9500.0) {",
-        "    float lit = 0.35 + 0.65 * alive, rim = pow(s, 7.0); vec3 hc = mix(horizon, vec3(dot(horizon, vec3(0.3, 0.59, 0.11))), 0.35), glow = sunCol * vec3(1.0, 0.62, 0.40) * low * alive;",
+        "    float lit = 0.16 + 0.84 * alive, rim = pow(s, 7.0); vec3 hc = mix(horizon, vec3(dot(horizon, vec3(0.3, 0.59, 0.11))), 0.35), glow = sunCol * vec3(1.0, 0.62, 0.40) * low * alive;",
         "    if (cirrus > 0.01) {",
         "      vec2 uv = d.xz / (h + 0.09) * 0.115 + wind; vec4 a = texture2D(gNoise, uv * 0.55); vec2 k = vec2(uv.x * 0.94 + uv.y * 0.34, uv.y * 0.94 - uv.x * 0.34) + (a.gb - 0.5) * 0.05;",
         "      float b1 = texture2D(gNoise, k * vec2(0.55, 3.4)).b, b2 = texture2D(gNoise, k * vec2(1.7, 12.0) + 0.37).a, n = b1 * 0.62 + b2 * 0.38;",
@@ -1268,8 +1293,8 @@
     { e: -4, top: [0.04, 0.06, 0.15], hor: [0.32, 0.22, 0.32], sun: [1.0, 0.42, 0.25], si: 0.12, hs: [0.42, 0.42, 0.60], hg: [0.16, 0.14, 0.16], hi: 0.55 },
     { e: 1, top: [0.17, 0.22, 0.46], hor: [1.0, 0.50, 0.28], sun: [1.0, 0.50, 0.26], si: 0.7, hs: [0.62, 0.50, 0.56], hg: [0.25, 0.2, 0.2], hi: 0.5 },
     { e: 8, top: [0.21, 0.37, 0.72], hor: [0.98, 0.72, 0.52], sun: [1.0, 0.77, 0.55], si: 0.98, hs: [0.72, 0.72, 0.82], hg: [0.32, 0.3, 0.24], hi: 0.55 },
-    { e: 25, top: [0.19, 0.43, 0.84], hor: [0.72, 0.83, 0.93], sun: [1.0, 0.95, 0.87], si: 1.08, hs: [0.80, 0.88, 1.0], hg: [0.32, 0.34, 0.26], hi: 0.6 },
-    { e: 70, top: [0.14, 0.39, 0.85], hor: [0.68, 0.82, 0.95], sun: [1.0, 1.0, 0.97], si: 1.06, hs: [0.82, 0.9, 1.0], hg: [0.34, 0.36, 0.28], hi: 0.62 }
+    { e: 25, top: [0.19, 0.43, 0.84], hor: [0.72, 0.83, 0.93], sun: [1.0, 0.95, 0.87], si: 1.02, hs: [0.80, 0.88, 1.0], hg: [0.32, 0.34, 0.26], hi: 0.6 },
+    { e: 70, top: [0.14, 0.39, 0.85], hor: [0.68, 0.82, 0.95], sun: [1.0, 1.0, 0.97], si: 0.95, hs: [0.82, 0.9, 1.0], hg: [0.34, 0.36, 0.28], hi: 0.62 }
   ];
   W.TIMES = {
     dawn: { label: "Sunrise", e: 3.5, az: 95, haze: 1.6, hour: 5.35 },
@@ -1370,7 +1395,7 @@
     const hc = W.horizonColor, B = ATMO.fogB, C = ATMO.fogC;
     if (SKY.w <= 0) { W.baseFog.color.copy(hc); W.baseFogB = [0, 0, 0]; W.baseFogC = [0, 0, 0]; }
     else {
-      const S = SKY.S, a0 = Math.atan2(S[2], S[0]), el = -Math.acos(A_R0 / (A_R0 + Math.max(alt, 1))) + 0.012, at = (a) => W.skyColor(alt, [Math.cos(a0 + a) * Math.cos(el), Math.sin(el), Math.sin(a0 + a) * Math.cos(el)]);
+      const S = SKY.S, a0 = Math.atan2(S[2], S[0]), el = -Math.acos(A_R0 / (A_R0 + Math.max(alt, 1))) + 0.012, at = (a) => W.skyColor(alt, [Math.cos(a0 + a) * Math.cos(el), Math.sin(el), Math.sin(a0 + a) * Math.cos(el)]).map((v, k, c) => RJ.lerp(v, c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, 0.42 * RJ.smooth(9, -3, W.sunElev)));
       const f = at(0.35), m = at(Math.PI / 2), b = at(Math.PI), w = SKY.w, mean = [0, 1, 2].map((k) => m[k]), n = [hc.r, hc.g, hc.b];
       // fit c(x) = A + Bx + Cx² through the three directions
       W.baseFog.color.setRGB(...mean.map((v, k) => RJ.lerp(n[k], v, w)));
@@ -1442,7 +1467,7 @@
     W.sun.color.setRGB(...t.sun);
     W.sunIntensity = t.si * wx.sun * 1.05;
     W.sun.intensity = W.sunIntensity;
-    W.hemi.color.setRGB(...g(t.hs, gray)); W.hemi.groundColor.setRGB(...t.hg);
+    W.hemi.color.setRGB(...g(t.hs, gray)); W.hemi.groundColor.setRGB(...t.hg.map((v) => v * 1.6)); // sunlight bounced off the ground
     W.hemiIntensity = t.hi * (1 - wx.dark * 0.35) * (W.Q && W.Q.std ? 0.8 : 1);
     W.hemi.intensity = W.hemiIntensity;
     W.sunVisible = W.sunElev > -2;
@@ -1475,7 +1500,7 @@
     if (W.farMat) {
       const FU = W.farMat.uniforms;
       FU.sunDir.value.copy(W.lightDir); FU.sunCol.value.copy(W.sun.color).multiplyScalar(W.sunIntensity);
-      FU.skyAmb.value.copy(W.hemi.color).multiplyScalar(W.hemiIntensity * 1.3); FU.gndAmb.value.copy(W.hemi.groundColor).multiplyScalar(W.hemiIntensity * 1.3);
+      FU.skyAmb.value.copy(W.hemi.color).multiplyScalar(W.hemiIntensity * 2.3); FU.gndAmb.value.copy(W.hemi.groundColor).multiplyScalar(W.hemiIntensity * 2.3);
     }
     if (W.airbaseLights) W.airbaseLights.visible = W.sunElev < 12 || wx.dark > 0.3;
     // cloud shadow projection along the sun
@@ -1489,7 +1514,43 @@
   }
 
   /* ======================= WATER ======================= */
+  /** Tileable wave slopes: two sets of many small wave trains running roughly downwind (rg and ba). Mip levels flatten
+   *  them with distance, so the sea never aliases into stripes. */
+  function waveTex() {
+    const N = 256, d = new Uint8Array(N * N * 4), rnd = gen.mulberry32(909), sets = [];
+    for (let k = 0; k < 2; k++) {
+      const w = []; let e = 0;
+      for (let i = 0; i < 26; i++) { const f = 3 * Math.pow(k ? 9 : 6, i / 25), a = 0.62 + (rnd() - 0.5) * (1.2 + i * 0.05), fx = Math.round(Math.cos(a) * f), fy = Math.round(Math.sin(a) * f), m = Math.hypot(fx, fy) || 1, amp = Math.pow(m, -0.35); w.push([fx, fy, rnd() * 6.283, amp * fx / m, amp * fy / m]); e += amp * amp; }
+      sets.push([w, 1 / Math.sqrt(e / 2)]);
+    }
+    const T = new Float32Array(1024); for (let i = 0; i < 1024; i++) T[i] = Math.sin(i / 1024 * Math.PI * 2);
+    for (let k = 0; k < 2; k++) { const [w, n] = sets[k]; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      let gx = 0, gy = 0; for (const q of w) { const c = T[((q[0] * x + q[1] * y) * 4 + q[2] * 163) & 1023]; gx += q[3] * c; gy += q[4] * c; }
+      const o = (y * N + x) * 4 + k * 2; d[o] = RJ.clamp(127.5 + gx * n * 42, 0, 255); d[o + 1] = RJ.clamp(127.5 + gy * n * 42, 0, 255); } }
+    const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  }
+  // One sea for the water surfaces near the camera and for the water painted on the far terrain: wave slopes, the sky from
+  // the atmosphere table, and a sun path that spreads as unresolved waves turn into roughness.
+  function initSeaGLSL() {
+    const u = W.skyMat.uniforms;
+    W.waterU = { gWave: { value: waveTex() }, skyLut: u.skyLut, skyDip: u.skyDip, rjPhys: u.physW, rjGray: u.gray, rjDark: u.dark, rjSkyTop: u.top, rjSkyHor: u.horizon, rjTime: { value: 0 } };
+    W.GLSL_SEA = "uniform sampler2D gWave; uniform float rjPhys; uniform float rjGray; uniform float rjDark; uniform vec3 rjSkyTop; uniform vec3 rjSkyHor; uniform float rjTime;\n" + SKY_LOOK + [
+      "", "vec3 rjSkyR(vec3 d, vec3 sd){ vec3 c = mix(rjSkyHor, rjSkyTop, pow(max(d.y, 0.0), 0.5)); if (rjPhys > 0.001) { vec3 ph = skyLook(d, sd); ph = mix(ph, vec3(dot(ph, vec3(0.3, 0.59, 0.11))), rjGray) * (1.0 - rjDark * 0.45); c = mix(c, ph, rjPhys); } return c; }",
+      "vec2 rjWaves(vec2 p, float ss){ float t = rjTime;",
+      "  vec2 a = texture2D(gWave, p / 1270.0 - vec2(0.8, 0.58) * t * 0.0075).rg - 0.5, b = texture2D(gWave, vec2(p.x * 0.88 - p.y * 0.47, p.y * 0.88 + p.x * 0.47) / 283.0 - vec2(t * 0.020, t * 0.011)).ba - 0.5;",
+      "  vec2 c = texture2D(gWave, vec2(p.x * 0.82 + p.y * 0.57, p.y * 0.82 - p.x * 0.57) / 67.0 - vec2(t * 0.036, t * 0.05)).rg - 0.5, e = texture2D(gWave, p.yx / 19.0 - vec2(t * 0.07, -t * 0.06)).ba - 0.5;",
+      "  return (a * 0.16 + b * 0.24) * ss + c * 0.34 * mix(1.0, ss, 0.5) + e * 0.34; }",
+      // P point, V toward the eye, body water colour, sunL sunlight; N normal out
+      "vec3 rjSea(vec3 P, vec3 V, float dist, vec2 g, float calm, vec3 body, vec3 sunL, vec3 sd, out vec3 N, out vec3 R, out float fres){",
+      "  float fp = dist * 0.0013 / max(0.05, abs(V.y)), rough = clamp(log2(1.0 + fp * 1.6) * 0.17, 0.0, 1.0) * calm;",
+      "  N = normalize(vec3(-g.x * calm, 1.0, -g.y * calm)); float c = max(dot(V, N), 0.0); fres = 0.02 + 0.98 * pow(1.0 - c, 5.0) * mix(1.0, 0.62, rough);",
+      "  R = reflect(-V, N); R.y = abs(R.y) + rough * 0.16; R = normalize(R); vec3 sk = rjSkyR(R, sd);",
+      "  float ds = max(dot(R, sd), 0.0), lo = 1.0 - smoothstep(0.05, 0.6, sd.y); vec3 Rf = reflect(-V, vec3(0.0, 1.0, 0.0)); float az = max(dot(normalize(Rf.xz + 1e-5), normalize(sd.xz + 1e-5)), 0.0);",
+      "  float sp = pow(ds, mix(700.0, 90.0, rough)) * mix(5.0, 0.9, rough) + pow(max(dot(Rf, sd), 0.0), 18.0) * 0.16 + pow(az, 90.0) * lo * 0.22 * (0.4 + 0.6 * clamp(g.x * 9.0 + 0.5, 0.0, 1.0));",
+      "  return mix(body, sk, fres) + sunL * sp; }"].join("\n");
+  }
   function initWater() {
+    initSeaGLSL();
     W.waterMat = new THREE.ShaderMaterial({
       transparent: true, fog: true, depthWrite: true,
       uniforms: Object.assign(THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
@@ -1497,7 +1558,7 @@
         skyTop: { value: new THREE.Color(0.3, 0.5, 0.9) }, skyHor: { value: new THREE.Color(0.7, 0.8, 0.9) },
         deep: { value: new THREE.Color(0.02, 0.1, 0.16) }, shallow: { value: new THREE.Color(0.1, 0.38, 0.4) },
         reflTex: { value: null }, texMatrix: { value: new THREE.Matrix4() }, useRefl: { value: 0 }, reflY: { value: 0 }, rain: { value: 0 }, sea: { value: 1 }
-      }]), W.atmoUniforms(), { rjEnv: { value: null } }),
+      }]), W.atmoUniforms(), { rjEnv: { value: null } }, W.waterU),
       vertexShader: [
         "attribute vec2 winfo; varying vec3 vW; varying vec2 vInfo; varying vec4 vRefl; varying float vY0;", W.GLSL_CURVE,
         "uniform mat4 texMatrix; uniform float time; uniform float sea;",
@@ -1531,23 +1592,15 @@
         "}",
         "#include <cube_uv_reflection_fragment>",
         "#endif",
-        // each wave octave fades out once its wavelength nears the pixel footprint (no moiré rings far away)
-        "float rjFp = 0.0;",
-        "vec2 wave(vec2 p, vec2 d, float k, float a, float s){ float ph = dot(p, d) * k + time * s; return d * (a * k * cos(ph)) * (1.0 - smoothstep(0.35, 1.2, k * rjFp)); }",
-        "vec3 skyCol(vec3 d){ float h = max(d.y, 0.0); vec3 c = mix(skyHor, skyTop, pow(h, 0.5)); float s = max(dot(d, sunDir), 0.0); c += sunCol * (pow(s, 8.0) * 0.25 + pow(s, 80.0) * 0.6); return c; }",
+        W.GLSL_SEA,
         "void main(){",
         "  vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;",
         "  float att = 1.0 / (1.0 + dist / 2200.0);",
-        "  rjFp = dist * 0.0013 / max(0.08, abs(V.y));", // metres per pixel, stretched at grazing angles
-        "  vec2 p = vW.xz; vec2 g = vec2(0.0);",
+        "  float rjFp = dist * 0.0013 / max(0.08, abs(V.y));", // metres per pixel, stretched at grazing angles
+        "  vec2 p = vW.xz;",
         // swell scales with the sea state (wind); a storm sea is long, steep and streaked with foam
         "  float ss = sea * vInfo.y + (1.0 - vInfo.y);",
-        "  g += wave(p, vec2(0.80, 0.60), 0.018, 2.4, 0.85) * ss;",
-        "  g += wave(p, vec2(-0.55, 0.83), 0.031, 1.2, 1.1) * ss;",
-        "  g += wave(p, vec2(0.28, -0.96), 0.064, 0.55, 1.5) * mix(1.0, ss, 0.7);",
-        "  g += wave(p, vec2(-0.93, -0.36), 0.12, 0.26, 2.0) * att * mix(1.0, ss, 0.5);",
-        "  g += wave(p, vec2(0.60, -0.80), 0.25, 0.11, 2.8) * att;",
-        "  g += wave(p, vec2(0.97, 0.24), 0.52, 0.045, 3.9) * att * att;",
+        "  vec2 g = rjWaves(p, ss);",
         // rain: expanding rings in a grid of random cells, close to the camera only
         "  if (rain > 0.02 && dist < 600.0) {",
         "    vec2 c = floor(p * 0.6), f = fract(p * 0.6) - 0.5; float hs = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5);",
@@ -1555,32 +1608,26 @@
         "    g += f / max(d, 1e-3) * sin((d - r * 0.5) * 40.0) * exp(-abs(d - r * 0.5) * 18.0) * (1.0 - r) * rain * 0.35 * (1.0 - dist / 600.0) * step(hs, rain);",
         "  }",
         "  float calm = mix(1.0, 0.35, 1.0 - vInfo.y);",
-        "  vec3 N = normalize(vec3(-g.x * calm, 1.0, -g.y * calm));",
-        "  float fres = 0.02 + 0.98 * pow(1.0 - max(dot(V, N), 0.0), 5.0);",
-        "  vec3 R = reflect(-V, N); R.y = abs(R.y);",
-        "  vec3 refl = skyCol(R);",
+        "  float depth = vInfo.x; vec3 body = mix(shallow, deep, 1.0 - exp(-max(depth, 0.0) * 0.14)) * (0.35 + 0.65 * clamp(length(sunCol) * 0.7, 0.0, 1.0)), N, R; float fres, up = smoothstep(-0.02, 0.1, sunDir.y);",
+        "  vec3 col = rjSea(vW, V, dist, g, calm, body, sunCol * up, normalize(sunDir), N, R, fres), refl = col;",
         "#ifdef RJ_ENV_UV",
         "  { float dl = smoothstep(0.04, 0.3, sunDir.y); if (dl > 0.0 && dist < 9000.0) {",
-        "    vec3 eR = R; vec3 e1 = textureCubeUV(rjEnv, eR, 0.08).rgb, e2 = textureCubeUV(rjEnv, eR, 0.9).rgb;",
-        "    float k = clamp(dot(e1, vec3(0.333)) / max(dot(e2, vec3(0.333)), 1e-3), 0.55, 1.6);",
-        "    refl = mix(refl, refl * k, dl * (1.0 - smoothstep(4000.0, 9000.0, dist))); } }",
+        "    vec3 e1 = textureCubeUV(rjEnv, R, 0.08).rgb, e2 = textureCubeUV(rjEnv, R, 0.9).rgb; float k = clamp(dot(e1, vec3(0.333)) / max(dot(e2, vec3(0.333)), 1e-3), 0.6, 1.45);",
+        "    col *= 1.0 + (k - 1.0) * fres * dl * (1.0 - smoothstep(4000.0, 9000.0, dist)); } }",
         "#endif",
-        "  if (useRefl > 0.5 && abs(vY0 - reflY) < 1.6) { vec2 uv = vRefl.xy / vRefl.w + N.xz * 0.05 * att * mix(0.5, 1.0, vInfo.y); refl = mix(refl, texture2D(reflTex, uv).rgb, 0.9); }",
-        "  float depth = vInfo.x;",
-        "  vec3 body = mix(shallow, deep, smoothstep(0.0, 22.0, depth));",
-        "  float sd = max(dot(R, normalize(sunDir)), 0.0);",
-        "  float spec = pow(sd, 420.0) * 4.0 + pow(sd, 50.0) * 0.25;",
+        "  if (useRefl > 0.5 && abs(vY0 - reflY) < 1.6) { vec2 uv = vRefl.xy / vRefl.w + N.xz * 0.05 * att * mix(0.5, 1.0, vInfo.y); col = mix(col, mix(body, texture2D(reflTex, uv).rgb, fres), 0.85); }",
+        "  float spec = 0.0;",
         // sun glitter: individual wave facets flashing in a wide path toward the sun (cells sized to the pixel footprint)
         "  vec2 rjGc = floor(p / max(0.7, rjFp * 1.6)); float rjGh = rjH1(rjGc + floor(time * 7.0 + rjH1(rjGc) * 7.0) * 0.731);",
         "  spec += step(0.975, rjGh) * pow(max(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), normalize(sunDir)), 0.0), 22.0) * 3.0 * (1.0 - smoothstep(1500.0, 9000.0, dist));",
-        "  vec3 col = mix(body, refl, fres) + sunCol * spec * smoothstep(-0.02, 0.1, sunDir.y);",
+        "  col += sunCol * spec * up;",
         // shore foam: a churned band at the waterline plus breaking lines running in toward the beach, torn up by noise
         "  float rjN1 = rjVn(p * 0.07 + time * 0.04), rjN2 = rjVn(p * 0.33 - vec2(time * 0.09, time * 0.05)), rjN3 = rjVn(p * 1.3 + time * 0.2);",
         "  float rjSh = 1.0 - smoothstep(0.0, 1.8 + rjN1 * 1.6, depth);",
         "  float rjBr = smoothstep(0.62, 0.95, sin(depth * 1.9 - time * 1.5 + rjN1 * 5.0) * 0.5 + 0.5) * (1.0 - smoothstep(0.6, 5.5, depth)) * smoothstep(0.0, 0.35, depth);",
         "  float foam = max(rjSh * (0.5 + 0.5 * rjN2), rjBr * (0.35 + 0.65 * rjN2)) * (0.75 + 0.25 * rjN3) * mix(0.45, 1.0, vInfo.y) * (1.0 - smoothstep(2500.0, 8000.0, dist));",
-        "  foam += smoothstep(0.62, 0.9, length(g) * 0.9) * vInfo.y * att * 0.35;",
-        "  if (sea > 1.3) { float st = sin(dot(p, vec2(0.6, 0.8)) * 0.08 + sin(dot(p, vec2(-0.8, 0.6)) * 0.013) * 3.0); foam += smoothstep(0.75, 1.0, st) * smoothstep(1.3, 2.4, sea) * vInfo.y * 0.25 * smoothstep(0.4, 0.9, length(g)); }",
+        "  foam += smoothstep(0.62, 0.9, length(g) * 4.0) * vInfo.y * att * 0.35 * smoothstep(1.0, 1.8, sea);",
+        "  if (sea > 1.3) { float st = sin(dot(p, vec2(0.6, 0.8)) * 0.08 + sin(dot(p, vec2(-0.8, 0.6)) * 0.013) * 3.0); foam += smoothstep(0.75, 1.0, st) * smoothstep(1.3, 2.4, sea) * vInfo.y * 0.25 * smoothstep(0.08, 0.2, length(g)); }",
         "  col = mix(col, vec3(0.93, 0.95, 0.97) * (0.55 + 0.45 * length(sunCol)), clamp(foam, 0.0, 1.0) * 0.65);",
         "  float a = mix(clamp(depth * 0.3, 0.0, 1.0), 1.0, fres * 0.6);",
         "  a *= smoothstep(-0.3, 0.6, depth);",
@@ -1681,7 +1728,7 @@
   }
 
   /* ======================= CLOUDS ======================= */
-  W.FIELD = 34000;
+  W.FIELD = 60000;
   function cloudTexture() {
     const c = document.createElement("canvas"); c.width = c.height = 128;
     const g = c.getContext("2d");
@@ -1710,7 +1757,7 @@
       defines: wrap ? { WRAP: "" } : {},
       uniforms: Object.assign(THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
         map: { value: null }, camPos: { value: new THREE.Vector3() }, field: { value: W.FIELD }, wind: { value: new THREE.Vector2() },
-        lit: { value: new THREE.Color(1, 1, 1) }, shade: { value: new THREE.Color(0.6, 0.65, 0.72) }, ambTop: { value: new THREE.Color(0.4, 0.6, 0.9) },
+        lit: { value: new THREE.Color(1, 1, 1) }, shade: { value: new THREE.Color(0.6, 0.65, 0.72) }, ambTop: { value: new THREE.Color(0.4, 0.6, 0.9) }, atlas: { value: null }, split: { value: 1e9 },
         sunDir: { value: new THREE.Vector3(0, 1, 0) }, shadowPass: { value: 0 },
         holes: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }
       }]), W.atmoUniforms()),
@@ -1719,10 +1766,31 @@
         "uniform vec3 camPos; uniform float field; uniform vec2 wind; uniform vec3 sunDir; uniform vec4 holes[2];",
         "varying vec2 vUv; varying float vShade; varying float vAlpha; varying vec3 vSunQ; varying float vSide;",
         "#include <fog_pars_vertex>",
+        "#ifdef ATLAS",
+        "varying vec4 vCell; varying float vTop; varying vec3 vL; uniform float split;",
+        "#endif",
         "void main(){",
         "  vec3 c = offset; c.xz += wind;",
         "#ifdef WRAP",
         "  c.xz = camPos.xz + mod(c.xz - camPos.xz + field * 0.5, field) - field * 0.5;",
+        "#endif",
+        // whole cumulus from the atlas: info = width, shape + mirror, brightness, opacity; local.x = height / width
+        "#ifdef ATLAS",
+        "  { vec3 V = normalize(camPos - c), R = normalize(cross(vec3(0.0, 1.0, 0.0), V) + vec3(1e-4, 0.0, 0.0)), U = cross(V, R); float w = info.x, id = floor(info.y * 0.5), fl = mod(info.y, 2.0) > 0.5 ? -1.0 : 1.0, ay = abs(V.y);",
+        "    vec3 wp = c + R * position.x * w + U * position.y * w * mix(local.x, 1.0, ay); vec4 mvPosition = viewMatrix * vec4(wp, 1.0); gl_Position = projectionMatrix * mvPosition;",
+        "    vec2 q = vec2(position.x * fl + 0.5, position.y + 0.5) * 0.98 + 0.01; vCell = vec4((q.x + id) * 0.25, q.y * 0.5, (q.x + id) * 0.25, q.y * 0.5 + 0.5); vTop = smoothstep(0.50, 0.62, ay);",
+        "    vL = vec3(dot(sunDir, R) * fl, dot(sunDir, U), dot(sunDir, V)); vUv = uv; vShade = info.z; vSunQ = vL; vSide = V.y;",
+        "    float d = distance(c, camPos), a = info.w * smoothstep(w * 0.12, w * 0.6, d) * (1.0 - smoothstep(field * 0.40, field * 0.49, length(c.xz - camPos.xz)));",
+        "    for (int i = 0; i < 2; i++) { vec4 hh = holes[i]; if (hh.w > 1.0) a *= smoothstep(hh.w * 0.5, hh.w, distance(c, hh.xyz)); }",
+        "    vAlpha = a;",
+        // the main camera ends at the edge of the detailed world: clouds beyond it are drawn with the backdrop
+        "    float beyond = step(split - w * 0.5, -(viewMatrix * vec4(c, 1.0)).z);",
+        "#ifdef FARPART",
+        "    beyond = 1.0 - beyond;",
+        "#endif",
+        "    if (beyond > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);",
+        "#include <fog_vertex>",
+        "    return; }",
         "#endif",
         "  vec4 mvPosition = viewMatrix * vec4(c, 1.0);",
         "  float s = info.x; float r = info.y; float cs = cos(r), sn = sin(r);",
@@ -1745,7 +1813,18 @@
         "uniform sampler2D map; uniform vec3 lit; uniform vec3 shade; uniform vec3 ambTop; uniform float shadowPass;",
         "varying vec2 vUv; varying float vShade; varying float vAlpha; varying vec3 vSunQ; varying float vSide;",
         "#include <fog_pars_fragment>",
+        "#ifdef ATLAS",
+        "varying vec4 vCell; varying float vTop; varying vec3 vL; uniform sampler2D atlas;",
+        "#endif",
         "void main(){",
+        "#ifdef ATLAS",
+        "  { vec4 t = mix(texture2D(atlas, vCell.xy), texture2D(atlas, vCell.zw), vTop); float a = t.a * vAlpha; if (a < 0.01) discard;",
+        "    vec3 l = abs(vL); float k = (l.x * (vL.x > 0.0 ? t.r : t.g) + l.y * (vL.y > 0.0 ? t.b : 0.55 - 0.4 * t.b) + l.z * (vL.z > 0.0 ? 0.45 + 0.55 * t.b : 0.12 + 0.55 * (1.0 - t.a))) / (l.x + l.y + l.z);",
+        "    float ao = mix(0.55 + 0.45 * t.b, 1.0, vTop * 0.6) * (vSide < 0.0 ? 1.0 - 0.35 * vTop : 1.0);",
+        "    gl_FragColor = vec4((shade * 0.86 + ambTop * 0.10) * ao + lit * k * 0.72 * vShade, a);",
+        "#include <fog_fragment>",
+        "    return; }",
+        "#endif",
         "  vec2 q = vUv * 2.0 - 1.0; float r2 = dot(q, q);",
         "  vec4 t = texture2D(map, vUv);",
         "  float a = t.a * vAlpha;",
@@ -1781,6 +1860,8 @@
     W.clouds = new THREE.Mesh(W.cloudGeo, W.cloudMat);
     W.clouds.frustumCulled = false; W.clouds.renderOrder = 5;
     W.scene.add(W.clouds);
+    W.cloudsFar = new THREE.Mesh(W.cloudGeo, makeCloudMaterial(tex, true)); W.cloudsFar.material.uniforms = W.cloudMat.uniforms; W.cloudsFar.material.defines.FARPART = ""; W.cloudsFar.material.defines.ATLAS = "";
+    W.cloudsFar.frustumCulled = false; W.cloudsFar.renderOrder = 5; W.cloudsFar.layers.set(W.BACK); W.cloudsFar.visible = false; W.scene.add(W.cloudsFar);
     // valley mist: low clouds placed in real valleys around the camera
     W.mistMat = makeCloudMaterial(tex, false);
     W.mistGeo = quadInstGeo();
@@ -1801,8 +1882,22 @@
     const addPuff = (x, y, z, lx, ly, lz, s, shadeV, alpha) => {
       offs.push(x, y, z); local.push(lx, ly, lz); info.push(s, rnd() * 6.28, shadeV, alpha);
     };
+    const vol = RJ.clouds && RJ.clouds.active(), atlas = !vol && W.renderer && RJ.clouds && RJ.clouds.puffAtlas ? RJ.clouds.puffAtlas(W.renderer) : null;
+    if (!!W.cloudMat.defines.ATLAS !== !!atlas) { if (atlas) W.cloudMat.defines.ATLAS = ""; else delete W.cloudMat.defines.ATLAS; W.cloudMat.needsUpdate = true; }
+    W.cloudMat.uniforms.atlas.value = atlas;
+    const whole = (x, y, z, w, asp, b, al) => { offs.push(x, y, z); local.push(asp, 0, 0); info.push(w, Math.floor(rnd() * 4) * 2 + (rnd() < 0.5 ? 1 : 0), b, al); };
+    if (atlas) {
+      // whole cumulus, gathered into groups with clear sky between them; a few large ones, many small
+      const n = Math.round(wx.clusters * scale * 3.6), groups = []; for (let i = 0; i < 40; i++) groups.push([(rnd() - 0.5) * W.FIELD, (rnd() - 0.5) * W.FIELD]);
+      for (let k = 0; k < n; k++) {
+        const g = groups[k % 40], loose = wx.clusters > 300 || rnd() < 0.3, x = loose ? (rnd() - 0.5) * W.FIELD : g[0] + (rnd() + rnd() - 1) * 7000, z = loose ? (rnd() - 0.5) * W.FIELD : g[1] + (rnd() + rnd() - 1) * 7000;
+        const R = (320 + 1700 * Math.pow(rnd(), 1.8)) * (wx.sea ? 1.35 : 1) * Math.min(1.25, 0.6 + wx.thick * 0.4), asp = RJ.lerp(0.62, 1.0, rnd()) * (wx.clusters > 300 ? 0.62 : 1), w = R * 2.9, base = wx.alt[0] + rnd() * 120;
+        whole(x, base + w * asp * 0.20, z, w, asp, 1, 0.98);
+        W.clusters.push({ x, y: base + w * asp * 0.17, z, rx: R * 0.95, ry: w * asp * 0.24 + 60, rz: R * 0.95 });
+      }
+    }
     // cumulus: flat bases, billowing domed tops
-    const count = Math.round(wx.clusters * scale);
+    const count = atlas ? 0 : Math.round(wx.clusters * scale);
     for (let k = 0; k < count; k++) {
       const cx = (rnd() - 0.5) * W.FIELD, cz = (rnd() - 0.5) * W.FIELD;
       const base = wx.alt[0] + rnd() * (wx.alt[1] - wx.alt[0]);
@@ -1828,6 +1923,7 @@
         const rad = R * (1 - f * 0.35) + (f > 0.82 ? (f - 0.82) * 9000 : 0);
         const n = 6 + Math.round(rad / 300);
         W.clusters.push({ x: cx, y, z: cz, rx: rad * 1.05, ry: 380, rz: rad * 1.05 });
+        if (atlas) { for (let p = 0; p < 2; p++) { const a = rnd() * 6.28; whole(cx + Math.cos(a) * rad * 0.35, y + rnd() * 260, cz + Math.sin(a) * rad * 0.35, rad * 2.5, f > 0.82 ? 0.34 : 0.8, 0.8 + f * 0.2, 0.97); } continue; }
         for (let p = 0; p < n; p++) {
           const a = rnd() * 6.28, rr = Math.sqrt(rnd()) * rad;
           addPuff(cx + Math.cos(a) * rr, y + rnd() * 300, cz + Math.sin(a) * rr, Math.cos(a), f * 2 - 1, Math.sin(a), 650 + rnd() * 700, RJ.clamp(0.15 + f * 0.9, 0, 1), 0.95);
@@ -1841,14 +1937,15 @@
       const y0 = wx.sea ? wx.alt[0] : wx.alt[0] - 200;
       for (let k = 0; k < n; k++) {
         const x = (rnd() - 0.5) * W.FIELD, z = (rnd() - 0.5) * W.FIELD, y = y0 + rnd() * 220;
-        addPuff(x, y, z, 0, rnd() * 0.6 - 0.3, 0, 900 + rnd() * 900, 0.35 + rnd() * 0.3, 0.55 + strat * 0.3);
+        if (atlas) { whole(x, y, z, 3400 + rnd() * 2600, 0.30, 0.85, 0.9); }
+        else addPuff(x, y, z, 0, rnd() * 0.6 - 0.3, 0, 900 + rnd() * 900, 0.35 + rnd() * 0.3, 0.55 + strat * 0.3);
         if (k % 3 === 0) W.clusters.push({ x, y: y + 100, z, rx: 900, ry: 260, rz: 900 });
       }
     }
     W.cloudGeo.setAttribute("offset", new THREE.InstancedBufferAttribute(new Float32Array(offs), 3));
     W.cloudGeo.setAttribute("info", new THREE.InstancedBufferAttribute(new Float32Array(info), 4));
     W.cloudGeo.setAttribute("local", new THREE.InstancedBufferAttribute(new Float32Array(local), 3));
-    W.cloudGeo.instanceCount = offs.length / 3;
+    W.cloudGeo.instanceCount = offs.length / 3; delete W.cloudGeo._maxInstanceCount; // three keeps the first count it saw
     W.cloudBase = Math.min(wx.alt[0], strat ? wx.alt[0] - 200 : 1e9, towers ? 1300 : 1e9);
     W.cloudTop = towers ? 11000 : wx.alt[1] + 500;
     W.cloudMid = (wx.alt[0] + wx.alt[1]) / 2;
@@ -1866,6 +1963,16 @@
     W.mist.visible = M > 0 && !W.noMist;
   }
 
+  /** Billboard clouds are blended back to front; the order is renewed about once a second. */
+  let csT = 0;
+  function sortClouds(dt, cam) {
+    if (!W.clouds || !W.clouds.visible || W.cloudMat.defines.ATLAS === undefined || (csT -= dt) > 0) return; csT = 0.8; W.cloudMat.uniforms.split.value = cam.far * 0.94;
+    const G = W.cloudGeo, A = ["offset", "info", "local"].map((k) => G.getAttribute(k)), n = G.instanceCount; if (!n) return;
+    const o = A[0].array, d = new Float32Array(n), ix = new Uint32Array(n);
+    for (let i = 0; i < n; i++) { const x = wrapD(o[i * 3] + W.windOff.x - cam.position.x), y = o[i * 3 + 1] - cam.position.y, z = wrapD(o[i * 3 + 2] + W.windOff.y - cam.position.z); d[i] = x * x + y * y + z * z; ix[i] = i; }
+    ix.sort((a, b) => d[b] - d[a]);
+    for (const at of A) { const c = at.itemSize, src = at.array.slice(); for (let i = 0; i < n; i++) for (let k = 0; k < c; k++) at.array[i * c + k] = src[ix[i] * c + k]; at.needsUpdate = true; }
+  }
   function updateMist(cam) {
     const M = W.mistN;
     if (!M) return;
@@ -1926,7 +2033,8 @@
   W.relight = (full) => applyLighting(!!full);
   W.syncCloudLayer = function () {
     const vol = RJ.clouds && RJ.clouds.active();
-    if (W.clouds) W.clouds.visible = !vol;
+    if (W.clouds) { W.clouds.visible = !vol; W.cloudsFar.visible = !vol && W.cloudMat.defines.ATLAS !== undefined; }
+    if (!vol && W.cloudGeo && W.cloudMat.defines.ATLAS === undefined && RJ.clouds && RJ.clouds.shapeTex && W.renderer) { buildClouds(); W.cloudsFar.visible = W.cloudMat.defines.ATLAS !== undefined; }
     if (vol) { const L = RJ.clouds.layer(); W.cloudBase = L.base; W.cloudTop = Math.max(L.top, L.stormTop); W.cloudMid = L.mid; }
   };
 
@@ -1980,7 +2088,7 @@
     W.skyMesh.position.copy(cam.position);
     W.skyMat.uniforms.alt.value = cam.position.y;
     W.skyMat.uniforms.time.value += dt; W.skyMat.uniforms.wind.value.set(W.windOff.x * 1.6e-6 % 1, W.windOff.y * 1.6e-6 % 1);
-    W.waterMat.uniforms.time.value += dt;
+    hazeStandIns(Math.max(dt, 0.01)); sortClouds(Math.max(dt, 0.01), cam); W.waterMat.uniforms.time.value += dt; W.waterU.rjTime.value = (W.waterU.rjTime.value + dt) % 36000;
     W.fallMat.uniforms.time.value += dt;
     if (RJ.sat) RJ.sat.update(dt, focus);
     const wx = W.wx();

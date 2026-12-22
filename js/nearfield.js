@@ -26,46 +26,54 @@
     return t;
   }
 
-  /* ---------- grass: clumps of bent blades ---------- */
+  /* ---------- ground cover: tufts on crossed cards ----------
+   * One drawn strip of four plants: meadow grass, tall grass gone to seed, wild flowers, broad-leaved herbs. Greens are
+   * drawn in grey and take the ground's own colour; the flowers keep theirs. */
+  function tuftTex() {
+    const c = document.createElement("canvas"), N = 256; c.width = N * 4; c.height = 128; const g = c.getContext("2d"); let k = 0; const R = () => hash(++k, 77.7);
+    const blade = (x, h, w, lean, v) => { const y = 128; g.fillStyle = `rgb(${v},${v},${v * 0.96 | 0})`; g.beginPath(); g.moveTo(x - w, y); g.quadraticCurveTo(x - w * 0.6 + lean * 0.25, y - h * 0.6, x + lean, y - h); g.quadraticCurveTo(x + w * 0.9 + lean * 0.35, y - h * 0.55, x + w, y); g.fill(); };
+    for (let q = 0; q < 4; q++) {
+      const x0 = q * N; g.save(); g.beginPath(); g.rect(x0 + 2, 0, N - 4, 128); g.clip();
+      const n = [120, 90, 95, 60][q];
+      for (let i = 0; i < n; i++) { const u = R(), x = x0 + 16 + u * (N - 32), env = Math.sqrt(Math.max(0, 1 - Math.pow(u * 2 - 1, 4))), h = (q === 1 ? 62 + R() * 60 : 38 + R() * 66) * (0.45 + 0.55 * env); blade(x, h, q === 1 ? 1.7 + R() * 1.2 : 2.2 + R() * 2.2, (R() - 0.5) * 44, 120 + (i / n) * 100 + R() * 30 | 0); if (q === 1 && R() < 0.4) { g.fillStyle = "rgb(236,232,216)"; g.save(); g.translate(x + (R() - 0.5) * 24, 128 - h); g.rotate((R() - 0.5) * 0.7); g.beginPath(); g.ellipse(0, 0, 2.6, 9, 0, 0, 7); g.fill(); g.restore(); } }
+      if (q === 2) for (let i = 0; i < 26; i++) { const x = x0 + 22 + R() * (N - 44), y = 20 + R() * 62, c0 = ["#f4f2ea", "#f2cf3a", "#8f6fd0", "#f4f2ea", "#e06a7a"][i % 5], s = 4 + R() * 3.4; g.strokeStyle = "rgb(150,150,145)"; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (R() - 0.5) * 14, 128); g.stroke(); g.fillStyle = c0; for (let p = 0; p < 6; p++) { const a = p * 1.047; g.beginPath(); g.ellipse(x + Math.cos(a) * s * 0.7, y + Math.sin(a) * s * 0.45, s * 0.62, s * 0.42, a, 0, 7); g.fill(); } g.fillStyle = "#d9a520"; g.beginPath(); g.arc(x, y, s * 0.36, 0, 7); g.fill(); }
+      if (q === 3) for (let i = 0; i < 70; i++) { const x = x0 + 26 + R() * (N - 52), y = 128 - R() * R() * 84 - 6, s = 9 + R() * 11, v = 135 + R() * 110 | 0; g.save(); g.translate(x, y); g.rotate((R() - 0.5) * 2.4); g.fillStyle = `rgb(${v},${v},${v * 0.94 | 0})`; g.beginPath(); g.moveTo(-s, 0); g.quadraticCurveTo(0, -s * 0.75, s, 0); g.quadraticCurveTo(0, s * 0.75, -s, 0); g.fill(); g.strokeStyle = "rgba(90,90,85,0.6)"; g.lineWidth = 1; g.beginPath(); g.moveTo(-s, 0); g.lineTo(s, 0); g.stroke(); g.restore(); }
+      g.restore();
+    }
+    // spread the plants' colour into the transparent surround so mip levels have no dark fringe
+    const im = g.getImageData(0, 0, c.width, 128), d = im.data, out = new Uint8Array(d.length); for (let i = 0; i < d.length; i += 4) { const a = d[i + 3]; const row = (i >> 2) / c.width | 0; out[(127 - row) * c.width * 4 + (i % (c.width * 4))] = a > 8 ? d[i] : 185; const o = (127 - row) * c.width * 4 + (i % (c.width * 4)); out[o + 1] = a > 8 ? d[i + 1] : 185; out[o + 2] = a > 8 ? d[i + 2] : 178; out[o + 3] = a; }
+    const t = new THREE.DataTexture(out, c.width, 128, THREE.RGBAFormat); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
+  }
   function grassGeo() {
-    const pos = [], col = [], nor = [];
-    const blades = 16;
-    for (let b = 0; b < blades; b++) {
-      const a = hash(b, 1) * Math.PI * 2, r = Math.sqrt(hash(b, 2)) * 1.25, h = 0.42 + hash(b, 3) * 0.75, w = 0.030 + hash(b, 4) * 0.028;
-      const bx = Math.cos(a) * r, bz = Math.sin(a) * r, lean = (hash(b, 5) - 0.5) * 0.5, fa = hash(b, 6) * Math.PI;
-      const sx = Math.cos(fa) * w, sz = Math.sin(fa) * w, lx = Math.cos(a) * lean, lz = Math.sin(a) * lean;
-      // two segments: a wide base quad and a pointed tip, the tip leaning over
-      const p0 = [bx - sx, 0, bz - sz], p1 = [bx + sx, 0, bz + sz];
-      const p2 = [bx - sx * 0.6 + lx * 0.35, h * 0.55, bz - sz * 0.6 + lz * 0.35], p3 = [bx + sx * 0.6 + lx * 0.35, h * 0.55, bz + sz * 0.6 + lz * 0.35];
-      const p4 = [bx + lx, h, bz + lz];
-      const c0 = [0.8, 0.8, 0.8], c1 = [1.0, 1.02, 0.95], c2 = [1.28, 1.26, 1.12];
-      const tri = (A, B, C, ca, cb, cc) => { pos.push(...A, ...B, ...C); col.push(...ca, ...cb, ...cc); for (let i = 0; i < 3; i++) nor.push(0, 1, 0); };
-      tri(p0, p1, p3, c0, c0, c1); tri(p0, p3, p2, c0, c1, c1); tri(p2, p3, p4, c1, c1, c2);
+    const pos = [], col = [], nor = [], uv = [], ix = [];
+    for (let b = 0; b < 3; b++) {
+      const a = b * 1.047 + 0.3, cx = Math.cos(a) * 1.28, cz = Math.sin(a) * 1.28, ox = -Math.sin(a) * 0.32 * (b - 1), oz = Math.cos(a) * 0.32 * (b - 1), lx = -Math.sin(a) * 0.16, lz = Math.cos(a) * 0.16, o = pos.length / 3;
+      pos.push(ox - cx, 0, oz - cz, ox + cx, 0, oz + cz, ox + cx + lx, 1.12, oz + cz + lz, ox - cx + lx, 1.12, oz - cz + lz); uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+      for (let i = 0; i < 4; i++) { nor.push(0, 1, 0); const v = i < 2 ? 0.72 : 1.22; col.push(v, v, v * (i < 2 ? 1 : 0.94)); }
+      ix.push(o, o + 1, o + 2, o, o + 2, o + 3);
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
     g.computeBoundingSphere();
     return g;
   }
   function grassMat() {
-    const m = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, specular: 0x000000, shininess: 1 });
+    const m = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, specular: 0x000000, shininess: 1 }), tuft = { value: tuftTex() };
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { rjTime: U.time, rjJet: U.jet, rjRad: U.rad, gNoise: RJ.ground.U.gNoise });
+      Object.assign(sh.uniforms, { rjTime: U.time, rjJet: U.jet, rjRad: U.rad, gNoise: RJ.ground.U.gNoise, rjTuft: tuft });
       RJ.world.addCloudShadows(sh, "vGW");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vGW;").replace("#include <normal_fragment_maps>", "normal = normalize(vNormal);").replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= 1.3;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vGW; varying vec2 vTu; uniform sampler2D rjTuft; varying vec2 vSl;").replace("#include <color_fragment>", "{ vec4 t = texture2D(rjTuft, vTu); if (t.a < 0.36) discard; float sat = max(t.r, max(t.g, t.b)) - min(t.r, min(t.g, t.b)); diffuseColor.rgb = mix(vColor.rgb * t.rgb * 1.22, t.rgb * 0.68, smoothstep(0.14, 0.24, sat)); }").replace("#include <normal_fragment_maps>", "normal = normalize(vNormal);").replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vSl.x; reflectedLight.indirectDiffuse *= 2.3 * vSl.y;");
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nuniform float rjTime; uniform vec4 rjJet; uniform float rjRad; uniform sampler2D gNoise; varying vec3 vGW;")
+        .replace("#include <common>", "#include <common>\nuniform float rjTime; uniform vec4 rjJet; uniform float rjRad; uniform sampler2D gNoise; varying vec3 vGW; varying vec2 vTu; attribute vec4 aSl; varying vec2 vSl;").replace("#include <beginnormal_vertex>", "vSl = vec2(aSl.z, abs(aSl.w)); vec3 objectNormal = normalize(vec3(-aSl.x, 1.0, -aSl.y));\n#ifdef USE_INSTANCING\nobjectNormal.xz *= sign(vec2(instanceMatrix[0][0], instanceMatrix[2][2]));\n#endif")
         // the ground shader's own green under each clump (js/ground.js), so the blades grow out of the same colour
         .replace("#include <color_vertex>", ["#include <color_vertex>", "#ifdef USE_INSTANCING", "{ vec2 p = instanceMatrix[3].xz; vec4 nA = texture2D(gNoise, p / 7300.0), nB = texture2D(gNoise, vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / 1310.0); float dry = instanceColor.r, wet = instanceColor.g;",
           "  vec3 c = mix(vec3(0.265, 0.345, 0.150), vec3(0.385, 0.430, 0.215), nB.r); c = mix(c, vec3(0.200, 0.310, 0.135), smoothstep(0.45, 0.95, wet + (nA.b - 0.5) * 0.5) * 0.7);",
           "  float dr = dry * 1.5 + (nA.g - 0.5) * 0.55 + (nB.g - 0.5) * 0.45 - wet * 0.35 + 0.12 + smoothstep(500.0, 1900.0, instanceMatrix[3].y) * 0.35; c = mix(c, vec3(0.475, 0.430, 0.255), smoothstep(0.1, 0.85, dr) * 0.8);",
-          "  vColor.rgb = color.rgb * c * (0.9 + 0.35 * instanceColor.b); vGW = instanceMatrix[3].xyz; }", "#else", "vGW = vec3(0.0);", "#endif"].join("\n"))
+          "  vColor.rgb = color.rgb * c * (0.9 + 0.35 * instanceColor.b); vGW = instanceMatrix[3].xyz; float rk = fract(instanceColor.b * 7.31 + dry), cl = dry > 0.34 ? (rk < 0.75 ? 1.0 : 0.0) : aSl.w < 0.0 ? (rk < 0.35 ? 0.0 : 3.0) : rk < 0.66 ? 0.0 : rk < 0.78 ? 1.0 : rk < 0.90 ? 2.0 : 3.0; vTu = vec2((uv.x * 0.98 + 0.01 + cl) * 0.25, uv.y * 0.98); }", "#else", "vGW = vec3(0.0); vTu = vec2(0.0);", "#endif"].join("\n"))
         .replace("#include <begin_vertex>", [
           "#include <begin_vertex>",
           "#ifdef USE_INSTANCING",
-          "{ vec3 rjIP = instanceMatrix[3].xyz; float rjH = max(position.y, 0.0);",
+          "{ vec3 rjIP = instanceMatrix[3].xyz; float rjH = max(position.y, 0.0); transformed.y -= max(abs(aSl.x), abs(aSl.y)) * 0.9 * (1.0 - step(0.5, position.y));",
           // shrink toward the edge of the ring so it never ends in a hard line
           "  float rjD = distance(rjIP.xz, cameraPosition.xz); transformed *= 1.0 - smoothstep(rjRad * 0.5, rjRad, rjD);",
           // gusts roll across the meadow (world space), plus a quick flutter
@@ -144,7 +152,13 @@
     if (t.water || t.urban > 0.08 || t.snow > 0.3 || t.glac > 0.2 || t.ash > 0.3 || t.ab > 0.25 || t.dry > 0.62 || t.h > 2100) return this.hide(i);
     const h = W.terrainHeight(x, z), hx = W.terrainHeight(x + 2, z), hz = W.terrainHeight(x, z + 2);
     const sl = Math.max(Math.abs(hx - h), Math.abs(hz - h)) / 2;
-    if (h < 2.5 || sl > 0.42 || hash(wx * 3, wz) < 0.12 + t.dry * 0.5) return this.hide(i);
+    if (h < 2.5 || sl > 0.42 || hash(wx * 3, wz) < 0.08 + t.dry * 0.45) return this.hide(i);
+    // sun and sky reaching this spot, and how wooded it is, from the ground the tuft stands on
+    let vis = 1, ao = 1, wood = 0, farm = 0; const ch = W.chunks.get(Math.round(x / W.CH) + "," + Math.round(z / W.CH)), sa = ch && ch.mesh && ch.mesh.geometry.attributes.shade;
+    if (sa && ch.heights) { const n = Math.round(Math.sqrt(ch.heights.length)), st = W.CH / (n - 1), gx = RJ.clamp(Math.round((x - ch.cx * W.CH) / st + (n - 1) / 2), 0, n - 1), gz = RJ.clamp(Math.round((z - ch.cz * W.CH) / st + (n - 1) / 2), 0, n - 1), q = gz * n + gx; vis = sa.getX(q); ao = sa.getY(q); const ca = ch.mesh.geometry.attributes.cov0; if (ca) { wood = ca.array[q * 4] / 255; farm = ca.array[q * 4 + 1] / 255; } }
+    if (farm > 0.4 && hash(wx * 2, wz * 7) < 0.985) return this.hide(i); // crops are drawn by the ground itself; a few weeds stay
+    if (wood > 0.5 && hash(wx * 5, wz * 2) < 0.6) return this.hide(i);
+    this.sl.setXYZW(i, (hx - h) / 2, (hz - h) / 2, vis, wood > 0.5 ? -ao : ao); this.sl.needsUpdate = true;
     const s = (0.7 + hash(wx + 3, wz) * 0.9) * (1 - sl * 0.8) * (1 - t.dry * 0.4) * (t.h > 1400 ? 0.7 : 1);
     this._s.set(s * (hash(wx, wz + 1) < 0.5 ? -1 : 1), s * (0.8 + hash(wx + 1, wz) * 0.5), s * (hash(wx + 2, wz) < 0.5 ? -1 : 1));
     this._m.compose(this._p.set(x, h - 0.05, z), this._q.identity(), this._s);
@@ -180,7 +194,8 @@
   let grass = null, rocks = null, scene = null, sprayAcc = 0;
   function build() {
     scene = RJ.world.scene;
-    grass = new Layer({ R: 110, S: 2.1, geo: grassGeo(), mat: grassMat() }); grass.place = placeGrass;
+    grass = new Layer({ R: 110, S: 2.1, geo: grassGeo(), mat: grassMat() }); grass.place = placeGrass; grass.mesh.receiveShadow = true;
+    grass.sl = new THREE.InstancedBufferAttribute(new Float32Array(grass.N * grass.N * 4), 4); grass.sl.setUsage(THREE.DynamicDrawUsage); grass.mesh.geometry.setAttribute("aSl", grass.sl);
     rocks = new Layer({ R: 1300, S: 34, geo: rockGeo(), mat: NF.rockMat() }); rocks.place = placeRock;
     scene.add(grass.mesh); scene.add(rocks.mesh);
   }

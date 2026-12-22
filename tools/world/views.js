@@ -1,6 +1,9 @@
 // the fixed viewpoints (yaw 0 = north, clockwise; pitch + = up; agl = metres above the ground)
 module.exports = {
   forest0: { x: -1500, z: -2598, agl: 6, yaw: 330, pitch: 4 },
+  woods0: { x: -4300, z: -1700, agl: 7, yaw: 20, pitch: 3 },
+  grass0: { x: -6437, z: -281, agl: 5, yaw: 60, pitch: 0 },
+  grass1: { x: -6156, z: -594, agl: 5, yaw: 250, pitch: 0 },
   meadow0: { x: -4229, z: -1539, agl: 4, yaw: 300, pitch: 2 },
   low300: { x: -9265, z: -9818, agl: 300, yaw: 140, pitch: -8 },
   mid3k: { x: -9000, z: -4000, y: 3000, yaw: 200, pitch: -14 },

@@ -166,7 +166,7 @@
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vTW; varying float vTD; uniform vec2 rjNr; " + DITHER)
         .replace("#include <map_fragment>", "if (rjDith(gl_FragCoord.xy) < smoothstep(rjNr.x, rjNr.y, vTD)) discard;\n#include <map_fragment>")
         .replace("#include <normal_fragment_maps>", "normal = normalize(vNormal);") // crown normals, the same on both sides of a card
-        .replace("#include <lights_fragment_end>", ["#include <lights_fragment_end>", "reflectedLight.indirectDiffuse *= 1.3;", "#if NUM_DIR_LIGHTS > 0",
+        .replace("#include <lights_fragment_end>", ["#include <lights_fragment_end>", "reflectedLight.indirectDiffuse *= 3.1;", "#if NUM_DIR_LIGHTS > 0",
           // light through the leaves: wrapped sunlight, strongest when looking toward the sun
           "{ vec3 rjV = -normalize(vViewPosition); float rjBl = pow(max(dot(rjV, directionalLights[0].direction), 0.0), 3.0); reflectedLight.directDiffuse = reflectedLight.directDiffuse * 0.85 + directionalLights[0].color * diffuseColor.rgb * (0.13 + rjBl * 0.4) * rjCloudShadow(vTW); }", "#endif"].join("\n"));
     };
@@ -257,7 +257,7 @@
     const W = RJ.world, Q = W.Q, p = cam.position;
     T.U.time.value = (T.U.time.value + dt) % 6283;
     const shed = RJ.perf && RJ.perf.farShed ? 0.72 : 1, Rn = (Q.treeNear || 0) * shed, Rf = Q.treeR * W.CH * shed;
-    T.U.near.value.set(Rn ? Rn * 0.88 : -2, Rn || -1); T.U.far.value.set(Rf * 0.68, Rf);
+    T.U.near.value.set(Rn ? Rn * 0.94 : -2, Rn || -1); T.U.far.value.set(Rf * 0.68, Rf);
     if (!Rn) { for (const m of T.near) m.visible = false; return; }
     if (!T.dirty && last.distanceToSquared(p) < 22 * 22) return;
     last.copy(p); T.dirty = false;
@@ -270,7 +270,7 @@
         const k = Math.floor(D[i + 4] + 1e-4), r = D[i + 4] - k, m = T.near[k]; if (cnt[k] >= T.CAP) continue;
         const s = D[i + 3] * S, w = s * (0.8 + ((r * 7.13) % 1) * 0.45);
         _m.compose(_p.set(D[i] + ox, D[i + 1], D[i + 2] + oz), _q.setFromAxisAngle(_u, r * 40), _s.set(w, s * (0.8 + ((r * 13.7) % 1) * 0.5), w));
-        const t = tint(k, r), v = 0.55 + 0.45 * Math.abs(D[i + 5]);
+        const t = tint(k, r), v = 0.82 + 0.18 * Math.abs(D[i + 5]);
         m.setMatrixAt(cnt[k], _m); m.setColorAt(cnt[k]++, _c.setRGB(t[0] * v, t[1] * v, t[2] * v));
       }
     }
