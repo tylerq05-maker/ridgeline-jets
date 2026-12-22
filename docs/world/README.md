@@ -38,7 +38,7 @@ Medium, Smooth and High: 2 or more runs each. Low: 3.
 - Slower than before: 12 km on Medium and Smooth (about 26%, still the cheapest view on those presets), and on Low the
   cloud sea (about 20%) and coast (about 11%). Low differences under about 10% are within the noise.
 - The village's dragon is hidden beyond 8 km in **both** builds for these numbers. It was drawn from any distance and
-  swamped the comparison.
+  swamped the comparison (the village's own code now hides it beyond 16 km).
 - Medium at 300 m: draw calls 350 → 365, triangles 2.48 M → 1.27 M, scene textures about 497 → 519 MB (estimated from
   image sizes, without compression).
 - Loading in the same software renderer: menu 14.8 s → 15.5–16.7 s, into flight 31–36 s → 33–34 s.
@@ -50,8 +50,9 @@ Medium, Smooth and High: 2 or more runs each. Low: 3.
   ninja village's own new coast.) `tools/world/samepos.js` compares landmark positions: all the same.
 - **Long flight**: 28 stops over two laps. Textures level off at 199 and shaders at 244 in lap one; geometries went
   969 → 1,037 from the end of lap one to the end of lap two.
-- three r170 (website) and r128 (Claude app) both render. On r128 one shader fails to compile: the ninja village's own
-  water, not part of this work.
+- three r170 (website) and r128 (Claude app) both render. The final r128 check used the app's own page and files: nine
+  views at Medium and Low, the ninja village and three airport runways, no console errors.
+- Not looked at in the new light: the beast arenas, and reflections on High and Ultra.
 
 ## Known limits
 
