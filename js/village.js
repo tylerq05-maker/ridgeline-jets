@@ -144,7 +144,7 @@
     U.vSky.value.copy(W.hemi.color).multiplyScalar(W.hemi.intensity * 1.5); U.vEnv.value.set(W.hemi.color.r, W.hemi.color.g, W.hemi.color.b).multiplyScalar(W.hemi.intensity * K().ENV * (W.night && K().ENV > 0.7 ? 2.6 : 1)); U.vSunC.value.copy(W.sun.color).multiplyScalar(W.sun.intensity || W.sunIntensity || 0);
   }
   function townUpdate(cam, dt) {
-    const st = K().step(); if (st !== step) { step = st; G().setStep(st); RJ.vwoods.setStep(st); RJ.vtown.dirty = true; }
+    const st = K().step(); if (st !== step) { step = st; G().setStep(st); RJ.vwoods.setStep(st); RJ.vlife.setStep(st); RJ.vtown.dirty = true; }
     const p = cam.position, D = Math.hypot(p.x - site.x, p.z - site.z), o = T.group; o.visible = D < 60000; if (!o.visible) return; if (RJ.state && RJ.state.paused) dt = 0;
     const W = RJ.world, k = K(), r = RJ.view && RJ.view.renderer; tt += dt; k.U.vTime.value = tt % 10800; light(); if (lost && r) { lost = false; G().bakeGround(r); }
     if (r && W.lightDir && D < 30000) { _d.copy(W.lightDir); RJ.vtown.shadow(r, _d, W.night ? 0.45 : 0.86); }

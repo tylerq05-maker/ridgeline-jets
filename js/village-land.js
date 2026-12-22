@@ -216,7 +216,7 @@
     const old = r.getRenderTarget(), cc = new THREE.Color(), ca = r.getClearAlpha(), ac = r.autoClear, sa = r.shadowMap.autoUpdate; r.getClearColor(cc); r.shadowMap.autoUpdate = false; r.setRenderTarget(gnd.rt); r.setClearColor(0x50401f, 1); r.autoClear = false; r.clear(); r.render(gnd.s, gnd.c); r.setRenderTarget(old); r.autoClear = ac; r.setClearColor(cc, ca); r.shadowMap.autoUpdate = sa;
   };
   /** How far the ground keeps its close-up surface, and how far that surface keeps its relief. */
-  G.setStep = (s) => G.UL.vDet.value.set(...({ low: [900, 160], smooth: [1500, 190], medium: [4200, 300] }[s] || [6000, 700]));
+  G.setStep = (s) => G.UL.vDet.value.set(...({ low: [900, 160], smooth: [1900, 170], medium: [4200, 300] }[s] || [6000, 700]));
   function landMaterial() {
     const q = RJ.settings.quality; G.setStep(K.step()); const RK = L.rock + ".0", SK = (1 / (K.REP[L.ashlar][0] * S * 1.6)).toFixed(6);
     return K.patch(new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x000000, shininess: 1, name: "villageLand" }), { key: "land" + (q === "low" ? "L" : ""), sky: true, lite: 1, uniforms: G.UL,

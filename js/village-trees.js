@@ -127,7 +127,7 @@
     buildCover(group); return W;
   };
   /** How far the full tree models reach before the pictures take over. */
-  W.setStep = (s) => { ULeaf.tR.value.set(...({ low: [380, 100], smooth: [480, 120], medium: [700, 160], ultra: [1500, 260] }[s] || [1050, 220])); lastX = 1e9; };
+  W.setStep = (s) => { ULeaf.tR.value.set(...({ low: [380, 100], smooth: [420, 100], medium: [700, 160], ultra: [1500, 260] }[s] || [1050, 220])); lastX = 1e9; };
   /** Refill the near models when the camera has moved a little. */
   W.update = function (cam) {
     if (!grid) return; const p = cam.position, Rn = ULeaf.tR.value.x; const dx = p.x - lastX, dz = p.z - lastZ, dy = p.y - lastY; cover(cam); if (dx * dx + dz * dz + dy * dy < 2500) return; lastX = p.x; lastZ = p.z; lastY = p.y; nearN = 0; if (W.rocks) W.rocks.visible = p.y < 1900 && Math.hypot(p.x - cx0 - HALF, p.z - cz0 - HALF) < 8200; const n = cnt; n.fill(0);

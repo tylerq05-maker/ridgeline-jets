@@ -150,6 +150,8 @@
 
   /* ---- each frame ---- */
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(); let D0 = 330, D1 = 950, D2 = 5000, tick = 0;
+  /** How far people keep their full body, their simple body, and are drawn at all. */
+  L.setStep = (s) => { [D0, D1, D2] = { low: [230, 700, 2800], smooth: [260, 760, 3600], medium: [330, 950, 5000] }[s] || [650, 2300, 8000]; };
   function show(a, cam, dt) {
     const p = cam.position, dx = a.x - p.x, dy = a.y + 9 - p.y, dz = a.z - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) * L.zoom; if (a.hide || d > D2) { a.tier = 3; return; } sph.center.set(a.x, a.y + 9, a.z); sph.radius = 26; if (!fr.intersectsSphere(sph)) { a.tier = 3; return; } const tier = d < D0 ? 0 : d < D1 ? 1 : 2, was = a.tier; a.tier = tier; if (a.hill && a.leg <= RUN) a.y = G.landH(a.x, a.z);
     // stride phase follows the ground covered, so feet do not slide
@@ -171,7 +173,7 @@
   };
   L.build = async function (group) {
     N = G.nodes;
-    const q = RJ.settings.quality; if (q === "low") { D0 = 230; D1 = 800; D2 = 2800; } else if (q !== "medium") { D0 = 650; D1 = 2300; D2 = 8000; } await X.build(group); B.build(group, q === "low" ? [14, 50, 220] : q === "medium" ? [34, 130, 330] : [80, 260, 620]); await K.breathe(); now = K.U.vTime.value; await roofGraph(); forestGraph(); await K.breathe(); populate(); L.last = now; L.ready = true; return L;
+    const q = RJ.settings.quality; L.setStep(K.step()); await X.build(group); B.build(group, q === "low" ? [14, 50, 220] : q === "medium" ? [34, 130, 330] : [80, 260, 620]); await K.breathe(); now = K.U.vTime.value; await roofGraph(); forestGraph(); await K.breathe(); populate(); L.last = now; L.ready = true; return L;
   };
   L.report = () => { const r = {}; for (const a of L.all) r[a.role] = (r[a.role] || 0) + 1; return { people: L.all.length, cast: L.cast.length, ninja: L.counts.ninja, folk: L.counts.folk, roles: r, roofNodes: L.roofNodes, leaps: L.roofLeaps, woods: FT.length, fights: fights.length, drawn: B.drawn }; };
   L.roofs = roofs; L.C = C; L.clan = clan;
