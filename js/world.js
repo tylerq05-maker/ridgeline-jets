@@ -39,21 +39,25 @@
 
   /* ======================= ATMOSPHERE: shared uniforms + global height fog ======================= */
   // Plain {x,y,z} objects (not THREE vectors) so material cloning keeps them shared by reference.
-  const ATMO = { sunDir: { x: 0.3, y: 0.6, z: -0.7 }, sunCol: { x: 1, y: 0.9, z: 0.8 }, params: { x: 9e-5, y: 2200, z: 0.5, w: 0 } };
+  const ATMO = { sunDir: { x: 0.3, y: 0.6, z: -0.7 }, sunCol: { x: 1, y: 0.9, z: 0.8 }, params: { x: 9e-5, y: 2200, z: 0.5, w: 0 },
+    // haze colour by direction: fogColor + fogB·m + fogC·m², m = cosine of the azimuth from the sun (fitted to the sky)
+    fogB: { x: 0, y: 0, z: 0 }, fogC: { x: 0, y: 0, z: 0 } };
   W.atmo = ATMO;
   W.GLSL_CURVE = "vec3 rjCurve(vec3 mv){ vec3 upV = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz; float h = dot(mv, upV); return mv - upV * (dot(mv, mv) - h * h) * 7.848e-8; }";
   // the same height fog as the global chunk below, as a function for the backdrop materials
   W.GLSL_FOGFAR = [
+    "uniform vec3 fogB; uniform vec3 fogC;",
     "vec3 rjFogMix(vec3 col, vec3 D, float L, vec3 fc) { vec3 N = D / L; float Hs = max(fogParams.y, 1.0);",
     "  float e0 = exp(-max(cameraPosition.y, 0.0) / Hs), e1 = exp(-max(cameraPosition.y + D.y, 0.0) / Hs), K = abs(D.y) > 1.0 ? (e0 - e1) * Hs / D.y : e0;",
     "  float Le = L * L / (L + fogParams.w + 0.001);",
     "  vec3 f = 1.0 - exp(-fogParams.x * Le * max(K, 0.0) * vec3(0.8, 0.96, 1.3));",
     // beyond the detailed world, extra aerial perspective so distant ranges recede
-    "  f = max(f, vec3(smoothstep(22000.0, 130000.0, L) * 0.8));",
+    "  f = max(f, vec3(0.92, 0.96, 1.0) * smoothstep(30000.0, 330000.0, L)); f = mix(f, vec3(1.0), smoothstep(260000.0, 370000.0, L));",
     "  float sg = pow(max(dot(N, fogSunDir), 0.0), 8.0) * fogParams.z;",
-    "  return mix(col, fc + fogSunCol * sg, clamp(f, 0.0, 1.0)); }"
+    "  float m = dot(N.xz, fogSunDir.xz) / max(length(N.xz) * length(fogSunDir.xz), 0.001);",
+    "  return mix(col, fc + (fogB + fogC * m) * m + fogSunCol * sg, clamp(f, 0.0, 1.0)); }"
   ].join("\n");
-  W.atmoUniforms = () => ({ fogSunDir: { value: ATMO.sunDir }, fogSunCol: { value: ATMO.sunCol }, fogParams: { value: ATMO.params } });
+  W.atmoUniforms = () => ({ fogSunDir: { value: ATMO.sunDir }, fogSunCol: { value: ATMO.sunCol }, fogParams: { value: ATMO.params }, fogB: { value: ATMO.fogB }, fogC: { value: ATMO.fogC } });
   (function patchFog() {
     const SC = THREE.ShaderChunk;
     SC.fog_pars_vertex = ["#ifdef USE_FOG", "varying float vFogDist;", "varying vec3 vFogWDir;", "#endif"].join("\n");
@@ -61,7 +65,7 @@
     SC.fog_pars_fragment = [
       "#ifdef USE_FOG",
       "uniform vec3 fogColor; uniform float fogNear; uniform float fogFar;",
-      "uniform vec3 fogSunDir; uniform vec3 fogSunCol; uniform vec4 fogParams;",
+      "uniform vec3 fogSunDir; uniform vec3 fogSunCol; uniform vec4 fogParams; uniform vec3 fogB; uniform vec3 fogC;",
       "varying float vFogDist; varying vec3 vFogWDir;",
       "#define RJ_AP vec3(0.8, 0.96, 1.3)",
       "#endif"
@@ -81,7 +85,8 @@
       "  vec3 rjF = 1.0 - exp(-fogParams.x * rjLe * max(rjK, 0.0) * RJ_AP);",
       "  rjF = max(rjF, vec3(smoothstep(fogNear, fogFar, vFogDist)));",
       "  float rjS = pow(max(dot(rjN, fogSunDir), 0.0), 8.0) * fogParams.z;",
-      "  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor + fogSunCol * rjS, clamp(rjF, 0.0, 1.0));",
+      "  float rjM = dot(rjN.xz, fogSunDir.xz) / max(length(rjN.xz) * length(fogSunDir.xz), 0.001);",
+      "  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor + (fogB + fogC * rjM) * rjM + fogSunCol * rjS, clamp(rjF, 0.0, 1.0));",
       "}",
       "#endif"
     ].join("\n");
@@ -102,7 +107,7 @@
   // The cloud weather map (clouds.js) is projected along the sun onto everything below the layer.
   // rjCloudXf: wind drift xz, 1/tile, strength · rjCloudSun: sun shift per metre xz, layer mid height, on · rjCloudP: coverage bias, storm
   W.cloudShadowU = {
-    rjCloudTex: { value: null }, rjCloudXf: { value: new THREE.Vector4(0, 0, 1 / 24000, 0) }, rjCloudSun: { value: new THREE.Vector4(0, 0, 2800, 0) },
+    rjCloudTex: { value: null }, rjCloudXf: { value: new THREE.Vector4(0, 0, 1 / 32000, 0) }, rjCloudSun: { value: new THREE.Vector4(0, 0, 2800, 0) },
     rjCloudP: { value: new THREE.Vector4(0, 0, 0, 0) }
   };
   W.GLSL_CLOUDSHADOW = [
@@ -111,8 +116,8 @@
     "  if (rjCloudSun.w < 0.5 || wp.y > rjCloudSun.z) return 1.0;",
     "  vec2 q = wp.xz + rjCloudSun.xy * (rjCloudSun.z - wp.y) - rjCloudXf.xy;",
     "  vec4 w = texture2D(rjCloudTex, q * rjCloudXf.z);",
-    "  float cov = clamp(w.r * 1.12 + rjCloudP.x - 0.08 + w.b * rjCloudP.y * 0.6, 0.0, 1.0);",
-    "  return 1.0 - smoothstep(0.3, 0.62, cov) * rjCloudXf.w;",
+    "  float c = (w.r + (texture2D(rjCloudTex, q * rjCloudXf.z * 0.23 + 0.31).g - 0.5) * 0.55 - 0.5 + 1.1 * rjCloudP.x) * 1.7 + w.b * rjCloudP.y * 0.9;",
+    "  return 1.0 - smoothstep(0.12, 0.5, c) * rjCloudXf.w;",
     "}"
   ].join("\n");
   /** Inject cloud shadows into a MeshStandardMaterial's direct light (used by terrain and aircraft). */
@@ -1016,6 +1021,7 @@
       W._atmoTried = true;
       import("./atmo-sky.js").then((m) => { W.atmoSky = m.createSky(renderer); }).catch((e) => console.warn("Realistic sky module unavailable", e));
     }
+    renderSkyLut(renderer, camera.position.y);
     const Ask = W.atmoSky, nowT = performance.now(), adt = W._atmoT ? Math.min(0.2, (nowT - W._atmoT) / 1000) : 0.016; W._atmoT = nowT;
     const useSky = !!(Ask && Ask.ready && RJ.settings.realSky !== false && !W.underwater && W.sunDir && (W.sunElev == null || W.sunElev > -6));
     const fogC = W.scene.fog.color;
@@ -1049,23 +1055,29 @@
     "const float A_R0 = 6360e3; const float A_RA = 6460e3; const vec3 A_BR = vec3(5.8e-6, 13.5e-6, 33.1e-6); const vec3 A_BO = vec3(0.65e-6, 1.881e-6, 0.085e-6);",
     "vec2 aRsi(vec3 o, vec3 d, float r){ float b = dot(o, d), c = dot(o, o) - r * r, D = b * b - c; if (D < 0.0) return vec2(1e9, -1e9); D = sqrt(D); return vec2(-b - D, -b + D); }",
     "float aOzo(float h){ return max(0.0, 1.0 - abs(h - 25000.0) / 15000.0); }",
-    "vec3 atmos(float alt, vec3 d, vec3 s, float bm){",
+    // psi: mean sky radiance (light already scattered once), re-scattered evenly along the ray; it fills the shaded
+    // side of the sky and the horizon the way multiple scattering does
+    "vec3 atmos(float alt, vec3 d, vec3 s, float bm, vec3 psi, vec3 gnd){",
     "  vec3 o = vec3(0.0, A_R0 + max(alt, 1.0), 0.0);",
-    "  vec2 a = aRsi(o, d, A_RA); float tmax = a.y; vec2 g = aRsi(o, d, A_R0); if (g.x > 0.0) tmax = min(tmax, g.x);",
+    "  vec2 a = aRsi(o, d, A_RA); float tmax = a.y; vec2 g = aRsi(o, d, A_R0); bool hit = g.x > 0.0; if (hit) tmax = min(tmax, g.x);",
     "  float tmin = max(a.x, 0.0); if (tmax <= tmin) return vec3(0.0);",
-    "  vec3 sR = vec3(0.0), sM = vec3(0.0); float oR = 0.0, oM = 0.0, oO = 0.0;",
-    "  float mu = dot(d, s); float pR = 0.0597 * (1.0 + mu * mu); float gg = 0.8;",
+    "  vec3 sR = vec3(0.0), sM = vec3(0.0), mR = vec3(0.0); float oR = 0.0, oM = 0.0, oO = 0.0;",
+    "  float mu = dot(d, s); float pR = 0.0597 * (1.0 + mu * mu); float gg = 0.76;",
     "  float pM = 0.1194 * ((1.0 - gg * gg) * (1.0 + mu * mu)) / ((2.0 + gg * gg) * pow(1.0 + gg * gg - 2.0 * gg * mu, 1.5));",
-    "  float tp = tmin;",
-    "  for (int i = 0; i < 12; i++) {",
-    "    float f1 = float(i + 1) / 12.0; float t1 = tmin + (tmax - tmin) * f1 * f1; float ds = t1 - tp; float t = 0.5 * (tp + t1); tp = t1;",
+    "  float tp = tmin; vec3 Tv = vec3(1.0);",
+    "  for (int i = 0; i < 26; i++) {",
+    "    float f1 = float(i + 1) / 26.0; float t1 = tmin + (tmax - tmin) * f1 * f1; float ds = t1 - tp; float t = 0.5 * (tp + t1); tp = t1;",
     "    vec3 p = o + d * t; float h = length(p) - A_R0; float hr = exp(-h / 8000.0) * ds, hm = exp(-h / 1200.0) * ds;",
     "    oR += hr; oM += hm; oO += aOzo(h) * ds;",
-    "    vec2 l = aRsi(p, s, A_RA); float dl = l.y / 4.0; float lR = 0.0, lM = 0.0, lO = 0.0; bool ok = true;",
-    "    for (int j = 0; j < 4; j++) { vec3 q = p + s * (dl * (float(j) + 0.5)); float hl = length(q) - A_R0; if (hl < 0.0) { ok = false; break; } lR += exp(-hl / 8000.0) * dl; lM += exp(-hl / 1200.0) * dl; lO += aOzo(hl) * dl; }",
-    "    if (ok) { vec3 T = exp(-(A_BR * (oR + lR) + bm * 1.1 * (oM + lM) + A_BO * (oO + lO))); sR += T * hr; sM += T * hm; }",
+    "    vec2 l = aRsi(p, s, A_RA); float dl = l.y / 6.0; float lR = 0.0, lM = 0.0, lO = 0.0; float ok = 1.0;",
+    // the Earth's shadow has a soft edge (the sun is a disc and the air bends light round it)
+    "    float b = dot(p, s); if (b < 0.0) ok = smoothstep(-9000.0, 9000.0, length(p - s * b) - A_R0);",
+    "    if (ok > 0.0) for (int j = 0; j < 6; j++) { vec3 q = p + s * (dl * (float(j) + 0.5)); float hl = max(length(q) - A_R0, 0.0); lR += exp(-hl / 8000.0) * dl; lM += exp(-hl / 1200.0) * dl; lO += aOzo(hl) * dl; }",
+    "    Tv = exp(-(A_BR * oR + bm * 1.1 * oM + A_BO * oO));",
+    "    vec3 T = Tv * exp(-(A_BR * lR + bm * 1.1 * lM + A_BO * lO)) * ok; sR += T * hr; sM += T * hm;",
+    "    mR += Tv * (A_BR * hr + vec3(bm * hm));",
     "  }",
-    "  return 20.0 * (sR * A_BR * pR + sM * bm * pM);",
+    "  return 20.0 * (sR * A_BR * pR + sM * bm * pM) + mR * psi + (hit ? Tv * gnd : vec3(0.0));",
     "}"
   ].join("\n");
   W.ATM_GLSL = ATM_GLSL;
@@ -1073,26 +1085,47 @@
   function aRsi(o, d, r) { const b = o[0] * d[0] + o[1] * d[1] + o[2] * d[2], c = o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - r * r, D = b * b - c; if (D < 0) return [1e9, -1e9]; const q = Math.sqrt(D); return [-b - q, -b + q]; }
   const aOzo = (h) => Math.max(0, 1 - Math.abs(h - 25000) / 15000);
   /** JS twin of the sky shader's atmos(): radiance [r,g,b] seen from altitude alt looking along d with the sun along s. */
-  W.atmos = function (alt, d, s, bm) {
-    const o = [0, A_R0 + Math.max(alt, 1), 0], a = aRsi(o, d, A_RA), g = aRsi(o, d, A_R0);
-    let tmax = a[1]; if (g[0] > 0) tmax = Math.min(tmax, g[0]);
-    const tmin = Math.max(a[0], 0), sR = [0, 0, 0], sM = [0, 0, 0];
+  W.atmos = function (alt, d, s, bm, psi, gnd) {
+    const o = [0, A_R0 + Math.max(alt, 1), 0], a = aRsi(o, d, A_RA), g = aRsi(o, d, A_R0), hit = g[0] > 0;
+    let tmax = a[1]; if (hit) tmax = Math.min(tmax, g[0]);
+    const tmin = Math.max(a[0], 0), sR = [0, 0, 0], sM = [0, 0, 0], mR = [0, 0, 0], Tv = [1, 1, 1], N = 20;
     if (tmax <= tmin) return sR;
     let oR = 0, oM = 0, oO = 0, tp = tmin;
-    const mu = d[0] * s[0] + d[1] * s[1] + d[2] * s[2], pR = 0.0597 * (1 + mu * mu), gg = 0.8;
+    const mu = d[0] * s[0] + d[1] * s[1] + d[2] * s[2], pR = 0.0597 * (1 + mu * mu), gg = 0.76;
     const pM = 0.1194 * ((1 - gg * gg) * (1 + mu * mu)) / ((2 + gg * gg) * Math.pow(1 + gg * gg - 2 * gg * mu, 1.5));
-    for (let i = 0; i < 12; i++) {
-      const f1 = (i + 1) / 12, t1 = tmin + (tmax - tmin) * f1 * f1, ds = t1 - tp, t = 0.5 * (tp + t1); tp = t1;
+    for (let i = 0; i < N; i++) {
+      const f1 = (i + 1) / N, t1 = tmin + (tmax - tmin) * f1 * f1, ds = t1 - tp, t = 0.5 * (tp + t1); tp = t1;
       const p = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t], h = Math.hypot(p[0], p[1], p[2]) - A_R0;
       const hr = Math.exp(-h / 8000) * ds, hm = Math.exp(-h / 1200) * ds;
       oR += hr; oM += hm; oO += aOzo(h) * ds;
-      const l = aRsi(p, s, A_RA), dl = l[1] / 4;
-      let lR = 0, lM = 0, lO = 0, ok = true;
-      for (let j = 0; j < 4; j++) { const tt = dl * (j + 0.5), q = [p[0] + s[0] * tt, p[1] + s[1] * tt, p[2] + s[2] * tt], hl = Math.hypot(q[0], q[1], q[2]) - A_R0; if (hl < 0) { ok = false; break; } lR += Math.exp(-hl / 8000) * dl; lM += Math.exp(-hl / 1200) * dl; lO += aOzo(hl) * dl; }
-      if (ok) for (let k = 0; k < 3; k++) { const T = Math.exp(-(A_BR[k] * (oR + lR) + bm * 1.1 * (oM + lM) + A_BO[k] * (oO + lO))); sR[k] += T * hr; sM[k] += T * hm; }
+      const l = aRsi(p, s, A_RA), dl = l[1] / 6, b = p[0] * s[0] + p[1] * s[1] + p[2] * s[2];
+      let lR = 0, lM = 0, lO = 0, ok = 1;
+      if (b < 0) ok = RJ.smooth(-9000, 9000, Math.hypot(p[0] - s[0] * b, p[1] - s[1] * b, p[2] - s[2] * b) - A_R0);
+      if (ok > 0) for (let j = 0; j < 6; j++) { const tt = dl * (j + 0.5), hl = Math.max(0, Math.hypot(p[0] + s[0] * tt, p[1] + s[1] * tt, p[2] + s[2] * tt) - A_R0); lR += Math.exp(-hl / 8000) * dl; lM += Math.exp(-hl / 1200) * dl; lO += aOzo(hl) * dl; }
+      for (let k = 0; k < 3; k++) { Tv[k] = Math.exp(-(A_BR[k] * oR + bm * 1.1 * oM + A_BO[k] * oO)); const T = Tv[k] * Math.exp(-(A_BR[k] * lR + bm * 1.1 * lM + A_BO[k] * lO)) * ok; sR[k] += T * hr; sM[k] += T * hm; mR[k] += Tv[k] * (A_BR[k] * hr + bm * hm); }
     }
-    return [0, 1, 2].map((k) => 20 * (sR[k] * A_BR[k] * pR + sM[k] * bm * pM));
+    return [0, 1, 2].map((k) => 20 * (sR[k] * A_BR[k] * pR + sM[k] * bm * pM) + (psi ? mR[k] * psi[k] : 0) + (hit && gnd ? Tv[k] * gnd[k] : 0));
   };
+  /** The sky model for a sun direction and haze: light scattered more than once (psi), sunlit ground and exposure. */
+  const SKY = { S: [0, 1, 0], mie: 4e-6, psi: [0, 0, 0], gnd: [0, 0, 0], X: 1, gray: 0, dark: 0, w: 1 };
+  W.skyModel = function (S, mie, elev) {
+    const avg = [0, 0, 0], N = 30;
+    for (let i = 0; i < N; i++) { const y = 1 - (i + 0.5) / N, q = Math.sqrt(1 - y * y), a = i * 2.39996, c = W.atmos(0, [Math.cos(a) * q, y, Math.sin(a) * q], S, mie); for (let k = 0; k < 3; k++) avg[k] += c[k] / N; }
+    const sunT = S[1] > 0 ? W.sunTransmit(S, mie, 10, true) : [0, 0, 0];
+    for (let k = 0; k < 3; k++) {
+      const down = (20 * sunT[k] * Math.max(S[1], 0) + avg[k] * Math.PI) / Math.PI; // ground radiance per albedo
+      SKY.gnd[k] = down * [0.10, 0.115, 0.10][k]; SKY.psi[k] = (avg[k] * 0.5 + SKY.gnd[k] * 0.5) / (1 - [0.30, 0.42, 0.55][k]);
+    }
+    SKY.S = S; SKY.mie = mie;
+    // the eye settles on the mean of the sky: bright by day, dimmer through twilight
+    let m = 0; for (let i = 0; i < 16; i++) { const y = 0.03 + 0.9 * Math.pow((i + 0.5) / 16, 1.5), q = Math.sqrt(1 - y * y), a = i * 2.39996, c = W.atmos(0, [Math.cos(a) * q, y, Math.sin(a) * q], S, mie, SKY.psi, SKY.gnd); m += Math.log(1e-6 + c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 16; }
+    const target = RJ.lerp(RJ.lerp(0.022, 0.17, RJ.smooth(-10, 1, elev)), 0.31, RJ.smooth(1, 24, elev));
+    SKY.X = target / Math.exp(m);
+    return SKY;
+  };
+  /** Radiance → the display-referred values the scene is lit in; a knee keeps colour in the glare round the sun. */
+  const skyEnc = (c) => { const l = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) * SKY.X, k = SKY.X / (1 + 0.42 * Math.max(l - 0.45, 0)); return c.map((v) => Math.pow(Math.max(v * k, 0), 1 / 2.2)); };
+  W.skyColor = (alt, d) => { const c = skyEnc(W.atmos(alt, d, SKY.S, SKY.mie, SKY.psi, SKY.gnd)), l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return c.map((v) => RJ.lerp(v, l, SKY.gray) * (1 - SKY.dark * 0.45)); };
   /** Colour of sunlight after the trip down through the atmosphere (normalised so the brightest channel is 1). */
   W.sunTransmit = function (s, bm, alt = 10, raw = false) {
     const o = [0, A_R0 + alt, 0], l = aRsi(o, s, A_RA);
@@ -1106,91 +1139,102 @@
   };
 
   /* ======================= SKY ======================= */
+  // The atmosphere is integrated once into a small table (azimuth from the sun × height above the true horizon) whenever
+  // the sun, the weather or the altitude has moved; the dome, the environment map and the reflections only look it up.
+  const SKY_LOOK = [
+    "uniform sampler2D skyLut; uniform float skyDip;",
+    "vec3 skyLook(vec3 d, vec3 sd){ float el = asin(clamp(d.y, -1.0, 1.0)) - skyDip; float v = 0.5 + 0.5 * sign(el) * sqrt(min(abs(el) / 1.5708, 1.0));",
+    "  float az = acos(clamp(dot(normalize(d.xz + vec2(1e-6)), normalize(sd.xz + vec2(1e-6))), -1.0, 1.0)) / 3.14159265;",
+    "  return texture2D(skyLut, vec2(mix(0.5 / 128.0, 127.5 / 128.0, az), mix(0.5 / 128.0, 127.5 / 128.0, v))).rgb; }"
+  ].join("\n");
+  function initSkyLut() {
+    const rt = new THREE.WebGLRenderTarget(128, 128, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.HalfFloatType, depthBuffer: false, stencilBuffer: false });
+    rt.texture.generateMipmaps = false;
+    const m = new THREE.ShaderMaterial({
+      depthTest: false, depthWrite: false,
+      uniforms: { alt: { value: 0 }, dip: { value: 0 }, sy: { value: 0 }, mieB: { value: 4e-6 }, psi: { value: new THREE.Vector3() }, gnd: { value: new THREE.Vector3() }, X: { value: 1 } },
+      vertexShader: "varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: "uniform float alt; uniform float dip; uniform float sy; uniform float mieB; uniform vec3 psi; uniform vec3 gnd; uniform float X; varying vec2 vU;\n" + ATM_GLSL + [
+        "", "void main(){ vec2 u = clamp((vU * 128.0 - 0.5) / 127.0, 0.0, 1.0); float az = u.x * 3.14159265, w = u.y * 2.0 - 1.0, el = clamp(sign(w) * w * w * 1.5708 + dip, -1.5707, 1.5707);",
+        "  vec3 d = vec3(cos(az) * cos(el), sin(el), sin(az) * cos(el)), s = vec3(sqrt(max(1.0 - sy * sy, 0.0)), sy, 0.0);",
+        "  vec3 c = atmos(alt, d, s, mieB, psi, gnd); float l = dot(c, vec3(0.3, 0.59, 0.11)) * X; c *= X / (1.0 + 0.42 * max(l - 0.45, 0.0));",
+        "  gl_FragColor = vec4(pow(max(c, 0.0), vec3(1.0 / 2.2)), 1.0); }"].join("\n")
+    });
+    const sc = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; sc.add(q);
+    W.skyLut = { rt, m, sc, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), key: "", alt: -1e9 };
+  }
+  function renderSkyLut(renderer, alt, force) {
+    const L = W.skyLut, a = Math.max(alt, 1), key = SKY.S[1].toFixed(4) + "|" + SKY.mie.toExponential(2) + "|" + SKY.X.toFixed(3);
+    if (!force && L.key === key && Math.abs(a - L.alt) < 40 + L.alt * 0.02) return;
+    L.key = key; L.alt = a;
+    const U = L.m.uniforms, dip = -Math.acos(A_R0 / (A_R0 + a));
+    U.alt.value = a; U.dip.value = dip; U.sy.value = SKY.S[1]; U.mieB.value = SKY.mie; U.psi.value.set(...SKY.psi); U.gnd.value.set(...SKY.gnd); U.X.value = SKY.X;
+    W.skyMat.uniforms.skyDip.value = dip;
+    const prev = renderer.getRenderTarget(), ac = renderer.autoClear, sm = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true;
+    renderer.setRenderTarget(L.rt); renderer.render(L.sc, L.cam); renderer.setRenderTarget(prev); renderer.autoClear = ac; renderer.shadowMap.autoUpdate = sm;
+  }
   function initSky() {
+    initSkyLut();
     W.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
         top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
         sunCol: { value: new THREE.Color() }, alt: { value: 0 }, haze: { value: 0 }, flash: { value: 0 }, time: { value: 0 },
         night: { value: 0 }, cirrus: { value: 0.5 }, envPass: { value: 0 }, moonDir: { value: new THREE.Vector3(0, 1, 0) }, ground: { value: new THREE.Color(0.18, 0.2, 0.18) },
-        physW: { value: 1 }, physK: { value: 1.2 }, mieB: { value: 7e-6 }, gray: { value: 0 }, dark: { value: 0 }, alto: { value: 0 }
+        physW: { value: 1 }, gray: { value: 0 }, dark: { value: 0 }, alto: { value: 0 },
+        skyLut: { value: W.skyLut.rt.texture }, skyDip: { value: 0 }, gNoise: RJ.ground.U.gNoise, wind: { value: new THREE.Vector2() }
       },
       vertexShader: "varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }",
       fragmentShader: [
         "uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 ground;",
         "uniform float alt; uniform float haze; uniform float flash; uniform float time; uniform float night; uniform float cirrus; uniform float envPass; uniform vec3 moonDir;",
-        "uniform float physW; uniform float physK; uniform float mieB; uniform float gray; uniform float dark; uniform float alto;",
+        "uniform float physW; uniform float gray; uniform float dark; uniform float alto; uniform sampler2D gNoise; uniform vec2 wind;",
         "varying vec3 vDir;",
-        GLSL_NOISE,
-        ATM_GLSL,
+        GLSL_NOISE, SKY_LOOK,
+        "vec3 rjH3(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }",
         "void main(){",
         "  vec3 d = normalize(vDir); float h = d.y; vec3 sd = normalize(sunDir);",
-        "  float space = clamp((alt - 12000.0) / 28000.0, 0.0, 1.0);",
-        "  vec3 topC = mix(top, vec3(0.01, 0.02, 0.06), space);",
-        "  float hh = max(h, 0.0);",
-        "  vec3 c = mix(horizon, topC, pow(hh, mix(0.45, 0.22, space)));",
-        "  vec2 dh = normalize(d.xz + vec2(1e-5)); vec2 sh = normalize(sd.xz + vec2(1e-5));",
-        "  float az = dot(dh, sh);",
-        "  float lowSun = 1.0 - smoothstep(0.0, 0.4, sd.y);",
-        "  float alive = smoothstep(-0.12, 0.02, sd.y);",
-        // warm sunset glow wrapping the horizon toward the sun
-        "  c += sunCol * vec3(1.0, 0.5, 0.22) * pow(max(az, 0.0), 3.0) * exp(-hh * 5.0) * lowSun * alive * 0.55;",
-        // belt of Venus: pink-purple band opposite the low sun
-        "  c += vec3(0.42, 0.22, 0.38) * pow(max(-az, 0.0), 2.0) * exp(-abs(h - 0.07) * 13.0) * lowSun * alive * 0.5;",
-        // physically based sky (day and twilight); the hand-tuned gradient above only remains for deep night
-        "  if (physW > 0.001) {",
-        "    vec3 pd = normalize(vec3(d.x, max(d.y, -0.02), d.z));",
-        "    vec3 ph = atmos(alt, pd, sd, mieB) * physK;",
-        // single scattering misses the multiply-scattered light that whitens a daytime horizon; add it back,
-        // then a soft knee so the glare around a low sun keeps its colour instead of clipping to white
-        "    float pl = dot(ph, vec3(0.3, 0.59, 0.11));",
-        "    ph = mix(ph, vec3(pl), 0.32 * smoothstep(0.09, 0.5, sd.y) * (1.0 - smoothstep(-0.05, 0.35, pd.y)));",
-        "    ph /= 1.0 + 0.18 * max(pl - 1.0, 0.0);",
-        // keep green from dominating (single scattering over long low-sun paths drifts olive; real skies don't)
-        "    ph.g = min(ph.g, max(ph.r, ph.b) * 1.02);",
-        "    ph = mix(ph, vec3(dot(ph, vec3(0.3, 0.59, 0.11))), gray) * (1.0 - dark * 0.55);",
-        "    c = c * (1.0 - physW) + ph * mix(physW, 1.0, step(0.0, sd.y));",
-        "  }",
-        // ground below the horizon (mostly hidden; matters for reflections)
-        "  c = mix(c, mix(horizon * 0.7, ground, 0.5), 1.0 - smoothstep(-0.25, 0.0, h));",
-        // Mie halo and HDR sun disc
-        "  float s = max(dot(d, sd), 0.0);",
-        "  float g = 0.78; float mie = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * s, 1.5);",
-        "  c += sunCol * mie * 0.028 * (1.0 - haze * 0.65) * alive * (1.0 - physW * 0.6);",
-        "  float sr = acos(clamp(dot(d, sd), -1.0, 1.0)) / 0.0048; float limb = 1.0 - 0.6 * (1.0 - sqrt(max(1.0 - sr * sr, 0.0)));",
-        "  c += sunCol * (1.0 - smoothstep(0.85, 1.0, sr)) * limb * 8.0 * (1.0 - haze * 0.9) * alive * (1.0 - envPass);", // the sun light itself already adds the glint
-        // cirrus: wispy high clouds on a dome
-        "  if (h > 0.0 && cirrus > 0.01) {",
-        "    vec2 uv = d.xz / (h + 0.06) * 0.55 + vec2(time * 0.004, time * 0.0015);",
-        "    float n = rjFbm(uv * vec2(1.0, 3.2)) * 0.75 + rjFbm(uv * 4.0) * 0.25;",
-        "    float wisp = smoothstep(0.5, 0.82, n) * cirrus * smoothstep(0.0, 0.18, h) * (1.0 - space);",
-        "    vec3 cc = mix(horizon * 1.05, vec3(1.0), 0.55) * (0.35 + 0.65 * alive) + sunCol * pow(s, 5.0) * 0.8 + sunCol * vec3(1.0, 0.55, 0.3) * lowSun * 0.25 * alive;",
-        "    c = mix(c, cc, wisp * 0.75);",
-        "  }",
-        // altocumulus at ~6 km: a dappled "mackerel sky" of small cloudlets, white by day, pink and gold at sunset
-        "  if (h > 0.0 && alto > 0.01) {",
-        "    vec2 au = d.xz / (h + 0.09) * 1.6 + vec2(time * 0.006, time * 0.002);",
-        "    float big = rjFbm(au * 0.35 + 3.7);",
-        "    float cells = rjVN(au * 9.0) * 0.6 + rjVN(au * 21.0) * 0.4;",
-        "    float ac = smoothstep(0.55, 0.85, cells * smoothstep(0.42, 0.72, big) * 1.35) * alto * smoothstep(0.02, 0.2, h) * (1.0 - space);",
-        "    vec3 base = mix(horizon, vec3(dot(horizon, vec3(0.3, 0.59, 0.11)) * 1.25), 0.5) * (0.35 + 0.65 * alive);",
-        "    vec3 lit = sunCol * vec3(1.0, 0.62, 0.5) * lowSun * 0.9 + sunCol * pow(s, 6.0) * 0.6;",
-        "    vec3 ss = base * (0.85 + 0.3 * cells) + lit;",
-        "    c = mix(c, ss, ac * 0.8);",
-        "  }",
-        // stars
+        "  float space = clamp((alt - 12000.0) / 28000.0, 0.0, 1.0), alive = smoothstep(-0.12, 0.02, sd.y), hh = max(h - skyDip, 0.0);",
+        // deep night: a dark gradient; everything else comes from the table
+        "  vec3 c = mix(horizon, top * (1.0 - space * 0.8), pow(hh, 0.42)) * (1.0 - physW);",
+        "  if (physW > 0.001) { vec3 ph = skyLook(d, sd); ph = mix(ph, vec3(dot(ph, vec3(0.3, 0.59, 0.11))), gray) * (1.0 - dark * 0.45); c += ph * physW; }",
+        "  c = mix(c, horizon * 0.9, gray * smoothstep(0.35, 0.02, h));", // under a deck there is no bright gap below its far edge
+        "  float s = max(dot(d, sd), 0.0), low = 1.0 - smoothstep(0.0, 0.4, sd.y);",
+        // the sun's disc with limb darkening, and the bright aureole close round it
+        "  float sr = acos(clamp(dot(d, sd), -1.0, 1.0)); float q = sr / 0.0052, limb = 1.0 - 0.6 * (1.0 - sqrt(max(1.0 - q * q, 0.0))), up = smoothstep(skyDip - 0.006, skyDip + 0.004, h);",
+        "  c += sunCol * alive * (1.0 - envPass) * up * (1.0 - haze * 0.85) * ((1.0 - smoothstep(0.85, 1.0, q)) * limb * 8.0 + 0.55 * exp(-sr * 34.0) + 0.16 * exp(-sr * 9.0));",
         // stars: at night, and in daylight too once the air above you thins out (from ~15 km)
         "  float starVis = max(night, smoothstep(0.1, 0.7, space) * (1.0 - envPass) * (1.0 - smoothstep(0.96, 0.995, s)));",
-        "  if (starVis > 0.01 && h > -0.05) {",
-        "    vec2 g2 = floor(vec2(atan(d.z, d.x) * 260.0, asin(clamp(h, -0.05, 1.0)) * 260.0));",
-        "    float st = step(0.9965, rjH(g2)) * starVis * smoothstep(mix(0.0, -0.05, space), mix(0.25, 0.05, space), h);",
-        "    c += vec3(st) * (0.6 + 0.4 * rjH(g2 + 7.0));",
-        "  }",
-        // moon: disc with soft halo
-        "  if (night > 0.01) { float mc = dot(d, normalize(moonDir));",
-        "    c += vec3(0.92, 0.94, 1.0) * smoothstep(0.99935, 0.99965, mc) * night * 2.2 * (1.0 - envPass * 0.7);",
-        "    c += vec3(0.22, 0.28, 0.42) * pow(max(mc, 0.0), 60.0) * night * 0.35 + vec3(0.05, 0.07, 0.12) * pow(max(mc, 0.0), 6.0) * night; }",
+        "  if (starVis > 0.01 && h > skyDip) {",
+        "    vec3 sp = d * 96.0, ip = floor(sp), r = rjH3(ip); vec3 off = sp - ip - (0.3 + 0.4 * r); float mag = pow(r.x * r.y * 1.6, 5.0) * 1.6 + 0.10 * step(0.72, r.z);",
+        "    vec3 stc = mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.86, 0.68), smoothstep(0.55, 0.95, r.y));",
+        "    vec3 st = stc * mag * smoothstep(0.115, 0.03, length(off)) * 2.2;",
+        // the Milky Way: a mottled band with a dark rift, tilted across the sky
+        "    vec3 gp = vec3(0.42, 0.55, 0.72); float gl = dot(d, gp); vec3 gx = normalize(cross(gp, vec3(0.0, 1.0, 0.0))), gy = cross(gp, gx); vec2 mu = vec2(atan(dot(d, gx), dot(d, gy)) * 0.55, gl * 0.9);",
+        "    vec4 m1 = texture2D(gNoise, mu * vec2(0.5, 1.0) + 0.2), m2 = texture2D(gNoise, mu * vec2(1.6, 3.0) + 0.6); float band = exp(-gl * gl * 26.0);",
+        "    float rift = smoothstep(0.35, 0.75, m1.r * 0.6 + m2.g * 0.4) * exp(-pow(gl + 0.03 - (m1.g - 0.5) * 0.12, 2.0) * 240.0);",
+        "    st += mix(vec3(0.20, 0.24, 0.36), vec3(0.36, 0.30, 0.28), m1.b) * band * (0.25 + 0.75 * m1.r * m2.r * 1.6) * (1.0 - rift * 0.85) * 0.55;",
+        "    c += st * starVis * smoothstep(0.0, 0.22, h - skyDip + space * 0.2) * (1.0 - gray); }",
+        // moon: a disc with maria, lit limb and a soft halo
+        "  if (night > 0.01) { vec3 md = normalize(moonDir); float mc = dot(d, md), ma = acos(clamp(mc, -1.0, 1.0)) / 0.0125;",
+        "    if (ma < 1.0) { vec3 mx = normalize(cross(md, vec3(0.0, 1.0, 0.0))); vec2 mp = vec2(dot(d, mx), dot(d, cross(mx, md))) / 0.0125; float mr = texture2D(gNoise, mp * 0.13 + 0.4).r; c = mix(c, vec3(0.98, 0.97, 0.92) * (0.62 + 0.5 * smoothstep(0.25, 0.7, mr)) * (1.0 - 0.25 * ma * ma) * 1.35, smoothstep(1.0, 0.9, ma) * night * (1.0 - envPass * 0.7)); }",
+        "    c += (vec3(0.26, 0.31, 0.44) * exp(-max(ma - 1.0, 0.0) * 0.28) * 0.7 + vec3(0.05, 0.07, 0.12) * pow(max(mc, 0.0), 6.0)) * night * (1.0 - gray * 0.7); }",
+        // high clouds, lit by the same sky: cirrus streaks combed by the wind, and altocumulus fields with real gaps
+        "  if (h > 0.0 && alt < 9500.0) {",
+        "    float lit = 0.35 + 0.65 * alive, rim = pow(s, 7.0); vec3 hc = mix(horizon, vec3(dot(horizon, vec3(0.3, 0.59, 0.11))), 0.35), glow = sunCol * vec3(1.0, 0.62, 0.40) * low * alive;",
+        "    if (cirrus > 0.01) {",
+        "      vec2 uv = d.xz / (h + 0.09) * 0.115 + wind; vec4 a = texture2D(gNoise, uv * 0.55); vec2 k = vec2(uv.x * 0.94 + uv.y * 0.34, uv.y * 0.94 - uv.x * 0.34) + (a.gb - 0.5) * 0.05;",
+        "      float b1 = texture2D(gNoise, k * vec2(0.55, 3.4)).b, b2 = texture2D(gNoise, k * vec2(1.7, 12.0) + 0.37).a, n = b1 * 0.62 + b2 * 0.38;",
+        "      float w = smoothstep(0.42, 0.86, n) * smoothstep(0.38, 0.80, a.r) * cirrus * smoothstep(0.0, 0.16, h);",
+        "      c = mix(c, (hc * 0.55 + vec3(0.62)) * lit + glow * 0.8 + sunCol * rim * 0.5, w * 0.72 * smoothstep(9500.0, 8000.0, alt)); }",
+        "    if (alto > 0.01 && alt < 6500.0) {",
+        "      vec2 au = d.xz / (h + 0.10) * 0.21 + wind * 1.7; vec4 big = texture2D(gNoise, au * 0.33 + 0.71); vec2 k = au + (big.gb - 0.5) * 0.04;",
+        "      float c1 = texture2D(gNoise, k * vec2(2.1, 2.9)).a, c2 = texture2D(gNoise, k * vec2(5.7, 7.3) + 0.21).a, cl = c1 * 0.6 + c2 * 0.4, cv = smoothstep(0.52, 0.80, big.r);",
+        "      float ac = smoothstep(0.56, 0.80, cl * 0.55 + cv * 0.45) * cv * alto * smoothstep(0.02, 0.18, h) * smoothstep(6500.0, 5200.0, alt);",
+        "      vec2 sl = normalize(sd.xz + 1e-5) * 0.012; float sh = clamp((cl - texture2D(gNoise, (k + sl) * vec2(2.1, 2.9)).a * 0.6 - c2 * 0.4) * 2.6 + 0.6, 0.0, 1.0);",
+        "      c = mix(c, mix(hc * 0.80, hc * 0.45 + vec3(0.60), sh) * lit + glow * (0.35 + 0.8 * sh) + sunCol * rim * 0.35, ac * 0.85); } }",
         "  c = mix(c, vec3(0.85, 0.88, 1.0), flash);",
+        "  c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;",
         "  gl_FragColor = linearToOutputTexel(vec4(c, 1.0));",
         "}"
       ].join("\n")
@@ -1207,6 +1251,7 @@
   W.updateEnv = function () {
     try {
       if (!W.pmrem) W.pmrem = new THREE.PMREMGenerator(W.renderer);
+      renderSkyLut(W.renderer, W.camera ? W.camera.position.y : 500);
       W.skyMat.uniforms.envPass.value = 1;
       const rt = W.pmrem.fromScene(W.envScene, 0.02, 0.1, 100);
       W.skyMat.uniforms.envPass.value = 0;
@@ -1218,13 +1263,13 @@
 
   /* Time-of-day keyframes by sun elevation (deg) */
   const TOD = [
-    { e: -16, top: [0.008, 0.014, 0.04], hor: [0.05, 0.065, 0.12], sun: [0.62, 0.7, 0.95], si: 0.26, hs: [0.2, 0.25, 0.42], hg: [0.05, 0.055, 0.07], hi: 0.55 },
+    { e: -16, top: [0.008, 0.014, 0.04], hor: [0.05, 0.065, 0.12], sun: [0.62, 0.7, 0.95], si: 0.34, hs: [0.24, 0.30, 0.48], hg: [0.06, 0.065, 0.08], hi: 0.62 },
     { e: -10, top: [0.010, 0.016, 0.045], hor: [0.06, 0.07, 0.13], sun: [0.6, 0.66, 0.9], si: 0.2, hs: [0.18, 0.21, 0.36], hg: [0.045, 0.045, 0.06], hi: 0.5 },
-    { e: -4, top: [0.04, 0.06, 0.15], hor: [0.32, 0.22, 0.32], sun: [1.0, 0.42, 0.25], si: 0.12, hs: [0.2, 0.2, 0.34], hg: [0.08, 0.08, 0.1], hi: 0.35 },
+    { e: -4, top: [0.04, 0.06, 0.15], hor: [0.32, 0.22, 0.32], sun: [1.0, 0.42, 0.25], si: 0.12, hs: [0.42, 0.42, 0.60], hg: [0.16, 0.14, 0.16], hi: 0.55 },
     { e: 1, top: [0.17, 0.22, 0.46], hor: [1.0, 0.50, 0.28], sun: [1.0, 0.50, 0.26], si: 0.7, hs: [0.62, 0.50, 0.56], hg: [0.25, 0.2, 0.2], hi: 0.5 },
     { e: 8, top: [0.21, 0.37, 0.72], hor: [0.98, 0.72, 0.52], sun: [1.0, 0.77, 0.55], si: 0.98, hs: [0.72, 0.72, 0.82], hg: [0.32, 0.3, 0.24], hi: 0.55 },
     { e: 25, top: [0.19, 0.43, 0.84], hor: [0.72, 0.83, 0.93], sun: [1.0, 0.95, 0.87], si: 1.08, hs: [0.80, 0.88, 1.0], hg: [0.32, 0.34, 0.26], hi: 0.6 },
-    { e: 70, top: [0.14, 0.39, 0.85], hor: [0.68, 0.82, 0.95], sun: [1.0, 1.0, 0.97], si: 1.15, hs: [0.82, 0.9, 1.0], hg: [0.34, 0.36, 0.28], hi: 0.62 }
+    { e: 70, top: [0.14, 0.39, 0.85], hor: [0.68, 0.82, 0.95], sun: [1.0, 1.0, 0.97], si: 1.06, hs: [0.82, 0.9, 1.0], hg: [0.34, 0.36, 0.28], hi: 0.62 }
   ];
   W.TIMES = {
     dawn: { label: "Sunrise", e: 3.5, az: 95, haze: 1.6, hour: 5.35 },
@@ -1318,6 +1363,22 @@
     applyLighting(true);
   };
 
+  /** Haze colour from the sky just above the true horizon at the camera's altitude, toward, across and away from the sun. */
+  const HAZE = { alt: 0 };
+  function fitHaze(alt) {
+    HAZE.alt = alt;
+    const hc = W.horizonColor, B = ATMO.fogB, C = ATMO.fogC;
+    if (SKY.w <= 0) { W.baseFog.color.copy(hc); W.baseFogB = [0, 0, 0]; W.baseFogC = [0, 0, 0]; }
+    else {
+      const S = SKY.S, a0 = Math.atan2(S[2], S[0]), el = -Math.acos(A_R0 / (A_R0 + Math.max(alt, 1))) + 0.012, at = (a) => W.skyColor(alt, [Math.cos(a0 + a) * Math.cos(el), Math.sin(el), Math.sin(a0 + a) * Math.cos(el)]);
+      const f = at(0.35), m = at(Math.PI / 2), b = at(Math.PI), w = SKY.w, mean = [0, 1, 2].map((k) => m[k]), n = [hc.r, hc.g, hc.b];
+      // fit c(x) = A + Bx + Cx² through the three directions
+      W.baseFog.color.setRGB(...mean.map((v, k) => RJ.lerp(n[k], v, w)));
+      W.baseFogB = [0, 1, 2].map((k) => (f[k] - b[k]) / 2 * w); W.baseFogC = [0, 1, 2].map((k) => ((f[k] + b[k]) / 2 - m[k]) * w);
+    }
+    [B.x, B.y, B.z] = W.baseFogB; [C.x, C.y, C.z] = W.baseFogC;
+  }
+
   function applyLighting(full) {
     const wx = W.wx();
     const T = W.TIMES[W.env.time] || W.TIMES.golden;
@@ -1335,38 +1396,31 @@
     }
     const t = todAt(W.sunElev);
     // daylight and twilight colours come from the physical atmosphere; the keyframes only cover deep night
-    const physW = RJ.smooth(-14, -4, W.sunElev), mieB = 9e-6 * (1 + wx.haze * 3), K = 1.2 * (0.8 + 0.2 * RJ.smooth(5, 30, W.sunElev)) * (1 + 1.2 * RJ.smooth(12, 0, W.sunElev) * RJ.smooth(-8, -1, W.sunElev)); // eye adaptation: the low-sun sky stays blue overhead instead of going black
-    W.physSky = { w: physW, mie: mieB, k: K };
+    const physW = RJ.smooth(-13, -7, W.sunElev), mieB = 4.2e-6 * (1 + wx.haze * 4) * (T.haze || 1);
+    W.physSky = { w: physW, mie: mieB, k: 1 };
+    SKY.gray = wx.gray || 0; SKY.dark = wx.dark || 0; SKY.w = physW; SKY.skySun = null;
     if (physW <= 0) W.cloudSun = null;
     if (physW > 0) {
-      const S = [W.sunDir.x, W.sunDir.y, W.sunDir.z], up = W.atmos(0, [0, 1, 0], S, mieB);
-      // same horizon whitening and highlight knee as the sky shader, so fog matches the sky it fades into
-      const post = (c, dy) => { const l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, w = 0.32 * RJ.smooth(0.09, 0.5, S[1]) * (1 - RJ.smooth(-0.05, 0.35, dy)), kn = 1 + 0.18 * Math.max(l * K - 1, 0); const o = c.map((v) => RJ.lerp(v, l, w) / kn); o[1] = Math.min(o[1], Math.max(o[0], o[2]) * 1.02); return o; };
-      const hz = [0, 0, 0];
-      // fog colour: the horizon all round, weighted away from the sun (the glare side gets its own sun-glow term in the fog shader)
-      const sh = Math.hypot(S[0], S[2]) || 1; let wsum = 0;
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2, dd = [Math.cos(a) * 0.9986, 0.0523, Math.sin(a) * 0.9986], c = post(W.atmos(0, dd, S, mieB), 0.0523);
-        const w = 0.2 + 0.8 * (1 - Math.max(0, (dd[0] * S[0] + dd[2] * S[2]) / sh));
-        for (let k = 0; k < 3; k++) hz[k] += c[k] * w; wsum += w;
-      }
-      for (let k = 0; k < 3; k++) hz[k] /= wsum;
-      { const l = hz[0] * 0.3 + hz[1] * 0.59 + hz[2] * 0.11, w = 0.45 * RJ.smooth(20, 2, W.sunElev); const cool = [l * 0.86, l * 0.95, l * 1.12]; for (let k = 0; k < 3; k++) hz[k] = RJ.lerp(hz[k], cool[k], w); }
+      const S = [W.sunDir.x, W.sunDir.y, W.sunDir.z];
+      W.skyModel(S, mieB, W.sunElev);
+      SKY.gray = SKY.dark = 0; // the weather's grey is applied to all of these together below
+      const up = W.skyColor(0, [0, 1, 0]), hz = [0, 0, 0];
+      for (let i = 0; i < 6; i++) { const a = Math.atan2(S[2], S[0]) + (i + 0.5) / 6 * Math.PI * 2, c = W.skyColor(0, [Math.cos(a) * 0.9995, 0.03, Math.sin(a) * 0.9995]); for (let k = 0; k < 3; k++) hz[k] += c[k] / 6; }
+      SKY.gray = wx.gray || 0; SKY.dark = wx.dark || 0;
       const tr = W.sunTransmit(S, mieB);
       const cl = RJ.clouds ? RJ.clouds.layer() : null;
       W.cloudSun = W.sunTransmit(S, mieB, cl ? cl.base + (cl.top - cl.base) * 0.4 : 3000, true);
       const mixIn = (arr, ph, w) => arr.map((v, k) => RJ.lerp(v, ph[k], w));
-      t.top = mixIn(t.top, up.map((v) => v * K), physW);
-      t.hor = mixIn(t.hor, hz.map((v) => Math.min(v * K, 1.4)), physW);
-      // sunlight tint: the atmosphere's transmittance, kept a little warm-neutral so terrain never goes neon
-      if (W.sunElev > -1) t.sun = mixIn(t.sun, tr.map((v) => 0.4 + 0.6 * v), physW * 0.85);
-      t.hs = mixIn(t.hs, up.map((v, k) => (v * K * 1.2 + hz[k] * K * 0.5)), physW * 0.45);
+      t.top = mixIn(t.top, up, physW); t.hor = mixIn(t.hor, hz, physW);
+      // sunlight tint: the atmosphere's transmittance in the same display space as the sky, kept a little warm-neutral
+      if (W.sunElev > -1) t.sun = mixIn(t.sun, tr.map((v) => Math.pow(v, 0.62)), physW * 0.85);
+      t.hs = mixIn(t.hs, up.map((v, k) => v * 0.62 + hz[k] * 0.5), physW * 0.65);
     }
     const gray = wx.gray || 0;
-    const g = (arr, k) => { const l = arr[0] * 0.3 + arr[1] * 0.59 + arr[2] * 0.11; return arr.map((v) => RJ.lerp(v, l, k) * (1 - wx.dark * 0.55)); };
-    const top = g(t.top, gray), hor = g(t.hor, gray * 0.9);
+    const g = (arr, k) => { const l = arr[0] * 0.3 + arr[1] * 0.59 + arr[2] * 0.11; return arr.map((v) => RJ.lerp(v, l, k) * (1 - wx.dark * 0.45)); };
+    const top = g(t.top, gray), hor = g(t.hor, gray);
     const U = W.skyMat.uniforms;
-    U.physW.value = physW; U.physK.value = K; U.mieB.value = mieB; U.gray.value = gray; U.dark.value = wx.dark;
+    U.physW.value = physW; U.gray.value = gray; U.dark.value = wx.dark;
     U.top.value.setRGB(...top); U.horizon.value.setRGB(...hor);
     U.sunDir.value.copy(W.sunDir); U.sunCol.value.setRGB(...t.sun); U.moonDir.value.copy(W.moonDir);
     U.haze.value = wx.haze; U.cirrus.value = wx.cirrus; U.alto.value = wx.alto || 0;
@@ -1374,13 +1428,14 @@
     U.ground.value.setRGB(...t.hg).multiplyScalar(1.6);
     W.horizonColor = new THREE.Color().setRGB(...hor);
     W.baseFog = { color: W.horizonColor.clone(), near: W.workers && W.workers.length ? 1e6 : W.viewRange * 0.62, far: W.workers && W.workers.length ? 2e6 : W.viewRange * 0.98 };
-    W.scene.fog.color.copy(W.horizonColor); W.scene.fog.near = W.baseFog.near; W.scene.fog.far = W.baseFog.far;
+    fitHaze(W.camera ? W.camera.position.y : 0);
+    W.scene.fog.color.copy(W.baseFog.color); W.scene.fog.near = W.baseFog.near; W.scene.fog.far = W.baseFog.far;
     W.renderer.setClearColor(W.horizonColor);
     // atmosphere shared uniforms
     ATMO.sunDir.x = W.lightDir.x; ATMO.sunDir.y = W.lightDir.y; ATMO.sunDir.z = W.lightDir.z;
-    const glow = (0.35 + 0.65 * RJ.smooth(40, 3, W.sunElev)) * (1 - wx.haze * 0.7) * RJ.smooth(-6, 2, W.sunElev);
+    const glow = 0.4 * (0.35 + 0.65 * RJ.smooth(40, 3, W.sunElev)) * (1 - wx.haze * 0.7) * RJ.smooth(-6, 2, W.sunElev);
     ATMO.sunCol.x = t.sun[0] * 0.55; ATMO.sunCol.y = t.sun[1] * 0.5; ATMO.sunCol.z = t.sun[2] * 0.42;
-    ATMO.params.x = wx.density * (T.haze || 1); ATMO.params.y = 2300; ATMO.params.z = glow; W.baseGlow = glow;
+    ATMO.params.x = wx.density * (T.haze || 1) * RJ.lerp(0.62, 1, RJ.smooth(1.5e-4, 4e-4, wx.density)); ATMO.params.y = 2300; ATMO.params.z = glow; W.baseGlow = glow;
     ATMO.params.w = RJ.lerp(1400, 0, RJ.smooth(2.5e-4, 8e-4, ATMO.params.x));
     W.baseDensity = ATMO.params.x;
     // lights
@@ -1397,7 +1452,7 @@
       tint: [1 + warm * 0.05 - wx.dark * 0.03, 1 - warm * 0.01, 1 - warm * 0.06 + wx.dark * 0.02],
       sat: 1.04 + warm * 0.02 - wx.dark * 0.25, contrast: 1.05 + warm * 0.03 - wx.dark * 0.05,
       // eyes adapt in the blue hour: lift exposure through twilight, settling back to the night level
-      exposure: 1.0 + RJ.smooth(0, -8, W.sunElev) * 0.45 + RJ.smooth(2, -5, W.sunElev) * (1 - RJ.smooth(-6, -12, W.sunElev)) * 1.1, bloom: 0.55 + warm * 0.25
+      exposure: 1.0 + RJ.smooth(0, -8, W.sunElev) * 0.4, bloom: 0.55 + warm * 0.25
     };
     if (W.waterMat) {
       const WU = W.waterMat.uniforms;
@@ -1420,7 +1475,7 @@
     if (W.farMat) {
       const FU = W.farMat.uniforms;
       FU.sunDir.value.copy(W.lightDir); FU.sunCol.value.copy(W.sun.color).multiplyScalar(W.sunIntensity);
-      FU.skyAmb.value.copy(W.hemi.color).multiplyScalar(W.hemiIntensity * 1.5); FU.gndAmb.value.copy(W.hemi.groundColor).multiplyScalar(W.hemiIntensity * 1.5);
+      FU.skyAmb.value.copy(W.hemi.color).multiplyScalar(W.hemiIntensity * 1.3); FU.gndAmb.value.copy(W.hemi.groundColor).multiplyScalar(W.hemiIntensity * 1.3);
     }
     if (W.airbaseLights) W.airbaseLights.visible = W.sunElev < 12 || wx.dark > 0.3;
     // cloud shadow projection along the sun
@@ -1924,7 +1979,7 @@
     pickReflectionLevel(cam, dt);
     W.skyMesh.position.copy(cam.position);
     W.skyMat.uniforms.alt.value = cam.position.y;
-    W.skyMat.uniforms.time.value += dt;
+    W.skyMat.uniforms.time.value += dt; W.skyMat.uniforms.wind.value.set(W.windOff.x * 1.6e-6 % 1, W.windOff.y * 1.6e-6 % 1);
     W.waterMat.uniforms.time.value += dt;
     W.fallMat.uniforms.time.value += dt;
     if (RJ.sat) RJ.sat.update(dt, focus);
@@ -1977,6 +2032,8 @@
       fog.far = RJ.lerp(bf.far, vol ? 1800 : 140, Math.pow(W.inCloud, 0.6));
       fog.color.copy(bf.color).lerp(W.cloudLit || bf.color, W.inCloud);
     } else { fog.near = bf.near; fog.far = bf.far; fog.color.copy(bf.color); }
+    if (Math.abs(cam.position.y - HAZE.alt) > 150 + HAZE.alt * 0.06) { fitHaze(cam.position.y); if (W.inCloud <= 0.01) fog.color.copy(bf.color); }
+    { const k = W.underwater ? 0 : 1 - W.inCloud, B = W.baseFogB || [0, 0, 0], C = W.baseFogC || [0, 0, 0]; ATMO.fogB.x = B[0] * k; ATMO.fogB.y = B[1] * k; ATMO.fogB.z = B[2] * k; ATMO.fogC.x = C[0] * k; ATMO.fogC.y = C[1] * k; ATMO.fogC.z = C[2] * k; }
     // under the sea in the dive zone: short, green-blue visibility
     W.underwater = cam.position.y < -0.5 && !!(RJ.realms && RJ.realms.diveAt(cam.position.x, cam.position.z));
     if (W.underwater) { fog.near = 4; fog.far = 520; fog.color.setRGB(0.06, 0.3, 0.36).multiplyScalar(0.4 + 0.6 * RJ.smooth(-12, 15, W.sunElev)); }

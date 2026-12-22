@@ -166,7 +166,7 @@
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vTW; varying float vTD; uniform vec2 rjNr; " + DITHER)
         .replace("#include <map_fragment>", "if (rjDith(gl_FragCoord.xy) < smoothstep(rjNr.x, rjNr.y, vTD)) discard;\n#include <map_fragment>")
         .replace("#include <normal_fragment_maps>", "normal = normalize(vNormal);") // crown normals, the same on both sides of a card
-        .replace("#include <lights_fragment_end>", ["#include <lights_fragment_end>", "reflectedLight.indirectDiffuse *= 1.5;", "#if NUM_DIR_LIGHTS > 0",
+        .replace("#include <lights_fragment_end>", ["#include <lights_fragment_end>", "reflectedLight.indirectDiffuse *= 1.3;", "#if NUM_DIR_LIGHTS > 0",
           // light through the leaves: wrapped sunlight, strongest when looking toward the sun
           "{ vec3 rjV = -normalize(vViewPosition); float rjBl = pow(max(dot(rjV, directionalLights[0].direction), 0.0), 3.0); reflectedLight.directDiffuse = reflectedLight.directDiffuse * 0.85 + directionalLights[0].color * diffuseColor.rgb * (0.13 + rjBl * 0.4) * rjCloudShadow(vTW); }", "#endif"].join("\n"));
     };

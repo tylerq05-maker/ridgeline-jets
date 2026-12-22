@@ -270,7 +270,7 @@
         .replace("#include <color_fragment>", "vec3 rjN0 = normalize(vWN), rjDN; float rjGl, rjWat; diffuseColor.rgb = rjGround(vWP, rjN0, vVD, vColor.rgb, rjDN, rjGl, rjWat);" + (RJ.sat ? "\ndiffuseColor.rgb = rjSat(diffuseColor.rgb, vWP.xz);" : ""))
         .replace("#include <specularmap_fragment>", "float specularStrength = rjGl;")
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(rjN0 + rjDN, 0.0)).xyz);")
-        .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vShade.x; reflectedLight.directSpecular *= vShade.x; reflectedLight.indirectDiffuse *= vShade.y * 1.5;\n" + (o.giant || ""));
+        .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vShade.x; reflectedLight.directSpecular *= vShade.x; reflectedLight.indirectDiffuse *= vShade.y * 1.3;\n" + (o.giant || ""));
       if (o.giant) Object.assign(sh.uniforms, { rjGA: W.giant.a, rjGB: W.giant.b, rjGN: W.giant.n, rjGOn: W.giant.on, rjGSun: W.giant.sun });
       if (RJ.sat) RJ.sat.attach(sh.uniforms);
       if (o.clouds) W.addCloudShadows(sh, "vWP");

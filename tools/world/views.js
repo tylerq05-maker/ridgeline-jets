@@ -11,7 +11,7 @@ module.exports = {
   desert0: { x: 2337, z: 10237, agl: 40, yaw: 200, pitch: -4 },
   forestabove: { x: -10383, z: -1564, agl: 900, yaw: 45, pitch: -35 },
   farmland: { x: -8486, z: -8484, agl: 1300, yaw: 60, pitch: -28 },
-  mountains: { x: -14000, z: 13000, y: 3000, yaw: 60, pitch: -9 },
+  mountains: { wx: 9000, wz: 5000, x: -14000, z: 13000, y: 3000, yaw: 60, pitch: -9 },
   cliff: { x: 600, z: 1500, agl: 160, yaw: 340, pitch: 2 },
   river: { x: -8760, z: 700, y: 700, yaw: 350, pitch: -20 },
   cbelow: { x: -9265, z: -9818, agl: 500, yaw: 100, pitch: 14 },

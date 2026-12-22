@@ -54,7 +54,7 @@
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { rjTime: U.time, rjJet: U.jet, rjRad: U.rad, gNoise: RJ.ground.U.gNoise });
       RJ.world.addCloudShadows(sh, "vGW");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vGW;").replace("#include <normal_fragment_maps>", "normal = normalize(vNormal);").replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= 1.5;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vGW;").replace("#include <normal_fragment_maps>", "normal = normalize(vNormal);").replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= 1.3;");
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nuniform float rjTime; uniform vec4 rjJet; uniform float rjRad; uniform sampler2D gNoise; varying vec3 vGW;")
         // the ground shader's own green under each clump (js/ground.js), so the blades grow out of the same colour
