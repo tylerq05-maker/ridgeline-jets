@@ -224,8 +224,9 @@
 
   function tapes(pl, C, small) {
     const SU = RJ.speedUnit();
-    // the tape and box show indicated airspeed (what the wing feels); true airspeed is printed below
-    const ias = RJ.ias(pl.speed, pl.pos.y), kt = ias * SU[1], ft = pl.pos.y * 3.281;
+    // the tape and box show true airspeed (how fast the jet really goes); indicated airspeed (what the wing feels,
+    // much lower in thin air) is printed below. tr2 converts an indicated speed to a true one at this altitude.
+    const ias = RJ.ias(pl.speed, pl.pos.y), kt = ias * SU[1], ft = pl.pos.y * 3.281, tas = pl.speed * SU[1], tr2 = kt > 1 ? tas / kt : 1;
     const lx = small ? 46 : Math.max(80, W / 2 - Math.min(330, W * 0.38)), rx = small ? W - 46 : Math.min(W - 80, W / 2 + Math.min(330, W * 0.38));
     const cy = Hh / 2;
     const tape = (px, val, step, labelEvery, side) => {
@@ -240,19 +241,19 @@
       }
       x.restore();
     };
-    if (!small) { tape(lx, kt, 10, 5, -1); tape(rx, ft, 100, 5, 1); }
+    if (!small) { tape(lx, tas, 10, 5, -1); tape(rx, ft, 100, 5, 1); }
     // corner speed (Merge Update): the indicated speed this jet turns best at. Inside the bracket you out-rate a
     // faster or slower jet; the trend line shows where your speed will be in 4 s at the current pull.
     const F0 = pl.spec.flight;
     if (F0.gmax > 5 && !F0.model && pl.state === "flying") {
       const cornerKt = (F0.corner || F0.vstall * Math.sqrt(F0.gmax) * 1.05) / Math.sqrt(pl.massK ? pl.massK() : 1) * SU[1];
-      const h = small ? 140 : 210, ppu = h / 80, dy = (cornerKt - kt) * ppu;
+      const h = small ? 140 : 210, ppu = h / 80, dy = (cornerKt - kt) * tr2 * ppu;
       const near = Math.abs(kt - cornerKt) < cornerKt * 0.08;
       x.save(); x.strokeStyle = near ? "#8dffb0" : YEL; x.fillStyle = x.strokeStyle; x.lineWidth = 2;
       if (Math.abs(dy) < h / 2 - 6) {
         const yy = cy - dy, bx = lx + 44;
         x.beginPath(); x.moveTo(bx, yy); x.lineTo(bx + 8, yy - 6); x.lineTo(bx + 8, yy + 6); x.closePath(); x.fill();
-        x.beginPath(); x.moveTo(bx + 3, yy - cornerKt * 0.08 * ppu); x.lineTo(bx + 3, yy + cornerKt * 0.08 * ppu); x.stroke();
+        x.beginPath(); x.moveTo(bx + 3, yy - cornerKt * tr2 * 0.08 * ppu); x.lineTo(bx + 3, yy + cornerKt * tr2 * 0.08 * ppu); x.stroke();
         text("C", bx + 11, yy + 4, "left", 11);
       } else text(dy > 0 ? "▲C" : "▼C", lx + 50, cy + (dy > 0 ? -h / 2 + 10 : h / 2 - 2), "left", 11);
       // speed trend
@@ -268,7 +269,8 @@
       if (lab) text(lab, px, cy + 32, "center", 11);
       void align;
     };
-    box(lx, String(Math.round(kt)), "IAS " + SU[0]);
+    // the big box is true airspeed (how fast the jet really goes); indicated airspeed, which falls away in thin air, is the small line
+    box(lx, String(Math.round(tas)), "SPEED " + SU[0]);
     box(rx, RJ.fmtInt(ft), "FT");
     const vs = pl.vel.y * 196.85; // ft/min
     text(`M ${pl.mach.toFixed(2)}   G ${pl.g.toFixed(1)}`, lx, cy + 50, "center", 13);
@@ -277,7 +279,7 @@
     text(`VS ${vs >= 0 ? "+" : ""}${RJ.fmtInt(vs / 100)}`, rx, cy + 66, "center", 13);
     // second speed unit, metres, and the ground elevation below (useful in the Himalaya)
     const alt2 = SU[0] === "KT" ? ["MPH", 2.23694] : ["KT", 1.94384];
-    text(`TAS ${Math.round(pl.speed * SU[1])} ${SU[0]}`, lx, cy + 82, "center", 12);
+    text(`IAS ${Math.round(kt)} ${SU[0]}`, lx, cy + 82, "center", 12);
     text(`BANK ${Math.round(Math.abs(pl.bank) / RJ.DEG)}°`, lx, cy + 98, "center", 11);
     void alt2;
     text(`${RJ.fmtInt(pl.pos.y)} M`, rx, cy + 82, "center", 12);
