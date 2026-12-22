@@ -246,7 +246,7 @@
     if (far) return K.patch(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x000000, shininess: 1, name: "villageBuildFar" }), { key: "buildfar", lite: 2, vsColor: VC, vsBody: VB,
       // from a few hundred metres: light, shade and occlusion per corner, one picture read per pixel (two behind windows)
       vsHead: VH + "varying vec3 vLs; varying vec3 vLa;\n" + K.LIGHT_VS,
-      vsEnd: "{ vec3 nV = normalize(transformedNormal), nW = normalize((vec4(nV, 0.0) * viewMatrix).xyz); vLs = vSunAt(nV) * (1.0 - vShade(vWp).g) * mix(1.0, aM.z, 0.4); vLa = (vSkyAt(nV) + vEnv * (0.62 + 0.38 * nW.y)) * 1.45 + vGlow(vWp, nW) + vLamp(vWp); vLa *= aM.z * vAvg[int(aM.x * 255.0 + 0.5)].x; }\n",
+      vsEnd: "{ vec3 nV = normalize(transformedNormal + vec3(0.0, 1e-5, 0.0)), nW = normalize((vec4(nV, 0.0) * viewMatrix).xyz); vLs = vSunAt(nV) * (1.0 - vShade(vWp).g) * mix(1.0, aM.z, 0.4); vLa = (vSkyAt(nV) + vEnv * (0.62 + 0.38 * nW.y)) * 1.45 + vGlow(vWp, nW) + vLamp(vWp); vLa *= aM.z * vAvg[int(aM.x * 255.0 + 0.5)].x; }\n",
       fsHead: FH + "varying vec3 vLs; varying vec3 vLa;\n", fsMap: "float vLay = floor(vM.x * 255.0 + 0.5); diffuseColor.rgb *= texture(vAlb, vec3(vTuv, vLay)).rgb;\n", fsNormal: "",
       fsEmis: "if (vM.y > 0.001) { tN = texture(vNrm, vec3(vTuv, vLay)); " + EM + " }\n", fsLight: "reflectedLight.directDiffuse = diffuseColor.rgb * vLs * vHzA.w; reflectedLight.indirectDiffuse = diffuseColor.rgb * vLa;\n" });
     return K.patch(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x3a3936, shininess: 16, name: "villageBuild" }), { key: "build", sky: true, lite: 1, vsHead: VH, vsColor: VC,
@@ -469,7 +469,7 @@
   /** Finish a Builder: scale from life size to the game and pack into a compact BufferGeometry. */
   K.geometry = function (b, scale) {
     const n = b.p.length / 3, s = scale || 1, g = new THREE.BufferGeometry(), P = new Float32Array(n * 3), N = new Int8Array(n * 4), M = new Uint8Array(n * 4), C = new Uint8Array(n * 4);
-    for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { P[i * 3 + k] = b.p[i * 3 + k] * s; N[i * 4 + k] = Math.round(K.clamp(b.n[i * 3 + k], -1, 1) * 127); C[i * 4 + k] = Math.round(K.clamp(b.c[i * 3 + k], 0, 1) * 255); } C[i * 4 + 3] = 255; M[i * 4] = b.m[i * 4]; M[i * 4 + 1] = b.m[i * 4 + 1]; M[i * 4 + 2] = Math.round(K.clamp(b.m[i * 4 + 2], 0, 1) * 255); M[i * 4 + 3] = Math.round(b.m[i * 4 + 3] * 255); }
+    for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { P[i * 3 + k] = b.p[i * 3 + k] * s; N[i * 4 + k] = Math.round(K.clamp(b.n[i * 3 + k], -1, 1) * 127); C[i * 4 + k] = Math.round(K.clamp(b.c[i * 3 + k], 0, 1) * 255); } if (!N[i * 4] && !N[i * 4 + 1] && !N[i * 4 + 2]) N[i * 4 + 1] = 127; /* the tip of a gable has no side of its own: it faces up */ C[i * 4 + 3] = 255; M[i * 4] = b.m[i * 4]; M[i * 4 + 1] = b.m[i * 4 + 1]; M[i * 4 + 2] = Math.round(K.clamp(b.m[i * 4 + 2], 0, 1) * 255); M[i * 4 + 3] = Math.round(b.m[i * 4 + 3] * 255); }
     g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 4, true)); g.setAttribute("uv", new THREE.Float32BufferAttribute(b.u, 2)); g.setAttribute("aM", new THREE.BufferAttribute(M, 4, true)); g.setAttribute("color", new THREE.BufferAttribute(C, 4, true));
     g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(b.ix), 1) : new THREE.BufferAttribute(new Uint16Array(b.ix), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
   };
