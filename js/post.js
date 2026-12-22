@@ -107,10 +107,11 @@
         // engine heat haze
         "  for (int i = 0; i < 6; i++) { vec4 h = heat[i]; if (h.w > 0.0001) {",
         "    vec2 d = uv - h.xy; d.x *= aspect; float f = exp(-dot(d, d) / (h.z * h.z));",
-        // two scales of rising, rolling shimmer: fine ripples on a slower wobble
-        "    vec2 w = vec2(sin(uv.y * 220.0 + time * 31.0 + uv.x * 60.0), cos(uv.x * 190.0 - time * 27.0 + uv.y * 40.0)) * 0.65",
-        "           + vec2(sin(uv.y * 70.0 - time * 13.0), cos(uv.x * 55.0 + time * 11.0 + uv.y * 30.0)) * 0.5;",
-        "    uv += w * f * h.w * 0.0048; } }",
+        // hot air boiling off the exhaust: small, fast, irregular cells sized to the plume (several waves that never line
+        // up), so edges behind it tremble instead of bending into a regular zig-zag
+        "    vec2 l = d / h.z; float tt = time * 9.0;",
+        "    vec2 w = vec2(sin(l.y * 9.0 + tt * 2.3 + sin(l.x * 6.1 - tt)) + 0.6 * sin(l.y * 21.0 - tt * 3.7 + l.x * 13.0), cos(l.x * 8.3 - tt * 1.9 + sin(l.y * 7.7 + tt * 1.3)) + 0.6 * cos(l.x * 19.0 + tt * 3.1 - l.y * 15.0));",
+        "    uv += w * f * min(h.w, 1.2) * min(h.z * 0.045, 0.0019) * (1.0 - 0.9 * smoothstep(0.05, 0.16, h.z)); } }",
         "  vec3 col;",
         "  if (motion > 0.0001 || abs(roll) > 0.0004) {",
         // speed: radial streaks from the point you're flying toward; rolling: an arc around the screen centre

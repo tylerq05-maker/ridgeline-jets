@@ -79,30 +79,42 @@
   }
   function pair(fn, x) { fn(x); fn(-x); }
 
-  const FLAME_GEO = (() => { const f = new THREE.ConeGeometry(1, 5, 16, 6, true); f.translate(0, 2.5, 0); f.rotateX(Math.PI / 2); return f; })();
+  const FLAME_GEO = (() => { const f = new THREE.ConeGeometry(1, 5, 20, 18, true); f.translate(0, 2.5, 0); f.rotateX(Math.PI / 2); return f; })();
   // Afterburner plume: animated turbulence, white-hot core, shock diamonds, HDR output for bloom.
   // Exhaust plume, two layers on the same cone: an orange/yellow outer envelope and a short white-blue core
   // carrying the shock diamonds. The vertex shader breathes and whips the tail so the flame never looks static.
   const FLAME_VERT = [
-    "uniform float time; uniform float ab; uniform float seed; uniform float layer;",
-    "varying vec2 vUv; varying float vFres;",
+    "uniform float time; uniform float ab; uniform float seed; uniform float layer; uniform float thin; uniform float dsp;",
+    "varying vec2 vUv; varying vec3 vP; varying vec3 vO; varying vec3 vA; varying vec2 vS;",
     "void main(){ vUv = uv; vec3 p = position; float t = clamp(uv.y, 0.0, 1.0);",
     "  float tb = (0.35 + ab * 0.65) * (layer > 1.5 ? 1.7 : layer > 0.5 ? 0.45 : 1.0);",
     "  float w = sin(t * 9.0 - time * 28.0 + seed) * 0.5 + sin(t * 17.0 - time * 41.0 + seed * 1.7) * 0.5;",
-    "  p.xy *= 1.0 + w * 0.13 * t * tb;",
-    "  p.xy += vec2(sin(time * 23.0 + seed + t * 5.0), cos(time * 19.0 + seed * 2.0 + t * 4.0)) * 0.16 * t * t * tb;",
+    // the jet leaves the nozzle as a parallel column (bulging in thin air, where the outside pressure no longer holds it
+    // together), necks in and out along its shock cells, and only then tapers away
+    "  float col = (1.0 + (0.10 + thin * 0.45) * sin(3.14159 * clamp(t * 2.6, 0.0, 1.0)) * ab) * (1.0 - pow(t, mix(1.25, 2.1, ab)));",
+    "  if (layer < 1.5) p.xy *= mix(1.0, col / max(1.0 - t, 0.03), step(t, 0.985)) * (1.0 + (layer > 0.5 ? 0.16 : 0.05) * ab * cos(t * (layer > 0.5 ? 31.4 : 30.0) * dsp - 0.7) * exp(-t * 2.5));",
+    "  p.xy *= 1.0 + w * 0.10 * t * tb;",
+    "  p.xy += vec2(sin(time * 23.0 + seed + t * 5.0), cos(time * 19.0 + seed * 2.0 + t * 4.0)) * 0.11 * t * t * tb;",
     "  vec4 mv = modelViewMatrix * vec4(p, 1.0);",
-    "  vec3 n = normalize(normalMatrix * normal); vFres = abs(dot(n, normalize(-mv.xyz)));",
+    "  vP = mv.xyz; vO = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vec3 ax = (modelViewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz, rx = (modelViewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz;",
+    "  vS = vec2(length(ax) * 5.0, length(rx)); vA = normalize(ax);",
     "  gl_Position = projectionMatrix * mv; }"
   ].join("\n");
   const FLAME_FRAG = [
     "uniform float time; uniform float power; uniform float ab; uniform vec3 hot; uniform vec3 mid; uniform float seed; uniform float layer; uniform float kick; uniform float dsp; uniform float dvis; uniform float night; uniform vec3 tint; uniform float tintK;",
-    "varying vec2 vUv; varying float vFres;",
+    "varying vec2 vUv; varying vec3 vP; varying vec3 vO; varying vec3 vA; varying vec2 vS; uniform float thin;",
     "float fh(vec2 p){ p = mod(p, 289.0); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }",
     "float fn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
     "  return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + vec2(1.0, 1.0)), f.x), f.y); }",
     "void main(){",
-    "  float t = clamp(vUv.y, 0.0, 1.0);",
+    // the plume is a glowing volume, not a painted cone: find where this line of sight passes closest to the plume's axis,
+    // and colour by that point's place along the plume (t) and by how much of the plume the eye looks through (vFres)
+    "  vec3 D = normalize(vP), w0 = -vO; float b = dot(D, vA), dd = dot(D, w0), e0 = dot(vA, w0), den = max(1.0 - b * b, 1e-4);",
+    "  float tc = clamp((e0 - b * dd) / den, 0.0, vS.x), t = tc / vS.x;",
+    "  vec3 q3 = vO + vA * tc; float dq = length(q3 - D * dot(q3, D));",
+    "  float prof = (1.0 + (0.10 + thin * 0.45) * sin(3.14159 * clamp(t * 2.6, 0.0, 1.0)) * ab) * (1.0 - pow(t, mix(1.25, 2.1, ab)));",
+    "  if (layer > 1.5) prof = 1.0 - t;",
+    "  float rq = dq / max(vS.y * prof, 1e-4), vFres = sqrt(clamp(1.0 - rq * rq * 0.92, 0.0, 1.0)) * smoothstep(1.12, 0.8, rq);",
     // two octaves of noise scrolling down the plume: turbulence and flicker
     "  float n = fn(vec2(vUv.x * 9.0 + seed, t * 7.0 - time * 14.0)) * 0.6 + fn(vec2(vUv.x * 21.0, t * 16.0 - time * 23.0)) * 0.4;",
     "  float ctr = pow(vFres, 1.4);", // 1 looking through the middle of the plume, 0 at its silhouette edge
@@ -117,7 +129,7 @@
     // core: blue-white at the nozzle, warming to yellow; Mach diamonds = bright standing bands that fade downstream
     "    vec3 blueW = mix(vec3(0.72, 0.84, 1.0), mix(tint, vec3(1.0), 0.55), tintK);",
     "    col = mix(blueW, hot, smoothstep(0.0, 0.75, t));",
-    "    float dia = pow(0.5 + 0.5 * cos(t * 31.4 * dsp - 0.9), 9.0) * exp(-t * 1.3 / dsp) * (0.9 + 0.1 * n) * dvis;",
+    "    float dia = pow(0.5 + 0.5 * cos(t * 31.4 * dsp - 0.9), 9.0) * exp(-t * 1.3 / dsp) * (0.9 + 0.1 * n) * dvis * (0.2 + 1.1 * ctr * ctr);",
     "    col = col * (0.55 + kick * 1.2) + mix(vec3(1.0, 0.95, 0.82), mix(tint, vec3(1.0), 0.6), tintK) * dia * (4.1 + kick * 2.0 + night * 1.6);",
     "    a = (1.0 - smoothstep(0.6, 1.0, t)) * (0.5 + 0.5 * ctr) * (0.12 + dia * 1.1) * ab;",
     "  } else {",
@@ -126,32 +138,37 @@
     "    vec3 body = mix(mid, hot, ctr * exp(-t * 2.2));",
     "    col = mix(body, tail, smoothstep(0.35, 1.0, t));",
     "    col += mix(vec3(0.35, 0.5, 1.0), tint, tintK) * exp(-t * 14.0) * (0.3 + ab * 0.9);", // flame-holder blue at the exit
-    "    float dia = ab * pow(0.5 + 0.5 * cos(t * 30.0 * dsp - 0.6), 10.0) * exp(-t * 2.4 / dsp) * (0.7 + 0.3 * n) * dvis;",
+    "    float dia = ab * pow(0.5 + 0.5 * cos(t * 30.0 * dsp - 0.6), 10.0) * exp(-t * 2.4 / dsp) * (0.7 + 0.3 * n) * dvis * (0.3 + 0.9 * ctr);",
     "    col += hot * dia * (1.15 + night * 0.5);",
-    "    col *= 0.75 + ab * 0.55 + kick * 1.2;",
-    "    a = pow(1.0 - t, 1.2) * (0.35 + 0.65 * n) * pow(vFres, 1.1) * 0.8;",
-    "    a *= mix(0.2 + power * 0.3, 1.0, ab);",
+    "    col *= 0.7 + ab * 0.3 + kick * 1.2;",
+    "    a = pow(1.0 - t, 1.15) * (0.42 + 0.58 * n) * pow(vFres, 1.5) * mix(0.5, 0.85, smoothstep(0.0, 0.25, t));", // clear blue-ish at the exit, brightest a little way out
+    "    a *= mix(power * power * (0.05 + 0.25 * night), 1.0, ab);",
     "  }",
     "  col *= 1.0 + night * 0.35 * step(layer, 1.5);",            // dusk / night: the plume reads hotter against the dark
-    "  gl_FragColor = vec4(col, a);",
+    // premultiplied: the plume adds its own light and also hides a little of what is behind it, so it still shows
+    // against a bright sky or cloud instead of vanishing (pure light added to white is white)
+    "  a = min(a * (layer > 0.5 ? 1.3 : 0.95), 1.0);",
+    "  float hide = layer > 1.5 ? 0.0 : (layer > 0.5 ? 0.35 : 0.8) * ab * (1.0 - night * 0.8);",
+    "  gl_FragColor = vec4(col * a, clamp(a, 0.0, 1.0) * hide);",
     "}"
   ].join("\n");
+  const FLAME_BLEND = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.FrontSide, fog: false };
   // dusk/night factor shared by every exhaust material (driven by fx.update from the sun elevation)
   const FLAME_NIGHT = (RJ.FLAME_NIGHT = RJ.FLAME_NIGHT || { value: 0 });
   function flameMaterial(o, layer = 0) {
-    return new THREE.ShaderMaterial({
-      vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    return new THREE.ShaderMaterial(Object.assign({}, FLAME_BLEND, {
+      vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG,
       uniforms: {
         time: { value: Math.random() * 10 }, power: { value: 0.5 }, ab: { value: 0 }, seed: { value: Math.random() * 50 }, layer: { value: layer }, kick: { value: 0 }, dsp: { value: 1 }, dvis: { value: 1 },
         hot: { value: new THREE.Color(o.core || 0xfff1d0) }, mid: { value: new THREE.Color(o.color || 0xff7a26) }, night: FLAME_NIGHT,
-        tint: { value: new THREE.Color(1, 1, 1) }, tintK: { value: 0 } // custom afterburner colour (custom.js): 0 = the realistic default
+        tint: { value: new THREE.Color(1, 1, 1) }, tintK: { value: 0 }, thin: { value: 0 } // tint: custom afterburner colour (custom.js), tintK 0 = the realistic default
       }
-    });
+    }));
   }
   /** Heat-shimmer sheath: same shader (layer 2) sharing the core's animated uniforms, so no extra per-frame work. */
   function shimmerMaterial(coreMat) {
     const u = Object.assign({}, coreMat.uniforms, { layer: { value: 2 } });
-    return new THREE.ShaderMaterial({ vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, uniforms: u });
+    return new THREE.ShaderMaterial(Object.assign({}, FLAME_BLEND, { vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG, uniforms: u }));
   }
   let haloTex = null;
   function haloTexture() {
@@ -177,7 +194,7 @@
     flame.scale.set(r, r, 0.1);
     flame.renderOrder = 9;
     const glow = new THREE.Mesh(new THREE.CircleGeometry(r * 0.92, 16), new THREE.MeshBasicMaterial({ color: o.rocket ? 0xffd090 : 0xff7a30, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false }));
-    glow.position.set(x, y, z - 0.02);
+    glow.position.set(x, y, z - r * 0.3);
     // white-blue core with the shock diamonds (child of the plume: shares its scale and visibility)
     const coreMat = flameMaterial(o, 1);
     const core = new THREE.Mesh(FLAME_GEO, coreMat);

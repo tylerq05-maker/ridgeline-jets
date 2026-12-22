@@ -73,29 +73,47 @@
   cam.reset = function (focus) {
     const d = focus.vis.dims;
     cam.offs.set(0, Math.max(2.5, d.height * 0.9 + d.len * 0.08), d.len * 1.3 + d.span * 0.3 + 6).applyQuaternion(focus.q);
-    cam.up.copy(focus.up);
+    cam.up.copy(focus.up); if (cam.upC) cam.upC.copy(focus.up); cam.gS = 0;
   };
   cam.kick = (a) => { if (RJ.settings.shake) cam.shake = Math.min(2, cam.shake + a); };
   RJ.camKick = (a) => cam.kick(a);
 
+  const LM = new THREE.Matrix4(), WUP = V3(0, 1, 0), EU = new THREE.Euler(); // shared scratch: the cameras allocate nothing per frame
+  /** The camera's own idea of "up", turned about the flight path toward the jet's. It follows a banked turn closely but
+   * trails a quick roll, so you watch the jet roll in front of you instead of the whole world spinning round it. */
+  function followRoll(f, dt) {
+    const u = cam.upC || (cam.upC = f.up.clone());
+    u.addScaledVector(f.fwd, -u.dot(f.fwd));
+    if (u.lengthSq() < 1e-4) u.copy(f.up); u.normalize();
+    const c = RJ.clamp(u.dot(f.up), -1, 1), sn = tv.crossVectors(u, f.up).dot(f.fwd);
+    const K = RJ.lerp(4.6, 1.3, RJ.smooth(0.6, 3.2, Math.abs(f.rollR || 0) * (f.spec.flight.roll || 180) * RJ.DEG));
+    const step = K * (sn + (sn < 0 ? -0.175 : 0.175) * (1 - c)) * dt;
+    u.applyAxisAngle(f.fwd, RJ.clamp(step, -0.4, 0.4));
+    return u;
+  }
   function chaseTarget(f, dt, outP, outQ) {
     const d = f.vis.dims;
     // your squadron in close formation: the camera eases back and up so the wingmen are in the shot
     const sqK = f.isPlayer ? cam.distK || 1 : 1; // the Distant view pulls well back
     const upO = Math.max(2.5, d.height * 0.9 + d.len * 0.08) * (1 + (sqK - 1) * 0.9), back = (d.len * 1.3 + d.span * 0.3 + 6) * sqK;
-    const pull = f.state === "flying" ? RJ.clamp(f.g - 1, 0, 8) : 0;
+    // the G you see is eased, so a snatch at the stick swings the camera instead of jolting it
+    cam.gS = RJ.damp(cam.gS || 0, f.state === "flying" ? RJ.clamp(f.g - 1, -2, 8) : 0, 4, dt);
+    const pull = Math.max(0, cam.gS);
     // longitudinal acceleration: the camera drops back when you light the burners, closes in on the brakes
     const acc = (f.speed - (cam.lastSpeed != null ? cam.lastSpeed : f.speed)) / Math.max(dt, 1e-3);
     cam.lastSpeed = f.speed;
     cam.accel = RJ.damp(cam.accel || 0, RJ.clamp(acc, -40, 40), 2.5, dt);
     const surge = RJ.clamp(cam.accel * 0.09, -1.5, 3.2) * Math.max(1, d.len / 18);
+    const u = followRoll(f, dt);
     // camera rides a little higher in hard pulls and lags more, so you see the jet carve the turn
-    const want = tv.set(0, upO + pull * 0.22, back + pull * 0.35 + surge).applyQuaternion(f.q);
-    cam.offs.lerp(want, 1 - Math.exp(-dt * (5.5 - Math.min(2.5, pull * 0.3))));
-    cam.up.lerp(tv2.copy(f.up).lerp(V3(0, 1, 0), 0.25), 1 - Math.exp(-dt * 3.2)).normalize();
+    const h = upO + cam.gS * 0.22, b = back + pull * 0.35 + surge;
+    const want = tv.copy(f.fwd).multiplyScalar(-b).addScaledVector(u, h);
+    cam.offs.lerp(want, 1 - Math.exp(-dt * (6.5 - Math.min(2.5, pull * 0.35))));
+    const L = cam.offs.length(), W = Math.hypot(b, h); if (L > 0.1) cam.offs.multiplyScalar(1 + (W / L - 1) * 0.6); // a swinging camera keeps its distance
+    cam.up.copy(u).lerp(WUP, 0.22).normalize();
     outP.copy(f.pos).add(cam.offs);
-    const look = tv2.copy(f.pos).addScaledVector(f.fwd, d.len * 2).addScaledVector(f.up, upO * 0.35);
-    outQ.setFromRotationMatrix(new THREE.Matrix4().lookAt(outP, look, cam.up));
+    const look = tv2.copy(f.pos).addScaledVector(f.fwd, d.len * 2).addScaledVector(u, upO * 0.35);
+    outQ.setFromRotationMatrix(LM.lookAt(outP, look, cam.up));
   }
   /* Squadron view: a smooth elevated shot from behind that frames you and every wingman in close company. Distance
    * comes from the formation's size and the lens, so it widens as jets join and closes in when they leave. */
@@ -112,17 +130,17 @@
     cam.sqR = cam.sqR && cam.sqP ? RJ.damp(cam.sqR, R, 1.2, dt) : R; // the framing eases in and out as jets join or leave
     const dist = Math.max(60, cam.sqR / Math.sin(half) * 1.08);
     _sr.set(-_sf.z, 0, _sf.x); // a high, slightly offset view: from dead astern the jets in the back rows hide behind the lead
-    const want = tv.copy(_sc).addScaledVector(_sf, -dist * 0.72).addScaledVector(_sr, dist * 0.04).addScaledVector(V3(0, 1, 0), dist * 0.7);
+    const want = tv.copy(_sc).addScaledVector(_sf, -dist * 0.72).addScaledVector(_sr, dist * 0.04).addScaledVector(WUP, dist * 0.7);
     if (!cam.sqP || cam.sqP.distanceTo(want) > 4000) { cam.sqP = want.clone(); cam.sqL = _sc.clone(); }
     cam.sqP.addScaledVector(f.vel, dt).lerp(want, 1 - Math.exp(-dt * 2.2));
     cam.sqL.addScaledVector(f.vel, dt).lerp(_sl.copy(_sc).addScaledVector(_sf, cam.sqR * 0.25), 1 - Math.exp(-dt * 3));
     outP.copy(cam.sqP);
-    outQ.setFromRotationMatrix(new THREE.Matrix4().lookAt(outP, cam.sqL, V3(0, 1, 0)));
+    outQ.setFromRotationMatrix(LM.lookAt(outP, cam.sqL, WUP));
   }
   function cockpitTarget(f, outP, outQ) {
     outP.copy(f.vis.cockpit); f.mesh.localToWorld(outP);
     outQ.copy(f.mesh.quaternion);
-    if (RJ.settings.shake && f.alive) { const g = Math.max(0, Math.abs(f.g) - 3) * 0.004; outQ.multiply(tq.setFromEuler(new THREE.Euler(RJ.rand(-g, g), RJ.rand(-g, g), 0))); }
+    if (RJ.settings.shake && f.alive) { const g = Math.max(0, Math.abs(f.g) - 3) * 0.004; outQ.multiply(tq.setFromEuler(EU.set(RJ.rand(-g, g), RJ.rand(-g, g), 0))); }
   }
   function newShot(f) {
     const d = f.vis.dims, types = ["flyby", "orbit", "tail", "wing", "flyby"];
@@ -130,8 +148,10 @@
     const type = RJ.pick(types);
     const s = { type, t: 0, dur: RJ.rand(5, 8), side: Math.random() < 0.5 ? -1 : 1, a: Math.random() * 6.28 };
     if (type === "flyby" || type === "ground") {
-      const ahead = RJ.clamp(f.speed * 3.5, 250, 1600);
-      s.pos = f.pos.clone().addScaledVector(f.fwd, ahead).addScaledVector(f.right, s.side * RJ.rand(30, 90) * Math.max(1, d.len / 18)).addScaledVector(f.up, RJ.rand(-10, 25));
+      // where the jet is really going to be: along its curve, not straight ahead, so a turning jet still passes the camera
+      const ax = f.up.x * f.g * 9.81, ay = f.up.y * f.g * 9.81 - 9.81, az = f.up.z * f.g * 9.81, w = Math.hypot(ax, ay, az) / Math.max(f.speed, 60);
+      const t = Math.min(RJ.clamp(f.speed * 3.5, 250, 1600) / Math.max(f.speed, 60), 1.1 / Math.max(w, 0.01)), k = 0.5 * t * t;
+      s.pos = f.pos.clone().addScaledVector(f.fwd, f.speed * t).add(tv.set(ax * k, ay * k, az * k)).addScaledVector(f.right, s.side * RJ.rand(30, 90) * Math.max(1, d.len / 18)).addScaledVector(f.up, RJ.rand(-10, 25));
       if (type === "ground") s.pos.y = RJ.world.ground(s.pos.x, s.pos.z) + 4;
       s.pos.y = Math.max(s.pos.y, RJ.world.ground(s.pos.x, s.pos.z) + 3);
     }
@@ -157,14 +177,20 @@
     let fov = 45, look = f.pos;
     if (s.type === "flyby" || s.type === "ground") {
       outP.copy(s.pos);
-      fov = RJ.clamp((2 * Math.atan((d.len * 2.6) / outP.distanceTo(f.pos))) / RJ.DEG, 6, 55);
+      // a real operator's pass: a small jet far off that grows, fills the frame and is gone, with the pan trailing slightly
+      const D = outP.distanceTo(f.pos);
+      fov = RJ.clamp((2 * Math.atan((d.len * 2.4 * (1 + D / 420)) / D)) / RJ.DEG, 10, 58);
+      if (!s.lk) s.lk = f.pos.clone();
+      s.lk.addScaledVector(f.vel, dt).lerp(f.pos, 1 - Math.exp(-dt * 5)); look = s.lk;
     } else if (s.type === "orbit") {
       s.a += dt * 0.35;
       const r = Math.max(d.len, d.span) * 1.9;
       outP.copy(f.pos).add(tv.set(Math.cos(s.a) * r, d.height * 1.2 + r * 0.25, Math.sin(s.a) * r));
       fov = 50;
     } else if (s.type === "tail") {
-      outP.copy(f.pos).add(tv.set(d.span * 0.3 * s.side, -d.height * 1.2, d.len * 5).applyQuaternion(f.q));
+      tv.set(d.span * 0.3 * s.side, -d.height * 1.2, d.len * 5).applyQuaternion(f.q);
+      if (!s.of) s.of = tv.clone(); s.of.lerp(tv, 1 - Math.exp(-dt * 3)); // a chase plane: follows the turn, a beat late
+      outP.copy(f.pos).add(s.of);
       fov = 26;
     } else {
       outP.copy(f.pos).add(tv.set(d.span * 0.62 * s.side, d.height * 0.55, -d.len * 0.15).applyQuaternion(f.q));
@@ -174,8 +200,8 @@
     outP.y = Math.max(outP.y, RJ.world.ground(outP.x, outP.z) + 2.5);
     // a hill or mountain moved between the camera and the jet: cut to a fresh shot after a moment
     cam.blocked = terrainBlocks(outP, f.pos) ? (cam.blocked || 0) + dt : 0;
-    const upv = s.type === "tail" || s.type === "wing" ? f.up : V3(0, 1, 0);
-    outQ.setFromRotationMatrix(new THREE.Matrix4().lookAt(outP, look, upv));
+    const upv = s.type === "tail" || s.type === "wing" ? f.up : WUP;
+    outQ.setFromRotationMatrix(LM.lookAt(outP, look, upv));
     return fov;
   }
   /** Boom replay shot: orbits with the jet from the front quarter round to the side, so the cone stays framed. */
@@ -193,7 +219,7 @@
   function boomShot(f, outP, outQ) {
     const T = cam.temp;
     orbitShot(f, 1 - T.t / T.dur, T.side, outP);
-    outQ.setFromRotationMatrix(new THREE.Matrix4().lookAt(outP, _ob.copy(f.pos).addScaledVector(f.fwd, -f.vis.dims.len * 0.6), V3(0, 1, 0)));
+    outQ.setFromRotationMatrix(LM.lookAt(outP, _ob.copy(f.pos).addScaledVector(f.fwd, -f.vis.dims.len * 0.6), WUP));
     return 46;
   }
   /* Kill cam: the moment your shot lands, cut to a slow-motion side view of the burning wreck tumbling away,
@@ -262,7 +288,7 @@
     outP.y = Math.max(outP.y, RJ.world.ground(outP.x, outP.z) + 2);
     const look = _mt.copy(T.last).addScaledVector(T.dir, 10);
     if (live && m.target && m.target.alive) look.lerp(m.target.pos, 0.12);
-    outQ.setFromRotationMatrix(new THREE.Matrix4().lookAt(outP, look, V3(0, 1, 0)));
+    outQ.setFromRotationMatrix(LM.lookAt(outP, look, WUP));
     return 58;
   }
   function killShot(outP, outQ) {
@@ -271,7 +297,7 @@
     const c = Math.cos(T.a), s = Math.sin(T.a);
     outP.set(f.pos.x + T.off.x * c - T.off.z * s, f.pos.y + T.off.y + k * 8, f.pos.z + T.off.x * s + T.off.z * c);
     outP.y = Math.max(outP.y, RJ.world.ground(outP.x, outP.z) + 4);
-    outQ.setFromRotationMatrix(new THREE.Matrix4().lookAt(outP, f.pos, V3(0, 1, 0)));
+    outQ.setFromRotationMatrix(LM.lookAt(outP, f.pos, WUP));
     return RJ.clamp(2 * Math.atan(Math.max(f.vis.dims.len, f.vis.dims.span) * 2.2 / outP.distanceTo(f.pos)) / RJ.DEG, 20, 55);
   }
   const cp = V3(), cq = new THREE.Quaternion();
@@ -298,16 +324,16 @@
       if (LOOK.yaw || LOOK.pitch) {
         // swing round the jet: rotate the camera offset about the world vertical, then tilt it, and look back at the jet
         const o = tv.copy(cp).sub(f.pos), r = o.length();
-        o.applyAxisAngle(V3(0, 1, 0), LOOK.yaw);
+        o.applyAxisAngle(WUP, LOOK.yaw);
         const h = Math.hypot(o.x, o.z), el = RJ.clamp(Math.atan2(o.y, h) - LOOK.pitch, -0.6, 1.3);
         o.set(o.x / (h || 1) * Math.cos(el) * r, Math.sin(el) * r, o.z / (h || 1) * Math.cos(el) * r);
         cp.copy(f.pos).add(o);
-        cq.setFromRotationMatrix(new THREE.Matrix4().lookAt(cp, f.pos, V3(0, 1, 0)));
+        cq.setFromRotationMatrix(LM.lookAt(cp, f.pos, WUP));
       }
-      fov += RJ.clamp((f.mach - 0.6) * 6, 0, 10) + f.abLevel * 5 + (f.isPlayer ? RJ.camFx.fov : 0);
+      fov += RJ.clamp((f.mach - 0.6) * 6, 0, 10) + 5 * RJ.smooth(140, 340, f.speed) * (1 - RJ.smooth(40, 450, f.agl)) + f.abLevel * 5 + (f.isPlayer ? RJ.camFx.fov : 0);
     } else if (mode === "cockpit") {
       cockpitTarget(f, cp, cq);
-      if (LOOK.yaw || LOOK.pitch) cq.multiply(tq.setFromEuler(new THREE.Euler(LOOK.pitch, LOOK.yaw, 0, "YXZ"))); // head turn
+      if (LOOK.yaw || LOOK.pitch) cq.multiply(tq.setFromEuler(EU.set(LOOK.pitch, LOOK.yaw, 0, "YXZ"))); // head turn
       fov += 4 + f.abLevel * 4 + (f.isPlayer ? RJ.camFx.fov * 0.6 : 0);
     } else if (mode === "cinematic") {
       fov = cinematicTarget(f, dt, cp, cq);
@@ -324,10 +350,11 @@
       const r = 70 + f.radius * 3;
       cp.copy(f.pos).add(tv.set(Math.cos(cam.deathA) * r, 30 + r * 0.3, Math.sin(cam.deathA) * r));
       cp.y = Math.max(cp.y, RJ.world.ground(cp.x, cp.z) + 10);
-      cq.setFromRotationMatrix(new THREE.Matrix4().lookAt(cp, f.pos, V3(0, 1, 0)));
+      cq.setFromRotationMatrix(LM.lookAt(cp, f.pos, WUP));
     }
     if (cam.blend < 1) {
-      cam.blend = Math.min(1, cam.blend + dt / 0.28);
+      cam.blend = Math.min(1, cam.blend + dt / 0.34);
+      cam.fromP.addScaledVector(f.vel, dt); // the old viewpoint keeps flying along, so the change glides instead of being left behind
       const e = cam.blend * cam.blend * (3 - 2 * cam.blend);
       camera.position.copy(cam.fromP).lerp(cp, e);
       camera.quaternion.copy(cam.fromQ).slerp(cq, e);
@@ -340,7 +367,7 @@
       if (mode === "cinematic" || mode === "boom") s *= 0.25;
       if (s > 0.001) {
         const k = s * (mode === "cockpit" ? 0.0045 : 0.008);
-        camera.quaternion.multiply(tq.setFromEuler(new THREE.Euler(RJ.rand(-k, k), RJ.rand(-k, k), RJ.rand(-k, k) * 0.5)));
+        camera.quaternion.multiply(tq.setFromEuler(EU.set(RJ.rand(-k, k), RJ.rand(-k, k), RJ.rand(-k, k) * 0.5)));
       }
     }
     cam.shake = Math.max(0, cam.shake - dt * 1.4);

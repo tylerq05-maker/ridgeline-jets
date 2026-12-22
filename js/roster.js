@@ -151,12 +151,12 @@
   const reg = (id, o) => Mo.register(id, Object.assign({ url: SF + id + ".glb" }, o));
   // jets that were procedural, or whose file was replaced
   reg("f15c", { rotY: R, dropGear: true, credit: "F-15 Eagle by RaduCarstean (CC BY 4.0)" });
-  reg("f15ex", { quat: [-0.0382, 0.9652, -0.1752, 0.1902], dropGear: true, credit: "McDonnell Douglas F-15E Strike Eagle by Spark_Customs (CC BY 4.0)" });
+  reg("f15ex", { dx: 1.05, jets: [[0.61, 0.86, 7.05, 0.42]], quat: [-0.0382, 0.9652, -0.1752, 0.1902], dropGear: true, credit: "McDonnell Douglas F-15E Strike Eagle by Spark_Customs (CC BY 4.0)" });
   reg("fa18e", { rotY: H, dropGear: true, credit: "Boeing F/A-18E/F Super Hornet by andertan (CC BY 4.0)" });
   reg("ea18g", { rotY: H, dropGear: true, credit: "F/A-18E + EA-18G Growler by Rhine_Lab_Muelsyse (CC BY 4.0)" });
   reg("f4", { rotY: H, dropGear: true, hideProc: ["metal"], credit: "McDonnell Douglas F-4 Phantom II by andertan (CC BY 4.0)" });
   reg("p51", { rotY: R, dropGear: true, surf: { elev: true, prop: { z: 0.075, r: 0.034 } }, credit: "P-51 (Low Poly) by Din-Gabisi (CC BY 4.0)" });
-  reg("b1b", { rotY: 0, dropGear: true, surf: { elev: true, sweep: { x: 0.25, rad: 0.9 } }, credit: "Rockwell B-1B Lancer by MirzaArrafiERV_45 (CC BY 4.0)" });
+  reg("b1b", { rotY: 0, dropGear: true, jets: [[2.88, -0.35, 10.6, 0.5], [4.4, -0.35, 10.6, 0.5]], surf: { elev: true, sweep: { x: 0.25, rad: 0.9 } }, credit: "Rockwell B-1B Lancer by MirzaArrafiERV_45 (CC BY 4.0)" });
   // new jets
   reg("su27", { rotY: H, dropGear: true, credit: "Sukhoi Su-27 Flanker by andertan (CC BY 4.0)" });
   reg("mig29", { rotY: -H, dropGear: true, credit: "MiG-29 Fulcrum Fighter Jet by Carlos.Maciel (CC BY 4.0)" });

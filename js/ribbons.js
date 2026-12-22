@@ -5,6 +5,8 @@
  *   const r = RJ.ribbons.create({ life: 15, w0: 2.5, w1: 22, alpha: 0.6 });
  *   r.add(pos)   // call as the emitter moves (points closer than `spacing` are skipped)
  *   r.cut()      // the next add starts a new strand (smoke switched off, cut between shots)
+ *   r.follow = { mesh, at: Vector3 }; r.k = 0..1   // or: stay attached to a point of a moving mesh (wingtip vortices,
+ *                contrails): every frame the newest point sits exactly on it, and k is the strength being laid down
  *   r.dispose()  // remove now; or r.release() to let it fade out and free itself
  * RJ.ribbons.update(dt, camera) runs every frame from fx.update. */
 (function (RJ) {
@@ -44,7 +46,8 @@
     const R = {
       life: o.life || 14, w0: o.w0 || 2.5, w1: o.w1 || 20, alpha: o.alpha != null ? o.alpha : 0.6, spacing: o.spacing || 5,
       rise: o.rise != null ? o.rise : 0.5, spread: o.spread != null ? o.spread : 0.9, tint: new THREE.Color(o.color || 0xf4f4f2),
-      N, n: 0, head: 0, p: new Float32Array(N * 3), v: new Float32Array(N * 3), age: new Float32Array(N), cut0: new Uint8Array(N), len: new Float32Array(N),
+      N, n: 0, head: 0, p: new Float32Array(N * 3), v: new Float32Array(N * 3), age: new Float32Array(N), cut0: new Uint8Array(N), len: new Float32Array(N), str: new Float32Array(N).fill(1),
+      fadeIn: o.fadeIn != null ? o.fadeIn : 0.25, a0: o.a0 != null ? o.a0 : 0.15, pow: o.pow || 1.3, wPow: o.wPow || 0.5, follow: null, k: 0, idle: 0,
       last: null, cutNext: true, released: false, dead: false
     };
     const geo = new THREE.BufferGeometry();
@@ -67,11 +70,14 @@
     R.add = function (pos) {
       if (R.released) return;
       if (R.last && !R.cutNext && R.last.distanceToSquared(pos) < R.spacing * R.spacing) return;
+      R.push(pos);
+    };
+    R.push = function (pos) {
       const i = R.head;
       R.p[i * 3] = pos.x; R.p[i * 3 + 1] = pos.y; R.p[i * 3 + 2] = pos.z;
       const sp = R.spread;
       R.v[i * 3] = (Math.random() - 0.5) * sp; R.v[i * 3 + 1] = R.rise * (0.6 + Math.random() * 0.8); R.v[i * 3 + 2] = (Math.random() - 0.5) * sp;
-      R.age[i] = 0; R.cut0[i] = R.cutNext ? 1 : 0;
+      R.age[i] = 0; R.str[i] = R.follow ? R.k : 1; R.cut0[i] = R.cutNext ? 1 : 0;
       const prev = (i - 1 + N) % N;
       R.len[i] = R.cutNext || !R.n ? Math.random() * 400 : R.len[prev] + (R.last ? R.last.distanceTo(pos) : 0);
       R.head = (i + 1) % N; R.n = Math.min(N, R.n + 1); R.cutNext = false;
@@ -88,7 +94,25 @@
     return R;
   }
 
+  /** Attached strands: carry the newest point along with the airframe, and leave a fixed one behind every `spacing`. */
+  function trail(R) {
+    const F = R.follow, N = R.N;
+    if (R.k < 0.01) { R.cutNext = true; return; }
+    _h.copy(F.at); F.mesh.localToWorld(_h);
+    if (F.back) _h.addScaledVector(F.back, F.k || 1);
+    const h = (R.head - 1 + N) % N;
+    if (R.last && R.last.distanceToSquared(_h) > 160000) R.cutNext = true; // respawned somewhere else
+    if (R.cutNext || !R.n) { R.cutNext = true; R.push(_h); R.push(_h); return; }
+    const j = h * 3, p = (h - 1 + N) % N;
+    R.p[j] = _h.x; R.p[j + 1] = _h.y; R.p[j + 2] = _h.z; R.age[h] = 0; R.str[h] = R.k; R.last.copy(_h);
+    const dx = _h.x - R.p[p * 3], dy = _h.y - R.p[p * 3 + 1], dz = _h.z - R.p[p * 3 + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    R.len[h] = R.len[p] + d;
+    if (d > R.spacing) R.push(_h);
+  }
+  const _h = new THREE.Vector3();
+
   function build(R, dt, cam) {
+    if (R.follow && !R.released && dt > 0) trail(R);
     const N = R.N, start = (R.head - R.n + N) % N;
     let ic = 0, alive = 0;
     for (let k = 0; k < R.n; k++) {
@@ -107,11 +131,11 @@
       if (_t.lengthSq() < 1e-6) _t.set(1, 0, 0);
       _c.set(cam.position.x - R.p[j3], cam.position.y - R.p[j3 + 1], cam.position.z - R.p[j3 + 2]);
       _s.crossVectors(_t, _c).normalize();
-      const w = u >= 1 ? 0 : (R.w0 + (R.w1 - R.w0) * Math.sqrt(u)) * 0.5;
+      const w = u >= 1 ? 0 : (R.w0 + (R.w1 - R.w0) * (R.wPow === 0.5 ? Math.sqrt(u) : Math.pow(u, R.wPow))) * 0.5;
       const o = i * 6;
       R.pos[o] = R.p[j3] - _s.x * w; R.pos[o + 1] = R.p[j3 + 1] - _s.y * w; R.pos[o + 2] = R.p[j3 + 2] - _s.z * w;
       R.pos[o + 3] = R.p[j3] + _s.x * w; R.pos[o + 4] = R.p[j3 + 1] + _s.y * w; R.pos[o + 5] = R.p[j3 + 2] + _s.z * w;
-      const al = u >= 1 ? 0 : R.alpha * Math.pow(1 - u, 1.3) * Math.min(1, R.age[i] / 0.25 + 0.15);
+      const al = u >= 1 ? 0 : R.alpha * R.str[i] * Math.pow(1 - u, R.pow) * Math.min(1, R.age[i] / R.fadeIn + R.a0);
       R.aA[i * 2] = R.aA[i * 2 + 1] = al;
       R.aL[i * 2] = R.aL[i * 2 + 1] = R.len[i];
       if (u < 1) alive++;
@@ -140,6 +164,11 @@
     for (let k = list.length - 1; k >= 0; k--) {
       const R = list[k];
       if (R.dead) continue;
+      if (R.follow) { // nothing left in the air and nothing being laid: costs nothing
+        if (R.k < 0.01) R.idle += dt; else R.idle = 0;
+        if (R.idle > R.life + 0.5) { R.mesh.visible = false; R.n = 0; if (R.released) R.dispose(); continue; }
+        R.mesh.visible = true;
+      }
       R.mat.uniforms.uTime.value = clock;
       R.mat.uniforms.uCol.value.copy(LIT).multiply(R.tint);
       const alive = build(R, dt, cam);

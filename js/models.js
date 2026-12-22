@@ -391,6 +391,9 @@
       const good = wp.filter((p) => Math.abs(p.zt - lin(fit.ft, p.x)) < 0.04 * L && Math.abs(p.zl - lin(fit.fl, p.x)) < 0.06 * L);
       if (good.length >= 3) wing = { fy: fitOf(good, "y"), ft: fitOf(good, "zt"), fl: fitOf(good, "zl"), x0: good[0].x, x1: good[good.length - 1].x };
     }
+    if (wing) { // the measured wing, for the condensation over it and the vortices off its tips (sonic.js)
+      const xt = Math.min(W, wing.x1 + W * 0.1); regs.wing = { W, fy: wing.fy, fl: wing.fl, ft: wing.ft, tip: [xt, lin(wing.fy, xt), lin(wing.ft, xt)] };
+    }
     if (wing && cfg.ail !== false) strip(wing, wing.x0, Math.min(W * 0.985, wing.x1 + W * 0.04), cfg.ailChord ? 1 - cfg.ailChord : 0.76, "ailerons", "aileron");
     if (wing && cfg.flap !== false) {
       // walk inboard while the trailing edge stays a clean, thin wing
@@ -599,12 +602,14 @@
     if (!plan) {
       const t0 = performance.now();
       const cat = RJ.AIRCRAFT && RJ.AIRCRAFT[id] ? RJ.AIRCRAFT[id].cat : "";
-      const regs = planSurfaces(triSoup(g, meshes), o.surf || {}, cat).filter((r) => !have.has(r.list));
+      const all = planSurfaces(triSoup(g, meshes), o.surf || {}, cat), regs = all.filter((r) => !have.has(r.list)); regs.wing = all.wing;
       const cuts = meshes.map((m) => (regs.length ? cutMesh(m, g, regs) : null));
       plan = { regs, cuts };
       autoCache.set(key, plan);
       if (RJ.debugSurf || RJ.logSurf) console.log("autoSurfaces", id, regs.map((r) => r.kind + (r.s > 0 ? "R" : r.s < 0 ? "L" : "C")).join(" "), (performance.now() - t0).toFixed(0) + " ms");
     }
+    const WG = plan.regs.wing;
+    if (WG) { U.wing = WG; if (U.tips && U.tips.length === 2) for (const t of U.tips) t.set((t.x < 0 ? -1 : 1) * WG.tip[0], WG.tip[1], WG.tip[2]); }
     if (!plan.regs.length) return;
     const lists = {}, pivs = plan.regs.map((r) => {
       // the flight code sets rotation.x / .y on the hinged group: nest it so its rest frame is the hinge frame
@@ -713,8 +718,64 @@
    * floating off the wingtips. They are hidden (the file has its own nozzles; ac-lights.js re-places the glowing
    * lamps on the file's real wingtips), and each exhaust plume is moved onto the file's own nozzle exit, found by
    * casting rays forward from behind the jet around the procedural engine's position. */
-  const _ray = new THREE.Raycaster(), _o = new THREE.Vector3(), _dir = new THREE.Vector3(), _q = new THREE.Quaternion();
-  function seatEngines(g, holder, wide) {
+  /** Seen from behind, a jet pipe is a flat dark floor with a raised rim round it: find that floor near the drawn engine
+   * and return [centre x, centre y, exit z, radius], or null when there is no such hole. */
+  function cavity(hits, fp, r, cell) {
+    let best = null; const N = hits.length, tag = new Int32Array(N); let id = 0;
+    for (let s = 0; s < N; s++) {
+      if (tag[s]) continue;
+      // grow the patch of surface at the same depth from this hit
+      const st = [s], z0 = hits[s].z, pts = []; tag[s] = ++id;
+      while (st.length) {
+        const h = hits[st.pop()]; pts.push(h);
+        for (let k = 0; k < N; k++) if (!tag[k] && Math.abs(hits[k].z - z0) < 0.07 && Math.hypot(hits[k].x - h.x, hits[k].y - h.y) < cell * 1.5) { tag[k] = id; st.push(k); }
+      }
+      if (pts.length < 6) continue;
+      let cx = 0, cy = 0, m = 0; for (const h of pts) { cx += h.x; cy += h.y; } cx /= pts.length; cy /= pts.length;
+      for (const h of pts) m += (h.x - cx) * (h.x - cx) + (h.y - cy) * (h.y - cy);
+      const rho = Math.sqrt((pts.length * cell * cell) / Math.PI), round = (rho * rho) / 2 / (m / pts.length); // 1 for a filled disc
+      if (round < 0.6 || rho < r * 0.35 || rho > r * 1.7) continue;
+      // a rim standing out behind it, all the way round
+      const sec = new Float32Array(12).fill(-1e9);
+      for (const h of hits) { const dx = h.x - cx, dy = h.y - cy, q = Math.hypot(dx, dy); if (q > rho * 0.9 && q < rho + Math.max(cell * 2.5, rho * 0.6) && h.z > z0 + 0.12) { const a = Math.min(11, Math.floor((Math.atan2(dy, dx) / Math.PI + 1) * 6)); if (h.z > sec[a]) sec[a] = h.z; } }
+      const rim = Array.from(sec).filter((z) => z > -1e8).sort((a, b) => a - b);
+      if (rim.length < 8) continue;
+      const score = pts.length * (rim.length / 12) * round / (1 + Math.hypot(cx - fp.x, cy - fp.y) / r);
+      if (!best || score > best.score) best = { score, v: [cx, cy, rim[Math.floor(rim.length / 2)] - 0.05, rho + cell * 0.4] };
+    }
+    return best && best.v;
+  }
+  const FLAT = /\|(f22|f117|b2|b21|yf23)$/; // rectangular exhausts: no round pipe to look for
+  /** The depth map of a tail seen from straight behind: for each engine window {x, y, R} a (2 NR + 1)² grid of the
+   * rearmost surface. One pass over the triangles, however many engines there are. */
+  function tailMap(g, meshes, wins, NR, zMin) {
+    const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), M = new THREE.Matrix4(), v = new THREE.Vector3(), W = 2 * NR + 1;
+    for (const w of wins) w.z = new Float32Array(W * W).fill(-1e9);
+    for (const m of meshes) {
+      const G = m.geometry, I = G.index, Pa = G.attributes.position, mt = Array.isArray(m.material) ? m.material[0] : m.material;
+      M.multiplyMatrices(inv, m.matrixWorld);
+      const face = mt && mt.side === THREE.DoubleSide ? 0 : (M.determinant() < 0 ? -1 : 1) * (mt && mt.side === THREE.BackSide ? -1 : 1), n = Pa.count, P = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(Pa, i).applyMatrix4(M); P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z; }
+      const cnt = (I ? I.count : n) / 3;
+      for (let t = 0; t < cnt; t++) {
+        const a = (I ? I.getX(t * 3) : t * 3) * 3, b = (I ? I.getX(t * 3 + 1) : t * 3 + 1) * 3, c = (I ? I.getX(t * 3 + 2) : t * 3 + 2) * 3;
+        const az = P[a + 2], bz = P[b + 2], cz = P[c + 2]; if (az < zMin && bz < zMin && cz < zMin) continue;
+        const ax = P[a], ay = P[a + 1], bx = P[b], by = P[b + 1], cx = P[c], cy = P[c + 1], den = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+        if (Math.abs(den) < 1e-10 || den * face < 0) continue;
+        const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), y0 = Math.min(ay, by, cy), y1 = Math.max(ay, by, cy);
+        for (const w of wins) {
+          const k = NR / w.R, i0 = Math.max(-NR, Math.ceil((x0 - w.x) * k)), i1 = Math.min(NR, Math.floor((x1 - w.x) * k)), j0 = Math.max(-NR, Math.ceil((y0 - w.y) * k)), j1 = Math.min(NR, Math.floor((y1 - w.y) * k));
+          for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+            const x = w.x + i / k, y = w.y + j / k, u = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / den, q = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / den;
+            if (u < -1e-4 || q < -1e-4 || u + q > 1.0001) continue;
+            const z = az + u * (bz - az) + q * (cz - az), o = (j + NR) * W + i + NR; if (z > w.z[o]) w.z[o] = z;
+          }
+        }
+      }
+    }
+  }
+  const SEATS = new Map(); // measured nozzle positions by aircraft: every further copy of the same jet reuses them
+  function seatEngines(g, holder, wide, key, jets) {
     const U = g.userData, d = U.dims; wide = wide || 1; // wide: search further out, for files whose engines sit well off the procedural ones
     for (const f of U.flames || []) { if (f.nozzle) f.nozzle.visible = false; if (f.lip) f.lip.visible = false; }
     if (U.nav && U.nav.meshes) for (const m of U.nav.meshes) if (m.isMesh && m.geometry && m.geometry.type === "SphereGeometry") m.visible = false;
@@ -722,29 +783,36 @@
     holder.traverse((m) => { if (m.isMesh && m.visible) { const mt = Array.isArray(m.material) ? m.material[0] : m.material; if (!mt || !mt.userData.rjGlass) meshes.push(m); } });
     if (!meshes.length) return;
     g.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
-    g.getWorldQuaternion(_q); _dir.set(0, 0, -1).applyQuaternion(_q);
-    const scale = new THREE.Vector3().setFromMatrixScale(g.matrixWorld).x || 1;
-    const fls = U.flames || [], found = fls.map((f) => {
+    const fls = U.flames || [], memo = jets ? fls.map((f) => { // jets: measured by hand [|x|, y, z, radius], for pipes that can't be found from behind
+      const side = fls.filter((q) => !q.small && q.flame.position.x * f.flame.position.x > 0).sort((a, b) => Math.abs(a.flame.position.x) - Math.abs(b.flame.position.x)), j = jets[side.indexOf(f)];
+      return j ? [Math.sign(f.flame.position.x) * j[0], j[1], j[2], j[3]] : null;
+    }) : SEATS.get(key), NR = 10, wins = fls.map((f) => ({ x: f.flame.position.x, y: f.flame.position.y, R: f.r * Math.max(1.6 * wide, 2.6) }));
+    if (!memo) tailMap(g, meshes, wins, NR, d.maxZ - d.len * 0.45);
+    const found = memo ? memo.map((p) => p && p.slice()) : fls.map((f, fi) => {
       if (f.small) return null;
-      const fp = f.flame.position, r = f.r, R = r * 1.6 * wide, hits = [];
-      for (let iy = -6; iy <= 6; iy++) for (let ix = -6; ix <= 6; ix++) {
-        const x = fp.x + (ix / 6) * R, y = fp.y + (iy / 6) * R;
-        if (Math.hypot(x - fp.x, y - fp.y) > R) continue;
-        _o.set(x, y, d.maxZ + 30).applyMatrix4(g.matrixWorld);
-        _ray.set(_o, _dir); _ray.far = (d.len + 60) * scale;
-        const h = _ray.intersectObjects(meshes, false)[0];
-        if (h) { const lp = h.point.clone().applyMatrix4(inv); if (lp.z > d.maxZ - d.len * 0.3) hits.push(lp); }
+      const fp = f.flame.position, r = f.r, R = wins[fi].R, hits = [];
+      for (let iy = -NR; iy <= NR; iy++) for (let ix = -NR; ix <= NR; ix++) {
+        const x = fp.x + (ix / NR) * R, y = fp.y + (iy / NR) * R, z = wins[fi].z[(iy + NR) * (2 * NR + 1) + ix + NR];
+        if (Math.hypot(x - fp.x, y - fp.y) <= R && z > d.maxZ - d.len * 0.45) hits.push({ x, y, z });
       }
       if (hits.length < 6) return null; // nothing that looks like an engine there: keep the procedural position
-      // the nozzle exit is the rearmost ring of surface around the engine axis
-      let zMax = -Infinity; for (const h of hits) zMax = Math.max(zMax, h.z);
-      const rim = hits.filter((h) => h.z > zMax - r * 0.9);
+      if (RJ.logHits) console.log("HITS " + JSON.stringify({ k: key, wide, x: fp.x, y: fp.y, z: fp.z, r, len: d.len, maxZ: d.maxZ, hits: hits.map((h) => [+h.x.toFixed(3), +h.y.toFixed(3), +h.z.toFixed(3)]) }));
+      const own = Math.abs(fp.x) > 0.05 ? hits.filter((h) => h.x * fp.x > 0) : hits; // each engine on its own side
+      const cav = FLAT.test(key) ? null : cavity(own, fp, r, R / NR);
+      if (RJ.logSurf) console.log("nozzle", key, cav ? cav.map((v) => v.toFixed(2)).join(" ") : "no cavity", "drawn", [fp.x, fp.y, fp.z, r].map((v) => v.toFixed(2)).join(" "));
+      if (cav) return cav;
+      for (let i = hits.length - 1; i >= 0; i--) if (Math.hypot(hits[i].x - fp.x, hits[i].y - fp.y) > r * 1.6 * wide || hits[i].z < d.maxZ - d.len * 0.3) hits.splice(i, 1);
+      if (hits.length < 6) return null;
+      // no open nozzle to be seen (a solid cone, a plug): the exit is the rearmost surface around the engine axis, and
+      // enough of it: a stabilator corner, a hook or a petal tip sticking out behind must not drag the flame off the nozzle
+      const zs = hits.filter((h) => Math.hypot(h.x - fp.x, h.y - fp.y) < r * 1.25).map((h) => h.z).sort((a, b) => b - a), zMax = zs.length > 8 ? zs[Math.floor(zs.length * 0.12)] : Math.max(...hits.map((h) => h.z));
+      const rim = hits.filter((h) => h.z > zMax - r * 0.9 && h.z < zMax + r * 0.4);
       let cx = 0, cy = 0; for (const h of rim) { cx += h.x; cy += h.y; } cx /= rim.length; cy /= rim.length;
       // only trust a centre near the procedural one (a tail fin or stabilator edge can be the rearmost thing in view)
       if (Math.hypot(cx - fp.x, cy - fp.y) > r * 1.2 * wide) { cx = fp.x; cy = fp.y; }
       return [cx, cy, zMax - r * 0.15];
     });
+    if (!memo) SEATS.set(key, found.map((p) => p && p.slice()));
     // twin engines stay mirror images: average a left/right pair, or mirror the side that was found onto the other
     fls.forEach((f, i) => {
       const p = f.flame.position;
@@ -753,12 +821,14 @@
       const A = found[i], B = found[j];
       if (!A && !B) return;
       const ax = A ? Math.abs(A[0]) : Math.abs(B[0]), bx = B ? Math.abs(B[0]) : ax, x = (ax + bx) / 2;
+      const rho = (A || B)[3] || (B || A)[3];
       const y = ((A || B)[1] + (B || A)[1]) / 2, z = ((A || B)[2] + (B || A)[2]) / 2;
-      found[i] = [Math.sign(p.x) * x, y, z]; found[j] = [-Math.sign(p.x) * x, y, z];
+      found[i] = [Math.sign(p.x) * x, y, z, rho]; found[j] = [-Math.sign(p.x) * x, y, z, rho];
     });
     fls.forEach((f, i) => {
       const P = found[i]; if (!P) return;
-      f.flame.position.set(P[0], P[1], P[2]); f.glow.position.set(P[0], P[1], P[2] - 0.02);
+      if (P[3]) { const k = RJ.clamp((P[3] * 1.08) / f.r, 0.6, 1.25); f.r *= k; f.glow.scale.setScalar(k); } // as wide as the real jet pipe
+      f.flame.position.set(P[0], P[1], P[2]); f.glow.position.set(P[0], P[1], P[2] - f.r * 0.3);
       if (U.nozzles && U.nozzles[i]) U.nozzles[i].set(P[0], P[1], P[2] + f.r * 0.3);
     });
   }
@@ -796,7 +866,7 @@
       const holder = new THREE.Group();
       holder.add(skin);
       holder.scale.setScalar(s);
-      const c = bb.getCenter(new THREE.Vector3()).multiplyScalar(s);
+      const c = bb.getCenter(new THREE.Vector3()).multiplyScalar(s); if (o.dx) c.x -= o.dx; // dx: files whose bounding box is lopsided (metres)
       holder.position.set(-c.x, d.minY + d.height * 0.5 - c.y, (d.minZ + d.maxZ) * 0.5 - c.z);
       const ac = (RJ.AIRCRAFT && RJ.AIRCRAFT[id]) || {};
       skin.traverse((m) => {
@@ -825,7 +895,7 @@
         if (!/gear/i.test(q.name || "") || (q.parent && /gear/i.test(q.parent.name || ""))) return;
         if (q.isBone) q.scale.setScalar(1e-4); else q.visible = false;
       });
-      try { seatEngines(g, holder, o.engineSearch); } catch (e) { console.warn("engine exhausts of " + id + " left in place", e && e.message); }
+      try { seatEngines(g, holder, o.engineSearch, o.url + "|" + id, o.jets); } catch (e) { console.warn("engine exhausts of " + id + " left in place", e && e.message); }
       try { rigSurfaces(g, skin); } catch (e) { console.warn("control surfaces of " + id + " left static", e && e.message); }
       try { autoSurfaces(g, skin, o, id + (REG[id + ":" + livery] ? ":" + livery : "")); } catch (e) { console.warn("auto control surfaces of " + id + " skipped", e && e.message); }
       if (g.userData.rjCustom && RJ.custom) try { RJ.custom.gltf(g, holder, id); } catch (e) { console.warn("custom art of " + id + " skipped", e && e.message); } // your nose / tail art (custom.js)
@@ -843,7 +913,7 @@
   Mo.register("f117", { url: SF + "f117.glb", rotY: Math.PI, credit: "F-117 Nighthawk with GBU-12 by Jeyhun1985 (CC BY 4.0)" });
   Mo.register("fa18e:blueangels", { url: SF + "fa18e_ba.glb", rotY: -Math.PI / 2, credit: "Blue Angels FA/18 by Aidan McTaggart (CC BY 4.0)" });
   Mo.register("yf23", { url: SF + "yf23.glb", surf: { stab: false }, quat: [-0.4967, 0.1579, -0.0924, 0.8484], credit: "YF-23 Black Jet Fighter by Mymeria (CC BY 4.0)" });
-  Mo.register("xb70", { url: SF + "xb70.glb", rotY: 0, credit: "North American XB-70 Valkyrie by Muhamad Mirza Arrafi (CC BY 4.0)" });
+  Mo.register("xb70", { url: SF + "xb70.glb", rotY: 0, jets: [[0.7, 0.56, 25.3, 0.4], [2.2, 0.56, 25.3, 0.4], [3.6, 0.6, 25.2, 0.4]], credit: "North American XB-70 Valkyrie by Muhamad Mirza Arrafi (CC BY 4.0)" });
   Mo.register("b52", { url: SF + "b52.glb", rotY: Math.PI, credit: "Boeing B-52 Stratofortress by hruschak30 (CC BY 4.0)" });
   Mo.register("x15", { url: SF + "x15.glb", rotY: -Math.PI / 2, credit: "North American X-15 Plane by cmoreau (CC BY 4.0)" });
   // the intro opens on the Blue Angels: start fetching their model with the page, not when the jets are built

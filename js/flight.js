@@ -64,7 +64,7 @@
       this.q.setFromAxisAngle(UP, yaw);
       this.speed = speed != null ? speed : this.spec.flight.vmax * 0.45;
       this.ctl.pitch = this.ctl.roll = this.ctl.yaw = 0; this.gS = 1; this.trap = null;
-      this.gV = 0; this.rollR = 0; this.betaV = 0; this.ail = 0; this.elevV = 0; this.aoa = 0; this.sweepT = this.spec.flight.sweepM ? this.sweepWant() : 0;
+      this.gV = 0; this.rollR = 0; this.betaV = 0; this.shakeV = 0; this.turb = 0; this.ail = 0; this.elevV = 0; this.aoa = 0; this.sweepT = this.spec.flight.sweepM ? this.sweepWant() : 0;
       this.gBent = 1; this.crashWhy = null; this.ostress = 0; this.osLv = 0; this.spinning = 0; this.overG = false;
       if (opts.ground) {
         this.state = "ground"; this.speed = 0; this.throttle = 0; this.gearDown = true; this.gearT = 1;
@@ -436,7 +436,7 @@
         // the nose is already up: part of it is flight path, the rest is angle of attack, so the climb builds from the runway
         const gp = this.groundPitch * 0.22;
         this.q.multiply(tq.setFromAxisAngle(AX, -gp)); this.updateBasis();
-        this.aoa = gp; this.gS = 1; this.gV = 0; this.rollR = 0; this.betaV = 0;
+        this.aoa = gp; this.gS = 1; this.gV = 0; this.rollR = 0; this.betaV = 0; this.shakeV = 0; this.turb = 0;
         this.vel.copy(this.fwd).multiplyScalar(this.speed);
         this.pos.y += 0.3;
         this.gearAuto = true; this.trap = null;
@@ -560,6 +560,7 @@
     /** Animate surfaces, exhaust, gear and emit trails. */
     updateVisual(dt) {
       if (this._crib && this.state !== "flying") RJ.missileFx.contrail(this, null); // shot down: the trail stops here
+      if (this._air && this.state !== "flying") RJ.sonic.airflow(this, dt); // ends the vortices, contrails and shock lines
       if (this.state === "dead") return;
       if (RJ.combat.crowd && !this.isPlayer) {
         // big battles: animate AI aircraft once per rendered frame (not every 120 Hz physics step), and distant
@@ -609,15 +610,15 @@
           if (f.rocket) { const on = this.throttle > 0.03 && burning; s = on ? (1.0 + this.throttle * 1.1) * flick : 0.01; ab = on ? 1 : 0; power = on ? 1 : 0; }
           else if (f.small) { s = (0.1 + this.throttle * 0.16) * flick; ab = 0; }
           // dry power: a short, faint plume that only shows near full throttle; afterburner: long and blazing
-          else { s = (0.05 + sp * sp * 0.26 + this.abLevel * (1.75 + machBoost) * lenK + kick * 0.6 * this.abLevel + (this.x99Hyper || 0) * 4.5) * flick * Math.sqrt(f.r / 0.5); ab = Math.max(this.abLevel, this.x99Hyper || 0); power = sp; }
+          else { const lit = this.abLevel * (1 - 0.3 * (1 - this.abLevel) * Math.random()); s = (0.05 + sp * sp * 0.26 + lit * (1.75 + machBoost) * lenK + kick * 0.6 * lit + (this.x99Hyper || 0) * 4.5) * flick * Math.sqrt(f.r / 0.5); ab = Math.max(this.abLevel, this.x99Hyper || 0); power = sp; }
           const wr = f.r * (1 + ab * 0.18 * widK + kick * 0.15) * (f.rocket || f.small ? 1 : widK);
           f.flame.scale.set(wr, wr, Math.max(0.01, s));
           // variable nozzle: open at idle, closed down at military power, flared wide when the burner lights
           if (f.lip) { const o = 0.94 + (1 - sp) * 0.08 + ab * 0.16; f.lip.scale.set(o, o, 1); if (f.nozzle) f.nozzle.scale.set(0.96 + o * 0.04, 0.96 + o * 0.04, 1); }
-          glow = f.small ? 0.15 : 0.12 + sp * 0.3 + ab * 0.5 + kick * 0.4;
-          halo = f.small ? 0.05 : sp * sp * 0.12 + ab * 0.55 + kick * 0.7;
+          glow = f.small ? 0.1 : 0.05 + sp * sp * 0.26 + ab * 0.55 + kick * 0.4;
+          halo = f.small ? 0.03 : sp * sp * 0.05 + ab * 0.5 + kick * 0.7;
         }
-        U.power.value = power; U.ab.value = ab; U.kick.value = kick; U.dsp.value = dsp; U.dvis.value = dvis;
+        U.power.value = power; U.ab.value = ab; U.kick.value = kick; U.dsp.value = dsp; U.dvis.value = dvis; U.thin.value = thin;
         f.glow.material.opacity = Math.min(1, glow);
         if (f.halo) {
           f.halo.material.opacity = Math.min(1, halo) * (0.85 + Math.random() * 0.15);
@@ -625,7 +626,7 @@
         }
         if (f.core) {
           f.core.visible = near && ab > 0.03 && !f.small;
-          if (f.core.visible) { CU.time.value = U.time.value; CU.ab.value = ab; CU.kick.value = kick; CU.power.value = power; CU.dsp.value = dsp; CU.dvis.value = dvis; }
+          if (f.core.visible) { CU.time.value = U.time.value; CU.ab.value = ab; CU.kick.value = kick; CU.power.value = power; CU.dsp.value = dsp; CU.dvis.value = dvis; CU.thin.value = thin; }
         }
       }
       if (F.model && RJ.vehicles) RJ.vehicles.visual(this, dt);
@@ -671,6 +672,7 @@
         if (pr.disc) pr.disc.material.opacity = RJ.smooth(16, 60, w) * 0.5;
       }
       for (const dr of vis.droop) dr.grp.rotation.z = -dr.s * (RJ.smooth(0.9, 1.4, this.mach) * 0.44 + RJ.smooth(1.4, 2.5, this.mach) * 0.7);
+      if (this.state === "flying" && RJ.sonic && RJ.sonic.airflow) RJ.sonic.airflow(this, dt); // condensation, vortices, contrails, shock lines
       if (this.state !== "flying") return;
 
       // ---- trails ----
@@ -678,23 +680,11 @@
       if (this.trailT < 0.03) return;
       this.trailT = 0;
       const m = this.mesh;
-      const ndl = vis.nozzles.length || 1;
-      const alt = this.pos.y;
       const c0 = (RJ.game && RJ.game.contrailAlt) || 7800; // the Air War sets a lower contrail level (a cold, humid day)
-      if (alt > c0 && alt < 22000 && F.eng !== "rocket" && F.eng !== "prop") {
-        const a = 0.55 * RJ.smooth(c0, c0 + 1700, alt) * (1 - RJ.smooth(18000, 22000, alt));
-        if (RJ.combat.crowd && !this.isPlayer && RJ.missileFx) {
-          // big battles: one continuous ribbon contrail per jet (cheap, and readable from 10 km away)
-          RJ.missileFx.contrail(this, m.localToWorld(tv.copy(vis.nozzles[0] || tv.set(0, 0, 4))));
-        } else {
-          const every = Math.max(1, Math.round(ndl / 4));
-          vis.nozzles.forEach((n, i) => { if (i % every === 0) RJ.fx.contrail(m.localToWorld(tv.copy(n)), this.vel, 1.8 + this.radius * 0.06, a); });
-        }
+      if (RJ.combat.crowd && !this.isPlayer && RJ.missileFx && this.pos.y > c0 && this.pos.y < 22000 && F.eng !== "rocket" && F.eng !== "prop") {
+        // big battles: one ribbon contrail per jet (cheap, and readable from 10 km away); otherwise see sonic.js airflow
+        RJ.missileFx.contrail(this, m.localToWorld(tv.copy(vis.nozzles[0] || tv.set(0, 0, 4))));
       } else if (this._crib) RJ.missileFx.contrail(this, null);
-      const g = Math.abs(this.g);
-      const gThresh = F.gmax > 5 ? 4.5 : 1.8;
-      const hum = RJ.sonic ? RJ.sonic.humidity(this) : 0.5;
-      if (RJ.fx.wingVapor) RJ.fx.wingVapor(this); // wingtip vortices and over-wing vapor in hard pulls (fx.js)
       // battle damage, in stages: a thin grey haze, then a fuel leak streaming off one wing, then black smoke and a
       // flickering engine fire with sparks. Which engine and wing is hit is fixed per aircraft so the trail stays put.
       const hpF = this.hp / this.maxHp;
@@ -726,6 +716,7 @@
 
     dispose() {
       if (this._crib) RJ.missileFx.contrail(this, null);
+      if (this._air) RJ.sonic.drop(this);
       RJ.scene.remove(this.mesh);
       this.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     }
