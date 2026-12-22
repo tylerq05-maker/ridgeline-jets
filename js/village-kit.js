@@ -17,6 +17,8 @@
   K.angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
   K.sstep = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
   K.lerp = (a, b, t) => a + (b - a) * t;
+  /** The graphics step the village draws at; "smooth" is the game's lean Medium. */
+  K.step = () => (RJ.settings && RJ.settings.quality === "medium" && RJ.settings.smooth ? "smooth" : (RJ.settings && RJ.settings.quality) || "medium");
   K.clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
   K.rng = function (seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   const hash2 = (x, z) => { let h = Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -38,23 +40,23 @@
   const REP = (K.REP = []);
   [[4, 4], [2.4, 3.2], [2.4, 1.2], [2.4, 2.4], [3, 2.2], [3, 4], [3.2, 2.4], [4, 4], [0.95, 1.9], [1.9, 1.9], [2, 2], [5.4, 2.7], [6, 6], [7, 7], [9, 9], [8, 8], [14, 14], [9, 9], [2.4, 2.4], [1, 1], [2, 4], [8, 8], [1.5, 1.5], [1.8, 1.8], [6, 6], [6, 6]].forEach((r) => REP.push(r));
 
-  function field(N, pu, pv, oct, seed) { // tiling value noise, 0..1
+  async function field(N, pu, pv, oct, seed) { // tiling value noise, 0..1
     const out = new Float32Array(N * N); let amp = 1, tot = 0;
     for (let o = 0; o < oct && pu <= N && pv <= N; o++) {
       const g = new Float32Array(pu * pv), r = K.rng(seed + o * 101); for (let i = 0; i < g.length; i++) g[i] = r();
       for (let y = 0; y < N; y++) { const fy = (y / N) * pv, y0 = Math.floor(fy), ty = fy - y0, wy = ty * ty * (3 - 2 * ty), r0 = (y0 % pv) * pu, r1 = ((y0 + 1) % pv) * pu;
         for (let x = 0; x < N; x++) { const fx = (x / N) * pu, x0 = Math.floor(fx), tx = fx - x0, wx = tx * tx * (3 - 2 * tx), xa = x0 % pu, xb = (x0 + 1) % pu;
-          const a = g[r0 + xa] + (g[r0 + xb] - g[r0 + xa]) * wx, b = g[r1 + xa] + (g[r1 + xb] - g[r1 + xa]) * wx; out[y * N + x] += (a + (b - a) * wy) * amp; } }
+          const a = g[r0 + xa] + (g[r0 + xb] - g[r0 + xa]) * wx, b = g[r1 + xa] + (g[r1 + xb] - g[r1 + xa]) * wx; out[y * N + x] += (a + (b - a) * wy) * amp; } if ((y & 63) === 63) await K.breathe(); }
       tot += amp; amp *= 0.55; pu *= 2; pv *= 2;
     }
     for (let i = 0; i < out.length; i++) out[i] /= tot;
     return out;
   }
-  function cells(N, c, seed) { // tiling Worley cells: edge distance and cell id
+  async function cells(N, c, seed) { // tiling Worley cells: edge distance and cell id
     const r = K.rng(seed), px = new Float32Array(c * c), py = new Float32Array(c * c), id = new Float32Array(c * c);
     for (let i = 0; i < c * c; i++) { px[i] = 0.12 + r() * 0.76; py[i] = 0.12 + r() * 0.76; id[i] = r(); }
     const E = new Float32Array(N * N), I = new Float32Array(N * N);
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (x === 0 && (y & 31) === 31) await K.breathe();
       const fx = (x / N) * c, fy = (y / N) * c, cx = Math.floor(fx), cy = Math.floor(fy); let d1 = 9, d2 = 9, b = 0;
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const gx = (cx + i + c) % c, gy = (cy + j + c) % c, k = gy * c + gx, dx = cx + i + px[k] - fx, dy = cy + j + py[k] - fy, d = Math.sqrt(dx * dx + dy * dy); if (d < d1) { d2 = d1; d1 = d; b = k; } else if (d < d2) d2 = d; }
       E[y * N + x] = d2 - d1; I[y * N + x] = id[b];
@@ -105,9 +107,9 @@
   K.textures = async function () {
     if (tex) return tex;
     const q = RJ.settings && RJ.settings.quality, N = q === "low" ? 256 : 512, n = NAMES.length, A = new Uint8Array(N * N * 4 * n), B = new Uint8Array(N * N * 4 * n);
-    const F = {}; const mkf = async (k, ...a) => { F[k] = field(N, ...a); await K.breathe(); };
+    const F = {}; const mkf = async (k, ...a) => { F[k] = await field(N, ...a); await K.breathe(); };
     await mkf("a", 4, 4, 6, 11); await mkf("b", 12, 12, 5, 23); await mkf("c", 48, 48, 3, 37); await mkf("gv", 64, 3, 3, 41); await mkf("gu", 3, 64, 3, 43); await mkf("d", 3, 3, 3, 59);
-    const W1 = cells(N, 7, 71); await K.breathe(); const W2 = cells(N, 14, 73); await K.breathe(); const W3 = cells(N, 5, 79); const W4 = cells(N, 34, 83); await K.breathe();
+    const W1 = await cells(N, 7, 71); await K.breathe(); const W2 = await cells(N, 14, 73); await K.breathe(); const W3 = await cells(N, 5, 79); const W4 = await cells(N, 34, 83); await K.breathe();
     const sg = signCanvas(N); const o = [0, 0, 0, 0, 0, 1, 0]; // r g b rough height ao glow
     const set = (r, g, b, ro, h, ao, em) => { o[0] = r; o[1] = g; o[2] = b; o[3] = ro; o[4] = h; o[5] = ao == null ? 1 : ao; o[6] = em || 0; };
     const H = new Float32Array(N * N), at = (f, x, y) => f[((y % N) + N) % N * N + ((x % N) + N) % N];
@@ -149,13 +151,14 @@
       const name = NAMES[l], f = PAINT[name], off = l * N * N * 4;
       for (let y = 0; y < N; y++) { for (let x = 0; x < N; x++) { const i = y * N + x; f((x + 0.5) / N, (y + 0.5) / N, i); const j = off + i * 4;
         A[j] = K.clamp(o[0], 0, 1) * 255; A[j + 1] = K.clamp(o[1], 0, 1) * 255; A[j + 2] = K.clamp(o[2], 0, 1) * 255; A[j + 3] = K.clamp(o[3], 0.04, 1) * 255; H[i] = o[4]; B[j + 2] = K.clamp(o[5], 0, 1) * 255; B[j + 3] = K.clamp(o[6], 0, 1) * 255; }
-        if ((y & 63) === 63) await K.breathe(); }
+        if ((y & 31) === 31) await K.breathe(); }
       const s = STR[name] * 0.5 * (N / 512);
-      for (let y = 0; y < N; y++) { const yu = ((y + 1) % N) * N, yd = ((y + N - 1) % N) * N, y0 = y * N; for (let x = 0; x < N; x++) { const dx = (H[y0 + (x + N - 1) % N] - H[y0 + (x + 1) % N]) * s, dy = (H[yd + x] - H[yu + x]) * s, l2 = 1 / Math.sqrt(dx * dx + dy * dy + 1), j = off + (y0 + x) * 4; B[j] = (dx * l2 * 0.5 + 0.5) * 255; B[j + 1] = (dy * l2 * 0.5 + 0.5) * 255; } }
+      for (let y = 0; y < N; y++) { const yu = ((y + 1) % N) * N, yd = ((y + N - 1) % N) * N, y0 = y * N; for (let x = 0; x < N; x++) { const dx = (H[y0 + (x + N - 1) % N] - H[y0 + (x + 1) % N]) * s, dy = (H[yd + x] - H[yu + x]) * s, l2 = 1 / Math.sqrt(dx * dx + dy * dy + 1), j = off + (y0 + x) * 4; B[j] = (dx * l2 * 0.5 + 0.5) * 255; B[j + 1] = (dy * l2 * 0.5 + 0.5) * 255; } if ((y & 63) === 63) await K.breathe(); }
       await K.breathe();
     }
     const Arr = THREE.DataArrayTexture || THREE.DataTexture2DArray, an = Math.min(RJ.aniso ? RJ.aniso() : 4, q === "medium" || q === "low" ? 2 : 8);
     const mk = (d) => { const t = new Arr(d, N, N, n); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = an; t.unpackAlignment = 4; t.needsUpdate = true; return t; };
+    K.AVG = []; for (let l = 0; l < n; l++) { const q4 = [0, 0, 0, 0, 0]; let m = 0; for (let i = l * N * N * 4; i < (l + 1) * N * N * 4; i += 28, m++) { q4[0] += A[i]; q4[1] += A[i + 1]; q4[2] += A[i + 2]; q4[3] += B[i + 2]; q4[4] += B[i + 3]; } K.AVG.push(q4.map((x) => x / m / 255)); U.vAvg.value[l].set(K.AVG[l][3], K.AVG[l][4]); }
     tex = { alb: mk(A), nrm: mk(B), N };
     U.vTexN.value = N; U.vAlb.value = tex.alb; U.vNrm.value = tex.nrm;
     return tex;
@@ -167,19 +170,44 @@
   const NG = (K.NGLOW = 4);
   const U = (K.U = { vAlb: { value: null }, vNrm: { value: null }, vTime: { value: 0 }, vNight: { value: 0 }, vWind: { value: new THREE.Vector4(1, 0.4, 1, 0) },
     vGlowP: { value: Array.from({ length: NG }, () => new THREE.Vector4(0, -1e6, 0, 1)) }, vGlowC: { value: Array.from({ length: NG }, () => new THREE.Vector3()) },
-    vShTex: { value: null }, vLmTex: { value: null }, vLmXf: { value: new THREE.Vector3(0, 0, 0) }, vShXf: { value: new THREE.Vector4(0, 0, 1, 0) }, vShSh: { value: new THREE.Vector3(0, 0, 258) }, vTexN: { value: 256 }, vEnv: { value: new THREE.Vector3(0.3, 0.33, 0.36) }, vSky: { value: new THREE.Color(0.5, 0.65, 0.85) }, vSunC: { value: new THREE.Color(1, 1, 1) } });
+    vShTex: { value: null }, vLmTex: { value: null }, vLmXf: { value: new THREE.Vector3(0, 0, 0) }, vShXf: { value: new THREE.Vector4(0, 0, 1, 0) }, vShSh: { value: new THREE.Vector3(0, 0, 258) }, vTexN: { value: 256 }, vAvg: { value: Array.from({ length: 26 }, () => new THREE.Vector2(1, 0)) }, vEnv: { value: new THREE.Vector3(0.3, 0.33, 0.36) }, vSky: { value: new THREE.Color(0.5, 0.65, 0.85) }, vSunC: { value: new THREE.Color(1, 1, 1) } });
   K.GLSL_VS = "uniform float vTime; uniform float vNight; uniform vec4 vWind;\n";
-  K.GLSL_FS = [
-    "precision highp sampler2DArray;",
-    "uniform sampler2DArray vAlb; uniform sampler2DArray vNrm; uniform float vTime; uniform float vNight;",
+  K.GLSL_LIT = [
     "uniform vec4 vGlowP[" + NG + "]; uniform vec3 vGlowC[" + NG + "]; uniform sampler2D vShTex; uniform sampler2D vLmTex; uniform vec3 vLmXf; uniform vec4 vShXf; uniform vec3 vShSh; uniform vec3 vSky; uniform vec3 vSunC; uniform vec3 vEnv; uniform float vTexN;",
     // light thrown by fires, lightning and lanterns of the big techniques (no scene lights: nothing recompiles)
     "vec3 vGlow(vec3 wp, vec3 wn){ vec3 s = vec3(0.0); if (dot(vGlowC[0], vec3(1.0)) <= 0.0) return s; for (int i = 0; i < " + NG + "; i++) { vec3 d = vGlowP[i].xyz - wp; float l = length(d), r = vGlowP[i].w; float a = max(0.0, 1.0 - l / r); if (a > 0.0) s += vGlowC[i] * a * a * (0.35 + 0.65 * max(0.0, dot(wn, d / max(l, 1.0)))); } return s; }",
     "vec3 vLamp(vec3 wp){ if (vNight < 0.02 || vLmXf.z == 0.0) return vec3(0.0); float l = texture2D(vLmTex, (wp.xz - vLmXf.xy) * vLmXf.z + 0.5).r; return vec3(1.0, 0.55, 0.23) * (l * l * 1.0 + l * 0.3) * vNight * exp(-max(0.0, wp.y - 285.0) * 0.022); }",
-    "vec2 vShade(vec3 wp){ vec2 q = (wp.xz - vShSh.xy * (wp.y - vShSh.z) - vShXf.xy) * vShXf.z + 0.5; if (vShXf.w < 0.5 || q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return vec2(0.0); return texture2D(vShTex, q).rg * vShXf.w; }",
+    "vec2 vShade(vec3 wp){ vec2 q = (wp.xz - vShSh.xy * (wp.y - vShSh.z) - vShXf.xy) * vShXf.z + 0.5; if (vShXf.w < 0.5 || q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return vec2(0.0); return texture2D(vShTex, q).rg * vShXf.w; }"].join("\n");
+  K.GLSL_FS = [
+    "precision highp sampler2DArray;",
+    "uniform sampler2DArray vAlb; uniform sampler2DArray vNrm; uniform float vTime; uniform float vNight;",
+    K.GLSL_LIT,
     // tangent frame from screen derivatives, so meshes carry no tangents
     "vec3 vBump(vec3 N, vec3 vp, vec2 uv, vec2 m){ vec3 q0 = dFdx(vp), q1 = dFdy(vp); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 a = cross(q1, N), b = cross(N, q0); vec3 T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; float d = max(dot(T, T), dot(B, B)); float s = d <= 0.0 ? 0.0 : inversesqrt(d); return normalize(T * (m.x * s) + B * (m.y * s) + N * sqrt(max(0.05, 1.0 - dot(m, m)))); }",
     "float vHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }", ""].join("\n");
+  /* The lean light: the village is lit by one sun and one sky, so its materials skip three's general light loop. Haze and
+   * cloud shadow change slowly over the ground and are worked out per vertex; the haze text is the game's own, run on black and
+   * on white, which gives "colour x T + A" whatever the formula is. o.lite: 1 = sun and sky per pixel (with the game's near
+   * shadows and the glow of explosions), 2 = the material brings its own light per vertex. */
+  const CH = THREE.ShaderChunk, LC = THREE.RJ_LINEAR ? "rjDecL(" : "("; // both builds of the game use the older light scale (js/three-boot.js); LC follows its optional linear mode
+  // the game's sun shadow map follows the aircraft (its own shadow, nearby trees); four reads here in place of the soft filter's seventeen
+  const NEARSH_FN = "#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0\nfloat vNearSh(vec4 c){ vec3 p = c.xyz / c.w; if (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0 || p.z > 1.0) return 1.0; p.z += directionalLightShadows[0].shadowBias; vec2 m = directionalLightShadows[0].shadowMapSize, q = p.xy * m - 0.5, f = fract(q), b = (floor(q) + 0.5) / m, e = 1.0 / m; return mix(mix(step(p.z, unpackRGBAToDepth(texture2D(directionalShadowMap[0], b))), step(p.z, unpackRGBAToDepth(texture2D(directionalShadowMap[0], b + vec2(e.x, 0.0)))), f.x), mix(step(p.z, unpackRGBAToDepth(texture2D(directionalShadowMap[0], b + vec2(0.0, e.y)))), step(p.z, unpackRGBAToDepth(texture2D(directionalShadowMap[0], b + e))), f.x), f.y); }\n#endif\n";
+  K.LIGHT_VS = "struct DirectionalLight { vec3 direction; vec3 color; }; struct HemisphereLight { vec3 direction; vec3 skyColor; vec3 groundColor; }; uniform vec3 ambientLightColor;\n#if NUM_DIR_LIGHTS > 0\nuniform DirectionalLight directionalLights[NUM_DIR_LIGHTS];\n#endif\n#if NUM_HEMI_LIGHTS > 0\nuniform HemisphereLight hemisphereLights[NUM_HEMI_LIGHTS];\n#endif\n" +
+    "vec3 vSunAt(vec3 n){\n#if NUM_DIR_LIGHTS > 0\n return " + LC + "directionalLights[0].color) * max(dot(n, directionalLights[0].direction), 0.0);\n#else\n return vec3(0.0);\n#endif\n}\nvec3 vSkyAt(vec3 n){ vec3 c = " + LC + "ambientLightColor);\n#if NUM_HEMI_LIGHTS > 0\n c += mix(" + LC + "hemisphereLights[0].groundColor), " + LC + "hemisphereLights[0].skyColor), 0.5 * dot(n, hemisphereLights[0].direction) + 0.5);\n#endif\n return c; }\n" + K.GLSL_LIT + "\nuniform vec2 vAvg[26];\n";
+  const LITE_FS = ["float vSh = 1.0;", "#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0", "if (receiveShadow && vViewPosition.z < 1400.0) vSh = vNearSh(vDirectionalShadowCoord[0]);", "#endif",
+    "vec3 vSunL = vec3(0.0), vSkyL = " + LC + "ambientLightColor);", "#if NUM_DIR_LIGHTS > 0", "vSunL = " + LC + "directionalLights[0].color) * (max(dot(normal, directionalLights[0].direction), 0.0) * vSh);", "#endif",
+    "#if NUM_HEMI_LIGHTS > 0", "vSkyL += mix(" + LC + "hemisphereLights[0].groundColor), " + LC + "hemisphereLights[0].skyColor), 0.5 * dot(normal, hemisphereLights[0].direction) + 0.5);", "#endif",
+    "reflectedLight.directDiffuse = vSunL * diffuseColor.rgb; reflectedLight.indirectDiffuse = vSkyL * diffuseColor.rgb;",
+    "#if NUM_POINT_LIGHTS > 0", "if (vViewPosition.z < 2500.0) for (int i = 0; i < NUM_POINT_LIGHTS; i++) { vec3 pc = pointLights[i].color; if (pc.r + pc.g + pc.b <= 0.0) continue; vec3 d = pointLights[i].position + vViewPosition; float l = length(d), R = pointLights[i].distance; if (R > 0.0 && l > R) continue; float q = R > 0.0 ? 1.0 - l / R : 1.0; reflectedLight.directDiffuse += pc * diffuseColor.rgb * (max(0.0, dot(normal, d / max(l, 1.0))) * pow(q, pointLights[i].decay)); }", "#endif", ""].join("\n");
+  function lean(v, f, o) { // rewrite one compiled pair of shaders
+    const pars = CH.fog_pars_fragment.replace(/varying[^;]*;/g, "").replace(/#ifdef USE_FOG|#endif/g, ""), body = CH.fog_fragment.replace(/#ifdef USE_FOG|#endif/g, "").replace(/gl_FragColor/g, "vfC"), fog = /gl_FragColor/.test(CH.fog_fragment);
+    const cs = o.cloud !== false && RJ.world && RJ.world.GLSL_CLOUDSHADOW;
+    v = v.replace("#include <common>", "#include <common>\nvarying vec4 vHzA; varying vec4 vHzT;\n" + (cs ? cs + "\n" : "") + (fog ? "#ifdef USE_FOG\n" + pars + "\n#endif\n" : ""));
+    v = v.replace("#include <fog_vertex>", "#include <fog_vertex>\nvHzA = vec4(0.0, 0.0, 0.0, 1.0); vHzT = vec4(1.0);\n" + (fog ? "#ifdef USE_FOG\n{ vec4 vfC = vec4(0.0, 0.0, 0.0, 1.0); " + body + " vHzA.rgb = vfC.rgb; vfC = vec4(1.0); " + body + " vHzT.rgb = vfC.rgb - vHzA.rgb; }\n#endif\n" : "") + (cs ? "vHzA.w = rjCloudShadow(vWp);\n" : ""));
+    f = f.replace("#include <common>", "#include <common>\nvarying vec4 vHzA; varying vec4 vHzT;\n"); if (fog) f = f.replace("#include <fog_fragment>", "gl_FragColor.rgb = gl_FragColor.rgb * vHzT.rgb + vHzA.rgb;");
+    f = f.replace("#include <lights_phong_fragment>", "").replace("#include <specularmap_fragment>", "").replace("#include <lights_fragment_maps>", "").replace("#include <lights_fragment_begin>", o.lite === 2 ? "" : LITE_FS); if (o.lite === 1) f = f.replace("#include <shadowmap_pars_fragment>", "#include <shadowmap_pars_fragment>\n" + NEARSH_FN);
+    return [v, f];
+  }
   /** Patch a built-in material: o.vsHead/vsBody (after begin_vertex)/fsHead/fsMap/fsNormal/fsRough/fsEmis/fsAO … */
   K.patch = function (m, o) {
     m.customProgramCacheKey = () => "rjvk|" + o.key;
@@ -192,10 +220,10 @@
       if (o.vsColor) v = v.replace("#include <color_vertex>", o.vsColor);
       v = v.replace("#include <begin_vertex>", "#include <begin_vertex>\n" + (o.vsBody || ""));
       v = v.replace("#include <project_vertex>", (o.vsProject || "#include <project_vertex>") + "\n{ vec4 wq = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n wq = instanceMatrix * wq;\n#endif\n vWp = (modelMatrix * wq).xyz; }\n" + (o.vsEnd || ""));
-      f = f.replace("#include <common>", "#include <common>\n" + (cs || "") + K.GLSL_FS + "varying vec3 vWp;\n" + (o.fsHead || ""));
-      const rep = (a, b) => { if (b != null) f = f.replace("#include <" + a + ">", b); };
+      f = f.replace("#include <common>", "#include <common>\n" + ((!o.lite && cs) || "") + K.GLSL_FS + "varying vec3 vWp;\n" + (o.fsHead || ""));
+      const rep = (a, b) => { if (b != null) f = f.replace("#include <" + a + ">", b); }; if (o.lite) [v, f] = lean(v, f, o);
       rep("map_fragment", o.fsMap); rep("color_fragment", o.fsColor); rep("roughnessmap_fragment", o.fsRough); rep("normal_fragment_maps", o.fsNormal); rep("emissivemap_fragment", o.fsEmis);
-      rep("lights_fragment_end", "#include <lights_fragment_end>\n{ vec3 wN = inverseTransformDirection(normal, viewMatrix);\n" + (cs ? "float cS = rjCloudShadow(vWp); reflectedLight.directDiffuse *= cS; reflectedLight.directSpecular *= cS;\n" : "") +
+      rep("lights_fragment_end", o.lite === 2 ? o.fsLight : (o.lite ? "" : "#include <lights_fragment_end>\n") + "{ vec3 wN = inverseTransformDirection(normal, viewMatrix);\n" + (!cs ? "" : o.lite ? "float cS = vHzA.w; reflectedLight.directDiffuse *= cS; reflectedLight.directSpecular *= cS;\n" : "float cS = rjCloudShadow(vWp); reflectedLight.directDiffuse *= cS; reflectedLight.directSpecular *= cS;\n") +
         (o.fsShade || "") + (o.sky ? "reflectedLight.indirectDiffuse += diffuseColor.rgb * vEnv * (0.62 + 0.38 * wN.y);\n" : "") + "reflectedLight.indirectDiffuse *= " + (o.fill || 1.45).toFixed(2) + ";\nreflectedLight.indirectDiffuse += diffuseColor.rgb * (vGlow(vWp, wN) + vLamp(vWp)); }");
       if (o.fsAO) rep("aomap_fragment", "#include <aomap_fragment>\n" + o.fsAO);
       if (o.fsEnd) f = f.replace("#include <dithering_fragment>", "#include <dithering_fragment>\n" + o.fsEnd);
@@ -210,21 +238,24 @@
     if (!far) return houseMat || (houseMat = buildMaterial(false)); return houseFar || (houseFar = buildMaterial(true));
   };
   function buildMaterial(far) {
-    return K.patch(far ? new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x000000, shininess: 1, name: "villageBuildFar" }) : new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x3a3936, shininess: 16, name: "villageBuild" }), {
-      key: far ? "buildfar" : "build", sky: true,
-      vsHead: "attribute vec4 aM; varying vec4 vM; varying vec2 vTuv; varying float vSeed;\n",
-      vsColor: "vColor.xyz = color.xyz;\n#ifdef USE_COLOR_ALPHA\n vColor.w = 1.0;\n#endif\n#ifdef USE_INSTANCING_COLOR\n vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, step(0.5, aM.w));\n#endif\n",
-      vsBody: ["vM = aM; vTuv = uv; vSeed = 0.0;", "#ifdef USE_INSTANCING", " vSeed = fract(dot(instanceMatrix[3].xz, vec2(0.0137, 0.0291)));", "#endif",
-        // cloth (tint value 0.3) sways: door curtains, awnings, banners
-        "if (aM.w > 0.2 && aM.w < 0.4) { float ph = vTime * 2.1 + position.x * 0.9 + position.z * 0.7 + vSeed * 40.0; transformed += normal * (sin(ph) * 0.05 + sin(ph * 2.3) * 0.02) * (1.0 - uv.y) * 2.0; }"].join("\n"),
-      fsHead: "varying vec4 vM; varying vec2 vTuv; varying float vSeed; vec4 tN;\n",
-      fsMap: "float vLay = floor(vM.x * 255.0 + 0.5); vec4 tA = texture(vAlb, vec3(vTuv, vLay)); tN = texture(vNrm, vec3(vTuv, vLay)); diffuseColor.rgb *= tA.rgb;\n",
-      fsNormal: (far ? "if (vViewPosition.z < 1300.0) " : "") + "normal = vBump(normal, -vViewPosition, vTuv, tN.rg * 2.0 - 1.0);\n",
-      // windows: lamplight behind paper and lattice after dark (each window its own), a faint interior glow by day
-      fsEmis: "{ float id = vM.y * 255.0; float on = id < 0.5 ? 0.0 : id > 254.5 ? 1.0 : step(vHash(vec2(id * 0.137, vSeed * 91.7)), 0.62); float g = tN.a * step(0.5, id); vec3 warm = mix(vec3(1.0, 0.52, 0.2), vec3(1.0, 0.72, 0.4), vHash(vec2(vSeed, id))); totalEmissiveRadiance += warm * g * (on * vNight * (id > 254.5 ? 1.7 : 1.05) + (id > 254.5 ? 0.35 : 0.09)) * (id > 254.5 ? diffuseColor.rgb + 0.25 : vec3(1.0)); }\n",
-      fsShade: "float hS = vShade(vWp).g; reflectedLight.directDiffuse *= 1.0 - hS; reflectedLight.directSpecular *= 1.0 - hS; reflectedLight.directDiffuse *= mix(1.0, vM.z, 0.4);\n",
-      fsAO: "reflectedLight.indirectDiffuse *= vM.z * tN.b;" + (far ? "" : " reflectedLight.directSpecular *= (1.0 - tA.a) * 2.2;") + "\n",
-    });
+    const VH = "attribute vec4 aM; varying vec4 vM; varying vec2 vTuv; varying float vSeed;\n", FH = "varying vec4 vM; varying vec2 vTuv; varying float vSeed; vec4 tN;\n";
+    const VC = "vColor.xyz = color.xyz;\n#ifdef USE_COLOR_ALPHA\n vColor.w = 1.0;\n#endif\n#ifdef USE_INSTANCING_COLOR\n vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, step(0.5, aM.w));\n#endif\n";
+    const VB = "vM = aM; vTuv = uv; vSeed = 0.0;\n#ifdef USE_INSTANCING\n vSeed = fract(dot(instanceMatrix[3].xz, vec2(0.0137, 0.0291)));\n#endif\n";
+    // windows: lamplight behind paper and lattice after dark (each window its own), a faint interior glow by day
+    const EM = "float id = vM.y * 255.0; float on = id < 0.5 ? 0.0 : id > 254.5 ? 1.0 : step(vHash(vec2(id * 0.137, vSeed * 91.7)), 0.62); float g = tN.a * step(0.5, id); vec3 warm = mix(vec3(1.0, 0.52, 0.2), vec3(1.0, 0.72, 0.4), vHash(vec2(vSeed, id))); totalEmissiveRadiance += warm * g * (on * vNight * (id > 254.5 ? 1.7 : 1.05) + (id > 254.5 ? 0.35 : 0.09)) * (id > 254.5 ? diffuseColor.rgb + 0.25 : vec3(1.0));";
+    if (far) return K.patch(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x000000, shininess: 1, name: "villageBuildFar" }), { key: "buildfar", lite: 2, vsColor: VC, vsBody: VB,
+      // from a few hundred metres: light, shade and occlusion per corner, one picture read per pixel (two behind windows)
+      vsHead: VH + "varying vec3 vLs; varying vec3 vLa;\n" + K.LIGHT_VS,
+      vsEnd: "{ vec3 nV = normalize(transformedNormal), nW = normalize((vec4(nV, 0.0) * viewMatrix).xyz); vLs = vSunAt(nV) * (1.0 - vShade(vWp).g) * mix(1.0, aM.z, 0.4); vLa = (vSkyAt(nV) + vEnv * (0.62 + 0.38 * nW.y)) * 1.45 + vGlow(vWp, nW) + vLamp(vWp); vLa *= aM.z * vAvg[int(aM.x * 255.0 + 0.5)].x; }\n",
+      fsHead: FH + "varying vec3 vLs; varying vec3 vLa;\n", fsMap: "float vLay = floor(vM.x * 255.0 + 0.5); diffuseColor.rgb *= texture(vAlb, vec3(vTuv, vLay)).rgb;\n", fsNormal: "",
+      fsEmis: "if (vM.y > 0.001) { tN = texture(vNrm, vec3(vTuv, vLay)); " + EM + " }\n", fsLight: "reflectedLight.directDiffuse = diffuseColor.rgb * vLs * vHzA.w; reflectedLight.indirectDiffuse = diffuseColor.rgb * vLa;\n" });
+    return K.patch(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x3a3936, shininess: 16, name: "villageBuild" }), { key: "build", sky: true, lite: 1, vsHead: VH, vsColor: VC,
+      // cloth (tint value 0.3) sways: door curtains, awnings, banners
+      vsBody: VB + "if (aM.w > 0.2 && aM.w < 0.4) { float ph = vTime * 2.1 + position.x * 0.9 + position.z * 0.7 + vSeed * 40.0; transformed += normal * (sin(ph) * 0.05 + sin(ph * 2.3) * 0.02) * (1.0 - uv.y) * 2.0; }",
+      fsHead: FH, fsMap: "float vLay = floor(vM.x * 255.0 + 0.5); vec4 tA = texture(vAlb, vec3(vTuv, vLay)); tN = texture(vNrm, vec3(vTuv, vLay)); diffuseColor.rgb *= tA.rgb;\n",
+      fsNormal: "normal = vBump(normal, -vViewPosition, vTuv, tN.rg * 2.0 - 1.0);\n", fsEmis: "if (vM.y > 0.001) { " + EM + " }\n",
+      fsShade: "#if NUM_DIR_LIGHTS > 0\n{ vec3 hV = normalize(directionalLights[0].direction + normalize(vViewPosition)); float hs = max(dot(normal, hV), 0.0); hs *= hs; hs *= hs; hs *= hs; hs *= hs; reflectedLight.directSpecular = vSunL * (hs * 0.51 * (1.0 - tA.a) * 2.2 * cS); }\n#endif\nfloat hS = vShade(vWp).g; reflectedLight.directDiffuse *= 1.0 - hS; reflectedLight.directSpecular *= 1.0 - hS; reflectedLight.directDiffuse *= mix(1.0, vM.z, 0.4);\n",
+      fsAO: "reflectedLight.indirectDiffuse *= vM.z * tN.b;\n" });
   }
 
   /* ======================= THE MODELLING TOOLS ======================= */
@@ -426,13 +457,13 @@
 
   /* ---- ambient occlusion baked from the shape itself ---- */
   /** March 14 rays per vertex through a voxel copy of the model; the ground plane counts as solid. */
-  K.bakeAO = function (b, res) {
+  K.bakeAO = async function (b, res) {
     const P = b.p, N = b.n, I = b.ix, n = P.length / 3; if (!n) return; let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i++) { const k = i % 3; if (P[i] < lo[k]) lo[k] = P[i]; if (P[i] > hi[k]) hi[k] = P[i]; } lo[1] = Math.max(lo[1], -0.3);
     const cs = Math.max(0.22, Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / (res || 72)), nx = Math.ceil((hi[0] - lo[0]) / cs) + 3, ny = Math.ceil((hi[1] - lo[1]) / cs) + 3, nz = Math.ceil((hi[2] - lo[2]) / cs) + 3, G = new Uint8Array(nx * ny * nz), ci = (x, k) => Math.floor((x - lo[k]) / cs) + 1;
-    for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, q = I[t + 1] * 3, c = I[t + 2] * 3, e1 = Math.hypot(P[q] - P[a], P[q + 1] - P[a + 1], P[q + 2] - P[a + 2]), e2 = Math.hypot(P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]), m = Math.min(90, Math.max(1, Math.ceil(e1 / cs * 1.3))), k2 = Math.min(90, Math.max(1, Math.ceil(e2 / cs * 1.3))); if (e1 * e2 < 0.02) continue;
+    for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, q = I[t + 1] * 3, c = I[t + 2] * 3, e1 = Math.hypot(P[q] - P[a], P[q + 1] - P[a + 1], P[q + 2] - P[a + 2]), e2 = Math.hypot(P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]), m = Math.min(90, Math.max(1, Math.ceil(e1 / cs * 1.3))), k2 = Math.min(90, Math.max(1, Math.ceil(e2 / cs * 1.3))); if (t % 768 === 0) await K.breathe(); if (e1 * e2 < 0.02) continue;
       for (let i = 0; i <= m; i++) for (let j = 0; j <= k2; j++) { const u = i / m, v = j / k2; if (u + v > 1.001) break; const x = ci(P[a] + (P[q] - P[a]) * u + (P[c] - P[a]) * v, 0), y = ci(P[a + 1] + (P[q + 1] - P[a + 1]) * u + (P[c + 1] - P[a + 1]) * v, 1), z = ci(P[a + 2] + (P[q + 2] - P[a + 2]) * u + (P[c + 2] - P[a + 2]) * v, 2); if (x > 0 && y > 0 && z > 0 && x < nx && y < ny && z < nz) G[(y * nz + z) * nx + x] = 1; } }
     const D = []; for (let i = 0; i < 14; i++) { const y = 1 - (i + 0.5) / 7, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996; D.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
-    for (let i = 0; i < n; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ax = N[i * 3], ay = N[i * 3 + 1], az = N[i * 3 + 2]; let s = 0, w = 0; for (const d of D) { const c = d[0] * ax + d[1] * ay + d[2] * az; if (c < 0.08) continue; w += c; let free = 1; for (let k = 1; k <= 7; k++) { const t = cs * (1.1 + k * k * 0.16 + k * 0.6), px = x + ax * cs * 0.9 + d[0] * t, py = y + ay * cs * 0.9 + d[1] * t, pz = z + az * cs * 0.9 + d[2] * t; if (py < 0) { free = 0.35 + 0.08 * k; break; } const gx = ci(px, 0), gy = ci(py, 1), gz = ci(pz, 2); if (gx < 0 || gy < 0 || gz < 0 || gx >= nx || gy >= ny || gz >= nz) break; if (G[(gy * nz + gz) * nx + gx]) { free = k / 11; break; } } s += c * free; }
+    for (let i = 0; i < n; i++) { if ((i & 255) === 255) await K.breathe(); const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ax = N[i * 3], ay = N[i * 3 + 1], az = N[i * 3 + 2]; let s = 0, w = 0; for (const d of D) { const c = d[0] * ax + d[1] * ay + d[2] * az; if (c < 0.08) continue; w += c; let free = 1; for (let k = 1; k <= 7; k++) { const t = cs * (1.1 + k * k * 0.16 + k * 0.6), px = x + ax * cs * 0.9 + d[0] * t, py = y + ay * cs * 0.9 + d[1] * t, pz = z + az * cs * 0.9 + d[2] * t; if (py < 0) { free = 0.35 + 0.08 * k; break; } const gx = ci(px, 0), gy = ci(py, 1), gz = ci(pz, 2); if (gx < 0 || gy < 0 || gz < 0 || gx >= nx || gy >= ny || gz >= nz) break; if (G[(gy * nz + gz) * nx + gx]) { free = k / 11; break; } } s += c * free; }
       const ao = w > 0 ? s / w : 1; b.m[i * 4 + 2] *= 0.22 + 0.78 * Math.pow(ao, 0.85); }
   };
   /** Finish a Builder: scale from life size to the game and pack into a compact BufferGeometry. */

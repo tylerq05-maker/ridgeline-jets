@@ -49,7 +49,7 @@
 
   /* ---- the skeleton ---- */
   function material() {
-    return K.patch(new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x181818, shininess: 14, side: THREE.DoubleSide, name: "villagePeople" }), { key: "people", fill: 2.3,
+    return K.patch(new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x181818, shininess: 14, side: THREE.DoubleSide, name: "villagePeople" }), { key: "people", lite: 1, fill: 2.3,
       vsHead: ["attribute vec2 aB; attribute vec4 i0; attribute vec4 i1; attribute vec4 i2; attribute vec4 i3; attribute vec4 i4; attribute vec4 i5; attribute vec4 i6; varying vec3 vCo; varying float vHeat;",
         RJ.vfx.UNP, "vec2 ro(vec2 v, float a){ float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }",
         "vec3 gN; vec3 pX(vec3 p, vec3 o, float a){ p -= o; p.yz = ro(p.yz, a); gN.yz = ro(gN.yz, a); return p + o; }", "vec3 pZ(vec3 p, vec3 o, float a){ p -= o; p.xy = ro(p.xy, a); gN.xy = ro(gN.xy, a); return p + o; }", "vec3 pY(vec3 p, vec3 o, float a){ p -= o; p.zx = ro(p.zx, a); gN.zx = ro(gN.zx, a); return p + o; }"].join("\n"),
@@ -63,7 +63,7 @@
         "if (bn == 2.0) { bp = pX(bp, vec3(0.0, 1.47, 0.0), i3.w); bp = pY(bp, vec3(0.0), i2.w); } if (bn == 4.0) bp = pX(bp, vec3(0.245, 1.145, 0.0), -i2.z); if (bn == 6.0) bp = pX(bp, vec3(-0.245, 1.145, 0.0), -i3.z);",
         "if (bn == 3.0 || bn == 4.0) { vec3 s = vec3(0.225, 1.41, 0.0); bp = pZ(bp, s, i2.y); bp = pX(bp, s, -i2.x); } if (bn == 5.0 || bn == 6.0) { vec3 s = vec3(-0.225, 1.41, 0.0); bp = pZ(bp, s, -i3.y); bp = pX(bp, s, -i3.x); }",
         "bp = pY(bp, vec3(0.0), i1.y); bp = pX(bp, vec3(0.0, 1.0, 0.0), i1.x); }", "bp.y -= dropH; bp = pZ(bp, vec3(0.0, 0.2, 0.0), i1.z); if (i1.w != 0.0) bp = pX(bp, vec3(0.0, 0.85, 0.0), i1.w); if (i1.w < 0.0) bp.y -= 0.72 * sin(min(1.57, -i1.w)); bp = pY(bp, vec3(0.0), i0.w); objectNormal = gN;"].join("\n"),
-      vsBody: "transformed = bp * i6.x + i0.xyz; { vec3 cm = unp(i5.x), ca = unp(i5.y); float sl = aB.y; vCo = sl < 0.5 ? cm : sl < 1.5 ? ca : sl < 2.5 ? unp(i5.z) : sl < 3.5 ? unp(i5.w) : sl < 4.5 ? cm * 0.22 + vec3(0.05) : sl < 5.5 ? vec3(0.62, 0.65, 0.68) : sl < 6.5 ? vec3(0.86, 0.82, 0.72) : vec3(0.74, 0.6, 0.36); vCo *= 0.8 + 0.2 * smoothstep(0.0, 1.3, position.y); }\n",
+      vsBody: "transformed = bp * i6.x + i0.xyz; { vec3 cm = unp(i5.x), ca = unp(i5.y); float sl = aB.y; vCo = sl < 0.5 ? cm : sl < 1.5 ? ca : sl < 2.5 ? unp(i5.z) : sl < 3.5 ? unp(i5.w) : sl < 4.5 ? cm * 0.22 + vec3(0.05) : sl < 5.5 ? vec3(0.62, 0.65, 0.68) : sl < 6.5 ? vec3(0.86, 0.82, 0.72) : vec3(0.74, 0.6, 0.36); vCo += vec3(0.075, 0.075, 0.095) * smoothstep(0.42, 0.0, vCo.r + vCo.g + vCo.b); vCo *= 0.8 + 0.2 * smoothstep(0.0, 1.3, position.y); }\n",
       fsHead: "varying vec3 vCo;\n", fsMap: "diffuseColor.rgb = vCo;\n", fsNormal: "", fsShade: "float pS = vShade(vWp).r; reflectedLight.directDiffuse *= 1.0 - pS * 0.8; { float rm = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0); reflectedLight.indirectDiffuse += diffuseColor.rgb * rm * (vSky * 0.9 + 0.05); }\n" });
   }
 

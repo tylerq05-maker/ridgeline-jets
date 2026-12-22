@@ -7,7 +7,7 @@
   const T = (RJ.vtown = { built: false, items: [], stats: { near: 0, mid: 0, far: 0 } });
   const sets = []; // { id, items, inst: [lod0, lod1, lod2], caps }
   const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _c = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
-  const DIST = { low: [200, 800, 0.6], medium: [300, 1150, 0.75], high: [680, 2300, 1], ultra: [1000, 3400, 1.2] };
+  const DIST = { low: [200, 800, 0.6], smooth: [210, 820, 0.6], medium: [300, 1150, 0.75], high: [680, 2300, 1], ultra: [1000, 3400, 1.2] };
 
   T.build = async function (group) {
     const by = {}; T.group = group;
@@ -37,16 +37,19 @@
   T.update = function (cam) {
     if (!T.built) return; const p = cam.position; if (!T.dirty && last.p.distanceToSquared(p) < 36 && Math.abs(last.q.dot(cam.quaternion)) > 0.99994 && last.fov === cam.fov) return;
     T.dirty = false; last.p.copy(p); last.q.copy(cam.quaternion); last.fov = cam.fov; pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
-    const D = DIST[RJ.settings.smooth ? "medium" : RJ.settings.quality] || DIST.medium, z = K.clamp(60 / cam.fov, 0.8, 3), d0 = D[0] * z, d1 = D[1] * z, P = fr.planes, st = T.stats; st.near = st.mid = st.far = 0;
+    const D = DIST[K.step()] || DIST.medium, z = K.clamp(60 / cam.fov, 0.8, 3), d0 = D[0] * z, d1 = D[1] * z, P = fr.planes, st = T.stats; st.near = st.mid = st.far = 0;
     for (const s of sets) {
-      const n = s.n; n[0] = n[1] = n[2] = 0; const A = s.inst, far = s.small ? (s.id === "lamp" ? 2600 : 3200) * D[2] * z : 1e9;
-      for (let i = 0; i < s.items.length; i++) {
-        const it = s.items[i], dx = it.x - p.x, dy = it.cy - p.y, dz = it.z - p.z, R = it.r + 30; let ok = true;
+      const n = s.n, L = s.ord || (s.ord = s.items.slice()); let nr = 1e9; n[0] = n[1] = n[2] = 0;
+      // nearest first, so walls hide what stands behind them before it is painted (the order barely changes between frames)
+      if (!s.small) { for (const it of L) it.d = (it.x - p.x) * (it.x - p.x) + (it.z - p.z) * (it.z - p.z); for (let i = 1; i < L.length; i++) { const it = L[i]; let k = i - 1; if (L[k].d <= it.d) continue; while (k >= 0 && L[k].d > it.d) { L[k + 1] = L[k]; k--; } L[k + 1] = it; } }
+      const A = s.inst, far = s.small ? (s.id === "lamp" ? 2600 : 3200) * D[2] * z : 1e9;
+      for (let i = 0; i < L.length; i++) {
+        const it = L[i], dx = it.x - p.x, dy = it.cy - p.y, dz = it.z - p.z, R = it.r + 30; let ok = true;
         for (let k = 0; k < 5; k++) { const pl = P[k]; if (pl.normal.x * it.x + pl.normal.y * it.cy + pl.normal.z * it.z + pl.constant < -R) { ok = false; break; } } if (!ok) continue;
-        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - it.r; if (d > far) continue; let l = s.small ? (d < d0 * 0.8 ? 0 : d < d1 * 0.6 ? 1 : 2) : d < d0 + it.r * 0.4 ? 0 : d < d1 + it.r * 0.8 ? 1 : 2; if (l === 0 && n[0] >= A[0].instanceMatrix.count) l = 1;
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - it.r; if (d > far) continue; if (d < nr) nr = d; let l = s.small ? (d < d0 * 0.8 ? 0 : d < d1 * 0.6 ? 1 : 2) : d < d0 + it.r * 0.4 ? 0 : d < d1 + it.r * 0.8 ? 1 : 2; if (l === 0 && n[0] >= A[0].instanceMatrix.count) l = 1;
         const m = A[l], o = n[l]++; m.instanceMatrix.array.set(it.m, o * 16); const c = m.instanceColor.array; c[o * 3] = it.c[0]; c[o * 3 + 1] = it.c[1]; c[o * 3 + 2] = it.c[2];
       }
-      for (let l = 0; l < 3; l++) { const m = A[l], k = n[l]; m.count = k; m.visible = k > 0; if (k) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; if (m.instanceMatrix.updateRange) { m.instanceMatrix.updateRange.count = k * 16; m.instanceColor.updateRange.count = k * 3; } else if (m.instanceMatrix.clearUpdateRanges) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, k * 16); m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, k * 3); } } }
+      for (let l = 0; l < 3; l++) { const m = A[l], k = n[l]; m.renderOrder = -0.3 + l * 0.1 + Math.min(0.09, nr * 1e-5); m.count = k; m.visible = k > 0; if (k) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; if (m.instanceMatrix.updateRange) { m.instanceMatrix.updateRange.count = k * 16; m.instanceColor.updateRange.count = k * 3; } else if (m.instanceMatrix.clearUpdateRanges) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, k * 16); m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, k * 3); } } }
       st.near += n[0]; st.mid += n[1]; st.far += n[2];
     }
   };

@@ -57,7 +57,7 @@
       m.position.set(-c.x, -box.min.y, -c.z); g.add(m);
       g.scale.setScalar(s); g.position.set(site.x, -6, site.z); // its base just under the waves
       g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; o.frustumCulled = true; if (RJ.models.litMesh) RJ.models.litMesh(o); } }); // the file is unlit
-      if (RJ.warmUp) await RJ.warmUp(g); // shaders and textures ready before it appears: no hitch mid-flight
+      K().urgent = !!urgent; await warm(g); // shaders and textures ready before it appears: no hitch mid-flight
       if (V.group) return;
       RJ.world.scene.add(g);
       g.updateMatrixWorld(true);
@@ -92,9 +92,11 @@
       const b = new THREE.Box3().setFromObject(d), sz = b.getSize(new THREE.Vector3()), s = 220 / Math.max(sz.x, sz.z);
       const g = new THREE.Group(); g.add(d); d.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
       g.scale.setScalar(s); g.position.set(x, y - 4, z); g.rotation.y = Math.atan2(x - site.x, z - site.z) + Math.PI; // facing out to sea
-      d.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
+      d.traverse((o) => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = true;
+        // the wing skin comes marked as see-through glass, which makes three draw the whole world a second time; its plain transparency looks the same
+        for (const m of [].concat(o.material)) if (m && m.transmission > 0) { m.transmission = 0; m.needsUpdate = true; } });
       if (V.dragon) return;
-      if (RJ.warmUp) await RJ.warmUp(g);
+      await warm(g);
       if (V.dragon) return;
       RJ.world.scene.add(g); V.dragon = g;
       if (scene.animations && scene.animations.length) { mixer = new THREE.AnimationMixer(d); mixer.clipAction(scene.animations[0]).play(); }
@@ -107,13 +109,34 @@
   async function buildTown(model, urgent) {
     const t0 = performance.now(), k = K(), g = G(), o = (T.group = new THREE.Group()); o.name = "villageTown"; k.urgent = !!urgent;
     await k.textures(); g.init(site, await g.heightMap(model, site, 360, 3600)); await k.breathe(); g.plan(); await k.breathe(); await g.build(o);
-    await RJ.vwoods.build(o); await RJ.vtown.build(o); RJ.vtown.model = model;
+    if (RJ.view && RJ.view.renderer) g.bakeGround(RJ.view.renderer); await k.breathe(); await RJ.vwoods.build(o); await RJ.vtown.build(o); RJ.vtown.model = model;
     for (const n of later) if (RJ[n] && RJ[n].build) await RJ[n].build(o, site);
-    light(true); const r = RJ.view && RJ.view.renderer; if (r && r.initTexture) for (const u of [k.U.vAlb, k.U.vNrm, k.U.vLmTex, g.UL.vCtl]) if (u && u.value) r.initTexture(u.value);
+    light(true); const r = RJ.view && RJ.view.renderer; if (r && r.initTexture) for (const u of [k.U.vAlb, k.U.vNrm, k.U.vLmTex, g.UL.vCtl]) if (u && u.value && !(THREE.REVISION === "128" && u.value.image && u.value.image.depth)) { r.initTexture(u.value); await k.breathe(true); } // r128 takes no texture arrays here
+    if (r && RJ.world.lightDir) { RJ.vtown.shadow(r, _d.copy(RJ.world.lightDir), RJ.world.night ? 0.45 : 0.86); await k.nextFrame(); }
     await warm(o); o.matrixAutoUpdate = false; RJ.world.scene.add(o); T.built = true; T.ms = Math.round(performance.now() - t0);
   }
   /** Compile every shader of the town before it is shown, the hidden parts too. */
-  async function warm(o) { const off = []; o.traverse((m) => { if (!m.visible) { off.push(m); m.visible = true; } }); if (RJ.warmUp) await RJ.warmUp(o); for (const m of off) m.visible = false; }
+  async function warm(o) { await preLoad(o); const off = []; o.traverse((m) => { if (!m.visible) { off.push(m); m.visible = true; } }); if (RJ.warmUp) await RJ.warmUp(o); for (const m of off) m.visible = false; await preDraw(o); }
+  /** Send a landmark's pictures to the graphics card one per frame. */
+  async function preLoad(o) {
+    const r = RJ.view && RJ.view.renderer; if (!r || !r.initTexture) return;
+    const maps = new Set(); o.traverse((m) => { if (m.isMesh) for (const q of [].concat(m.material)) for (const k in q) if (q[k] && q[k].isTexture && q[k].image) maps.add(q[k]); }); for (const t of maps) { if (!(THREE.REVISION === "128" && t.image.depth)) r.initTexture(t); await K().nextFrame(); }
+  }
+  /** Draw a landmark once, a few pieces at a time, into a tiny hidden picture: its shaders and geometry are then on the graphics
+   *  card before it is ever seen. (The app's older three.js cannot compile ahead, so everything would otherwise arrive in one frame.) */
+  async function preDraw(o) {
+    const r = RJ.view && RJ.view.renderer, W = RJ.world.scene, cam0 = RJ.camera; if (!r || !cam0 || !W) return;
+    const LY = 30, cam = cam0.clone(), rt = new THREE.WebGLRenderTarget(8, 8), list = [], lights = [], add = !o.parent, vis = o.visible; cam.layers.set(LY);
+    W.traverse((l) => { if (l.isLight) lights.push(l); }); o.traverse((m) => { if (m.isMesh) list.push(m); }); const seen = new Set(); if (add) { o.updateMatrixWorld(true); W.add(o); o.visible = false; }
+    const go = (batch) => {
+      const st = batch.map((m) => [m, m.visible, m.frustumCulled]), au = r.shadowMap.autoUpdate, old = r.getRenderTarget(), a1 = W.autoUpdate, a2 = W.matrixWorldAutoUpdate; const ov = o.visible;
+      for (const m of batch) { m.visible = true; m.frustumCulled = false; m.layers.enable(LY); } for (const l of lights) l.layers.enable(LY); o.visible = true; W.autoUpdate = W.matrixWorldAutoUpdate = false; r.shadowMap.autoUpdate = false;
+      try { r.setRenderTarget(rt); r.render(W, cam); } catch (e) { /* drawn on first sight instead */ }
+      r.setRenderTarget(old); r.shadowMap.autoUpdate = au; W.autoUpdate = a1; W.matrixWorldAutoUpdate = a2; o.visible = ov; for (const l of lights) l.layers.disable(LY); for (const [m, v, f] of st) { m.visible = v; m.frustumCulled = f; m.layers.disable(LY); }
+    };
+    let batch = [], w = 0; for (const m of list) { const mt = [].concat(m.material)[0], fresh = !seen.has(mt.uuid + (m.isInstancedMesh ? "i" : "") + (m.receiveShadow ? "s" : "")); seen.add(mt.uuid + (m.isInstancedMesh ? "i" : "") + (m.receiveShadow ? "s" : "")); batch.push(m); w += (fresh ? 1e6 : 0) + (m.geometry.attributes.position ? m.geometry.attributes.position.count : 0); if (w > 60000) { go(batch); batch = []; w = 0; await K().nextFrame(); } }
+    if (batch.length) go(batch); rt.dispose(); if (add) { W.remove(o); o.visible = vis; }
+  }
   let tt = 0; const _d = new THREE.Vector3();
   /** Hand the game's light of the moment to the village's own materials. */
   function light() {
@@ -121,13 +144,14 @@
     U.vSky.value.copy(W.hemi.color).multiplyScalar(W.hemi.intensity * 1.5); U.vEnv.value.set(W.hemi.color.r, W.hemi.color.g, W.hemi.color.b).multiplyScalar(W.hemi.intensity * K().ENV * (W.night && K().ENV > 0.7 ? 2.6 : 1)); U.vSunC.value.copy(W.sun.color).multiplyScalar(W.sun.intensity || W.sunIntensity || 0);
   }
   function townUpdate(cam, dt) {
+    const st = K().step(); if (st !== step) { step = st; G().setStep(st); RJ.vwoods.setStep(st); RJ.vtown.dirty = true; }
     const p = cam.position, D = Math.hypot(p.x - site.x, p.z - site.z), o = T.group; o.visible = D < 60000; if (!o.visible) return; if (RJ.state && RJ.state.paused) dt = 0;
-    const W = RJ.world, k = K(), r = RJ.view && RJ.view.renderer; tt += dt; k.U.vTime.value = tt % 10800; light();
+    const W = RJ.world, k = K(), r = RJ.view && RJ.view.renderer; tt += dt; k.U.vTime.value = tt % 10800; light(); if (lost && r) { lost = false; G().bakeGround(r); }
     if (r && W.lightDir && D < 30000) { _d.copy(W.lightDir); RJ.vtown.shadow(r, _d, W.night ? 0.45 : 0.86); }
     RJ.vwoods.update(cam); RJ.vtown.update(cam); for (const n of later) if (RJ[n] && RJ[n].update) RJ[n].update(cam, dt, D);
     if (RJ.vfx && RJ.vfx.ready) { RJ.vfx.lights(cam, dt); RJ.vfx.flush(); }
   }
-  addEventListener("webglcontextrestored", () => { if (RJ.vtown) RJ.vtown.forceShadow(); }, true);
+  let step = null, lost = false; addEventListener("webglcontextrestored", () => { lost = true; if (RJ.vtown) RJ.vtown.forceShadow(); }, true);
   /** Test hooks: run the village's people and battles without drawing. */
   V.setClock = (t) => { tt = t; };
   V.lifeSim = (sec, step, cam) => { if (!T.built) return null; const st = step || 0.05; for (let t = 0; t < sec; t += st) { tt += st; K().U.vTime.value = tt % 10800; for (const n of later) if (RJ[n] && RJ[n].update) RJ[n].update(cam || RJ.camera, st, 0); if (RJ.vfx && RJ.vfx.ready) { RJ.vfx.lights(cam || RJ.camera, st); RJ.vfx.flush(); } } return V.lifeReport(); };
@@ -137,7 +161,8 @@
 
   /** Per frame (world.js): load when the camera gets near; animate the dragon and the town. */
   V.update = function (cam) {
-    const now = performance.now(), dt = Math.min(0.1, (now - (last || now)) / 1000); if (mixer) mixer.update(dt); last = now;
+    const now = performance.now(), dt = Math.min(0.1, (now - (last || now)) / 1000); last = now;
+    if (V.dragon) { const g = V.dragon; g.visible = !cam || Math.hypot(cam.position.x - g.position.x, cam.position.z - g.position.z) < 16000; if (mixer && g.visible) mixer.update(dt); } // 220 m across: nothing to see from farther away
     if (T.built) townUpdate(cam, dt);
     if (V.ready || loading || !cam || !RJ.world.gen) return;
     const s = findSite();

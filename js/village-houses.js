@@ -99,7 +99,7 @@
     b.push(1.2, 0, -2.2, 0); b.base(0, 0, 9.2, 7.6, 0.4, { l: L.fieldstone, c: C.stone });
     b.room(0, 0, 7.8, 6, 0.4, 2.7, { s: [[1.5, 1.4, 0.9, 1.2, Q], [3.9, 1.8, 0, 2.1, D], [6.3, 1.4, 0.9, 1.2, Q]], e: [[3, 1.2, 1.1, 0.9, Q]], n: [[2, 1.6, 0.9, 1, S], [5.6, 1.6, 0.9, 1, S]], w: [[3, 2.2, 0.5, 1.7, S]] }, w);
     b.roof({ y: 2.95, a: 6, b: 4.7, h: 3.6, type: "gable", curve: 0.72, lift: 0.95, sag: 1.35, l: L.bark_shingle, c: [0.5, 0.43, 0.33], rc: [0.3, 0.25, 0.2], tc: C.black, bc: C.indigo, gl: L.planks, gc: [0.42, 0.33, 0.26], wallS: 0.3, th: 0.38, verge: 1.5, rw: 0.55, rh: 0.4, ribs: false });
-    if (b.lod < 2) for (const k of [-3, -1.5, 0, 1.5, 3]) b.push(k, 6.5 + k * k * 0.035, 0, 0).beam([0, 0, -0.55], [0, 0, 0.55], 0.2, 0.22, { c: C.black }) || b.pop(); // logs that weigh down the ridge
+    if (b.lod < 2) for (const k of [-3, -1.5, 0, 1.5, 3]) { b.push(k, 6.5 + k * k * 0.035, 0, 0); b.beam([0, 0, -0.55], [0, 0, 0.55], 0.2, 0.22, { c: C.black }); b.pop(); } // logs that weigh down the ridge
     if (b.lod < 2) b.lathe(-2.4, 3.02, [[0.62, 1.75], [0.62, 1.8]], 12, { l: L.koshi, w: 7, c: [1, 1, 1], max: -1 });
     b.deck(-0.2, 3.7, 7, 1.5, 0.55, { c: C.mid }); step(b, 0, 4.85, 1.8); b.lantern(1.5, 2.7, 3.5, 0.9, [0.6, 0.75, 1]); b.pop();
     // the garden: stepping stones to the gate, a pond, raked gravel, clipped shrubs, a training post
@@ -266,10 +266,17 @@
   /** Training ground furniture. */
   M.dojo = { size: [22, 16], build(b) { const w = { l: L.planks, c: [0.6, 0.45, 0.31], tc: C.dark }; b.base(0, 0, 19, 13, 0.7, { l: L.fieldstone, c: C.stone }); b.room(0, 0, 16, 9.6, 0.7, 3.6, { s: rowOf(5, 16, S, 0.05, 2.8, 0.86), n: rowOf(5, 16, Q), e: rowOf(3, 9.6, Q), w: rowOf(3, 9.6, Q) }, w); b.deck(0, 5.8, 17, 2, 1.0, { c: C.honey, y0: 0.7 }); b.roof({ y: 4.2, a: 10.4, b: 7.6, h: 5.2, type: "irimoya", r: 6.4, t0: 0.5, curve: 0.5, lift: 0.8, c: C.moss, tc: C.dark, gc: C.cream, raft: 1 }); b.sign(0, 4.1, 7.6, 3, 1, 13, { big: true }); for (const x of [-7, 7]) b.lantern(x, 4, 7.2, 1.4); } };
 
+  /** Run a design in short steps: its list of parts is written down first, then built part by part with pauses between. */
+  const BP = K.Builder.prototype, LIVE = { push: 1, pop: 1, tp: 1 };
+  H.construct = async function (def, lod, v) {
+    const b = new K.Builder(lod), plan = new K.Builder(lod), todo = [];
+    for (const n of Object.keys(BP)) plan[n] = n === "tp" ? BP.tp : function (...a) { todo.push([n, a]); return LIVE[n] ? BP[n].apply(this, a) : this; };
+    def.build(plan, v); for (const [n, a] of todo) { b[n](...a); await K.breathe(); } if (plan.smoke) b.smoke = plan.smoke; return b;
+  };
   /** Build the geometry set of one design: three levels of detail, occlusion baked into the first two. */
   H.make = async function (def, v) {
     const out = { lods: [], tris: [] };
-    for (let lod = 0; lod < 3; lod++) { const b = new K.Builder(lod); def.build(b, v); await K.breathe(); K.bakeAO(b, lod === 0 ? 84 : 56); await K.breathe(); if (lod === 0) { out.ridges = b.nodes; out.smoke = b.smoke; } out.lods.push(K.geometry(b, K.S)); out.tris.push(b.ix.length / 3); await K.breathe(); }
+    for (let lod = 0; lod < 3; lod++) { const b = await H.construct(def, lod, v); await K.breathe(); await K.bakeAO(b, lod === 0 ? 84 : 56); await K.breathe(); if (lod === 0) { out.ridges = b.nodes; out.smoke = b.smoke; } out.lods.push(K.geometry(b, K.S)); out.tris.push(b.ix.length / 3); await K.breathe(); }
     const bb = out.lods[0].boundingBox; out.top = bb.max.y; out.r = Math.max(bb.max.x, -bb.min.x, bb.max.z, -bb.min.z); return out;
   };
 })(window.RJ);
