@@ -15,7 +15,7 @@ Columns: **Look** (models, ground, light) · **Life** (people, vehicles, animals
 | Item | Built | Tested | Published |
 |---|---|---|---|
 | Shared life kit: people, crowds, vehicles, boats, animals, event scheduler, ambient sound | [ ] | [ ] | [ ] |
-| World graphics (ground, sky, clouds, trees, light), last pass | [ ] | [ ] | [ ] |
+| World graphics (ground, sky, clouds, trees, light), last pass (9258193, app v169; docs/world) | [x] | [x] | [x] |
 
 ## Wave 1
 | Location | Look | Life | Event | Sound | Speed |
