@@ -347,12 +347,13 @@
     if (y > (sep && L.T > STAGE ? R.INTER - 34 : 0) && y < RH && r < (y < R.INTER ? R.CR + 1.5 : y < R.SM_H + 40 ? 23 : y < R.SM_H + 76 ? 14 : 3)) return true; if (!sep && y > 0 && y < 285) for (let i = 0; i < 4; i++) { const a = i / 4 * TAU; if (Math.hypot(PL.x - Math.sin(a) * R.BD, PL.z - Math.cos(a) * R.BD) < R.BR + 1) return true; } return landedSolid(p);
   };
   function landedSolid(p) { if (!L.landed) return false; const q = SP.toLocal(p.x, p.z); if (p.y - E > 306) return false; for (let i = 0; i < L.landed; i++) if (Math.hypot(q[0] - SP.LZ[i][0], q[1] - SP.LZ[i][1]) < R.BR + 1) return true; return false; }
+  const shake = (to) => { const c = RJ.view && RJ.view.cam; if (c && RJ.camKick && to > 0.02 && c.shake < to) RJ.camKick(to - c.shake); }; // holds a level, never piles up
   function effects(dt, cam) { // heat, blast and buffet
-    const m = RJ.game.mode, pl = m && m.player, k = L.power; if (k < 0.03) return; const d = cam.position.distanceTo(RP), sh = k * clamp(1.15 / (1 + d / 900), 0, 1) * (L.T < 60 ? 1 : 0.5); if (sh > 0.02 && RJ.camKick && !L.watch) RJ.camKick(sh * Math.min(1, dt * 9)); if (!pl || !pl.alive || L.T > GONE) return;
+    const m = RJ.game.mode, pl = m && m.player, k = L.power; if (k < 0.03) return; const d = cam.position.distanceTo(RP), sh = k * clamp(1.15 / (1 + d / 900), 0, 1) * (L.T < 60 ? 1 : 0.5); if (!L.watch) shake(sh * 1.05); if (!pl || !pl.alive || L.T > GONE) return;
     PL.copy(pl.pos).sub(RP); const al = -PL.dot(RD), rr = Math.sqrt(Math.max(0, PL.lengthSq() - al * al)), w = 56 + Math.max(0, al) * 0.12; let heat = 0, buf = 0; if (al > -10 && al < 420 && rr < w) heat = 1.4 * (1 - al / 520); else if (al > 0 && al < 1500 && rr < w * 2.2) buf = 1 - al / 1500;
     const h = RP.y - E - BASE; if (h < 500) { const q = SP.toLocal(pl.pos.x, pl.pos.z), y = pl.pos.y - E; if (q[1] > 0 && q[1] < 520 && Math.abs(q[0]) < 50 + q[1] * 0.22 && y < 75) heat = Math.max(heat, 1.3); const D = Math.hypot(q[0], q[1]); if (D < 330 && y < 330) buf = Math.max(buf, 1.2 - D / 330); if (D < 1300 && y < 260) buf = Math.max(buf, 0.35); }
     if (heat > 0) { L.hurt = (L.hurt || 0) + dt * heat; if (L.hurt > 0.12) { const n = L.hurt * 150; L.hurt = 0; pl.damage ? pl.damage(n, null, "Rocket exhaust") : 0; } buf = Math.max(buf, 1.6); }
-    if (buf > 0 && pl.state === "flying" && !L.watch) { const j = buf * dt * 60; pl.vel.x += (rnd() - 0.5) * j; pl.vel.y += (rnd() - 0.45) * j; pl.vel.z += (rnd() - 0.5) * j; if (RJ.camKick) RJ.camKick(buf * dt * 3); }
+    if (buf > 0 && pl.state === "flying" && !L.watch) { const j = buf * dt * 60; pl.vel.x += (rnd() - 0.5) * j; pl.vel.y += (rnd() - 0.45) * j; pl.vel.z += (rnd() - 0.5) * j; shake(Math.min(1.3, buf * 0.8)); }
   }
 
   /* ======================= watch camera ======================= */
