@@ -8,6 +8,9 @@
 (function (RJ) {
   "use strict";
   const W = (RJ.weapons = { ready: false });
+  // Object3D.clone() deep-copies userData through JSON: live references (the rack, the chosen weapon) are kept
+  // out of that copy, or the hangar's clone of the jet would hit a circular structure
+  function hideUD(g, k, v) { Object.defineProperty(g.userData, k, { value: v, writable: true, configurable: true, enumerable: false }); }
   const URL = "assets/weapons/pack.glb";
   const LIST = [
     // id, pack node, name, kind (m missile · b bomb), effects base, effect overrides
@@ -105,13 +108,21 @@
     if (building !== acId) return;
     building = null;
     const w = W.selection(acId).m, st = g.userData.stores;
+    if (w) hideUD(g, "wpn", w); // the pylons hang it (W.rack); old-style stations below if any
     if (!w || !st || !st.length) return;
-    g.userData.wpn = w;
     W.load().then(() => { for (const s of st) { const m = W.model(w, s.len); if (m) s.grp.add(m); } });
   };
   /** The player's aircraft: what it fires and drops. */
   W.arm = function (ac) {
     const s = W.selection(ac.spec.id);
+    // the loading screen compiles what's in the scene: hang the missile, trail and flare materials there until flying
+    if (RJ.missileFx && RJ.missileFx.warmGroup && !W._warm) {
+      const g = W._warm = RJ.missileFx.warmGroup(); g.position.set(0, -60000, 0); RJ.scene.add(g);
+      // keep it until it has really been drawn a few frames (slow machines can take a while to get there)
+      let n = 0; const drop = () => { if (g.parent) g.parent.remove(g); };
+      g.children[g.children.length - 1].onAfterRender = () => { if (++n === 4) setTimeout(drop, 0); };
+      setTimeout(drop, 180000);
+    }
     ac._wpn = s.m && ac.mesh.userData.wpn ? s.m : null;
     ac._bombW = s.b && ac.bombs > 0 ? s.b : null;
     if (ac._wpn || (ac._bombW && !ac._bombW.url)) W.load();
@@ -119,6 +130,7 @@
   };
   /** Empty stations as missiles leave the rails. */
   W.sync = function (ac) {
+    if (ac.mesh.userData.rack) return; // the pylons (below) handle it
     const st = ac.mesh.userData.stores, n = (ac.spec.msl && ac.spec.msl.n) || 0;
     if (!st || !n) return;
     if (ac.isPlayer && RJ.game && RJ.game.mode && RJ.game.mode.infMsl) {
@@ -141,4 +153,250 @@
   };
   /** A dropped bomb's mesh. */
   W.bombMesh = (w) => { const g = new THREE.Group(), m = W.model(w); if (m) g.add(m); return g; };
+
+  /* ======================= pylons: the missiles you can see on the jet =======================
+   * Every armed aircraft (player, AI, parked and hangar models) carries its missiles where you can see them: one per
+   * round of its loadout, under the wings on pylons (heat seekers outboard, radar missiles inboard), any that don't fit
+   * there on the belly. Hardpoints are found on the model actually shown (the glTF skin once it has loaded): rays are
+   * cast up through the airframe's own triangles to find each wing's chord and lower skin, so missiles hang from the
+   * wing instead of floating or sinking into it; OV below nudges the main jets. Internal-bay jets (F-22, F-35, J-20,
+   * Su-57, YF-23, B-2...) show theirs on underwing pylons too. Missiles are drawn instanced (one draw call per missile
+   * type per jet). On launch the next missile (alternating sides) is taken off its pylon: combat.js starts the missile
+   * there and lets it drop clear for a moment before the motor lights. The loaded count follows the jet's missiles
+   * (per kind), so a rearm or respawn fills the pylons again; with unlimited missiles (Free Flight) a pylon reloads a
+   * few seconds after it fires. The player's hangar-selected missile model hangs on the pylons instead. */
+  const OV = {
+    // per-aircraft tweaks: wing: max per side under the wing · maxX: outermost station (m, e.g. the F-14's fixed glove)
+    // · inX / outX: fractions of the half span for the innermost / outermost wing station · drop: extra pylon length
+    f14: { wing: 1, maxX: 2.9, inX: 0.2 },
+    f15c: { wing: 2 }, f15ex: { wing: 3 }, f16: { outX: 0.99 }, fa18e: { outX: 0.99 }, ea18g: { wing: 1 },
+    f4: { wing: 2 }, a10: { wing: 1, inX: 0.6 }, f22: { wing: 2, inX: 0.4, outX: 0.7 }, f35a: { wing: 2, inX: 0.42, outX: 0.72 },
+    yf23: { wing: 2, inX: 0.45 }, b2: { wing: 2, inX: 0.25, outX: 0.5 }, b21: { wing: 2, inX: 0.25, outX: 0.5 }, b1b: { wing: 1, inX: 0.3 },
+    yf12: { wing: 1, inX: 0.42 }
+  };
+  const PYL_H = 0.16;
+  const rackMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.3, envMapIntensity: 1.1 });
+  const pylMat = new THREE.MeshStandardMaterial({ color: 0x8e949a, roughness: 0.55, metalness: 0.4 });
+  const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+  const LAYOUTS = {};
+  /** Missile kinds on this airframe and the missilefx type each kind flies as. */
+  function kinds(spec) {
+    const n = (spec.msl && spec.msl.n) || 0, nm = ((spec.msl && spec.msl.name) || "").toLowerCase();
+    const lo = RJ.combat && RJ.combat.loadout ? RJ.combat.loadout({ spec }) : { ir: 0, radar: n };
+    const rt = /aim-54|phoenix|aim-47|r-33/.test(nm) ? "heavy" : /hypersonic|proton|concussion/.test(nm) ? "exp" : "radar";
+    return { n, ir: lo.ir, radar: lo.radar, rt };
+  }
+
+  /* ---------- hardpoints from the shown model ---------- */
+  /** Triangles of the visible airframe in its own space, bucketed into 0.25 m spanwise bins (right half). */
+  function triBins(g) {
+    g.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), M = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    const span = g.userData.dims.span, NB = Math.ceil(span / 2 / 0.25) + 4, bins = []; for (let i = 0; i < NB; i++) bins.push([]);
+    const T = [];
+    const skip = new Set();
+    g.traverse((o) => { if ((o.userData && (o.userData.rjGear || o.userData.rjRack)) || !o.visible) o.traverse((q) => skip.add(q)); });
+    g.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || skip.has(o) || !o.geometry || !o.geometry.attributes.position) return;
+      const mt = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!mt || mt.blending === THREE.AdditiveBlending || (mt.transparent && mt.opacity < 0.5) || mt.isShaderMaterial) return;
+      M.multiplyMatrices(inv, o.matrixWorld);
+      const P = o.geometry.attributes.position, I = o.geometry.index, nt = I ? I.count / 3 : P.count / 3;
+      const step = nt > 120000 ? 2 : 1;
+      for (let t = 0; t < nt; t += step) {
+        const i0 = I ? I.getX(t * 3) : t * 3, i1 = I ? I.getX(t * 3 + 1) : t * 3 + 1, i2 = I ? I.getX(t * 3 + 2) : t * 3 + 2;
+        a.fromBufferAttribute(P, i0).applyMatrix4(M); b.fromBufferAttribute(P, i1).applyMatrix4(M); c.fromBufferAttribute(P, i2).applyMatrix4(M);
+        const x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x);
+        if (x1 < 0) continue;
+        const k = T.length / 9;
+        T.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+        for (let j = Math.max(0, Math.floor(x0 / 0.25)), j1 = Math.min(NB - 1, Math.floor(x1 / 0.25)); j <= j1; j++) bins[j].push(k);
+      }
+    });
+    return { T, bins };
+  }
+  /** Lowest and highest skin crossed by a vertical line at (x, z): [minY, maxY] or null. */
+  function probe(S, x, z) {
+    const bin = S.bins[Math.floor(x / 0.25)]; if (!bin) return null;
+    const T = S.T; let lo = Infinity, hi = -Infinity;
+    for (const k of bin) {
+      const o = k * 9, ax = T[o], az = T[o + 2], bx = T[o + 3], bz = T[o + 5], cx = T[o + 6], cz = T[o + 8];
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-9) continue;
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, w = 1 - u - v;
+      if (u < -1e-4 || v < -1e-4 || w < -1e-4) continue;
+      const y = u * T[o + 1] + v * T[o + 4] + w * T[o + 7];
+      if (y < lo) lo = y; if (y > hi) hi = y;
+    }
+    return lo === Infinity ? null : [lo, hi];
+  }
+  /** Chord segments along z at span station x: [{z0, z1, lo}] (lo: lowest skin over the segment). */
+  function chords(S, x, d) {
+    const out = []; let cur = null;
+    for (let z = d.minZ; z <= d.maxZ; z += 0.2) {
+      const h = probe(S, x, z);
+      if (h) { if (!cur) cur = { z0: z, z1: z, lo: h[0], th: h[1] - h[0] }; else { cur.z1 = z; cur.lo = Math.min(cur.lo, h[0]); cur.th = Math.max(cur.th, h[1] - h[0]); } }
+      else if (cur) { out.push(cur); cur = null; }
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+  const best = (cs) => cs.reduce((m, c) => (!m || c.z1 - c.z0 > m.z1 - m.z0 + 0.3 ? c : m), null);
+  /** Stations for this airframe as shown: [{x, y, z, kind, len, r, pyl}] in its own space, fire order (outboard first, alternating sides). */
+  function layout(g, id) {
+    const spec = RJ.AIRCRAFT[id], K = kinds(spec), d = g.userData.dims, o = OV[id] || {};
+    if (!K.n || !d) return [];
+    const S = triBins(g), half = d.span / 2;
+    // wing root: where the airframe gets thin; wing tip: the last station with a real chord
+    const prof = [];
+    for (let x = 0.25; x < half; x += 0.25) { const b = best(chords(S, x, d)); prof.push({ x, b }); }
+    const th0 = Math.max(0.3, ...prof.filter((p) => p.x < 1.2 && p.b).map((p) => p.b.th));
+    let root = (prof.find((p) => p.b && p.b.th < th0 * 0.45 && p.x > 0.5) || { x: half * 0.3 }).x;
+    let tip = 0; for (const p of prof) if (p.b && p.b.z1 - p.b.z0 > 0.9) tip = p.x;
+    if (!tip) tip = half * 0.9;
+    if (o.maxX) tip = Math.min(tip, o.maxX);
+    const lenR = K.rt === "heavy" ? 4.0 : K.rt === "exp" ? 3.2 : 3.65, rR = K.rt === "heavy" ? 0.19 : K.rt === "exp" ? 0.11 : 0.09;
+    // how many per side under the wing; the rest go on the belly
+    const room = Math.max(1, Math.floor((tip - root) / 0.85) + 1);
+    let per = Math.min(Math.floor(K.n / 2), o.wing || 4, room);
+    const x0 = o.inX != null ? half * o.inX : root + 0.5, x1 = o.outX != null ? Math.min(half * o.outX, tip) : tip - 0.1;
+    const st = [];
+    for (let i = 0; i < per; i++) {
+      // outboard first: heat seekers take the outer stations
+      let x = per === 1 ? (x0 + x1) / 2 : x1 - (x1 - x0) * i / (per - 1);
+      let b = null;
+      for (let tries = 0; tries < 12 && !b; tries++) { b = best(chords(S, x, d)); if (!b || b.z1 - b.z0 < 0.6) { b = null; x -= 0.25; } }
+      if (!b) continue;
+      st.push({ x, b, wing: true });
+    }
+    // positions in fire order (outboard pairs first, then the belly); heat seekers take the first K.ir of them
+    const slots = [], lenOf = (k) => (k === "ir" ? 2.9 : lenR), rOf = (k) => (k === "ir" ? 0.064 : rR);
+    let ki = 0;
+    const kindAt = () => (ki++ < K.ir ? "ir" : "radar");
+    for (const s of st) for (const sd of [-1, 1]) {
+      const kind = kindAt(), len = lenOf(kind), r = rOf(kind);
+      const zc = (s.b.z0 + s.b.z1) / 2 - Math.max(0, len - (s.b.z1 - s.b.z0)) * 0.3;
+      let lo = Infinity; for (const dz of [-0.35, 0, 0.35]) { const h = probe(S, s.x, zc + dz * Math.min(len, s.b.z1 - s.b.z0)); if (h) lo = Math.min(lo, h[0]); }
+      if (lo === Infinity) lo = s.b.lo;
+      const pyl = PYL_H + (o.drop || 0) + r * 0.4;
+      slots.push({ x: s.x * sd, y: lo - pyl - r, z: zc, kind, len, r, pyl, top: lo });
+    }
+    // belly: the remaining rounds in pairs either side of the keel, plus one on the centreline when odd
+    const left = K.n - slots.length;
+    if (left > 0) {
+      const bx = Math.max(0.35, Math.min(root * 0.45, 0.85));
+      const zm = (d.minZ + d.maxZ) / 2;
+      for (let i = 0; i < left; i++) {
+        const kind = kindAt(), len = lenOf(kind), r = rOf(kind);
+        const pairIdx = Math.floor(i / 2), sd = left - i === 1 && left % 2 ? 0 : i % 2 ? 1 : -1;
+        const z = zm - len * 0.6 + pairIdx * len * 1.08;
+        const x = bx * sd;
+        const h = probe(S, Math.abs(x) + 0.01, z);
+        const lo = h ? h[0] : d.minY + 0.5;
+        slots.push({ x, y: lo - r - 0.05, z, kind, len, r, pyl: 0, top: lo });
+      }
+    }
+    // the loaded count per kind can't exceed the stations of that kind
+    return slots.slice(0, K.n);
+  }
+
+  /* ---------- the rack on a jet ---------- */
+  /** aircraft.js: give a freshly built airframe its missiles (all loaded). */
+  W.rack = function (g, id) {
+    const spec = RJ.AIRCRAFT[id];
+    if (!spec || spec.x99 || !spec.msl || !spec.msl.n || !RJ.missileFx || !RJ.missileFx.railGeo) return null;
+    const K = kinds(spec), R = new THREE.Group(); R.name = "rjRack"; R.userData.rjRack = true;
+    g.add(R);
+    const n = K.n, rk = { g, id, R, n, K, slots: [], meshes: {}, src: undefined, ready: false };
+    // one instanced mesh per missile type: heat seekers and this jet's radar type, plus the pylons
+    for (const [kind, type] of [["ir", "ir"], ["radar", K.rt]]) {
+      if (!K[kind]) continue;
+      const im = new THREE.InstancedMesh(RJ.missileFx.railGeo(type), rackMat, n);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.castShadow = true; im.frustumCulled = false;
+      for (let i = 0; i < n; i++) im.setMatrixAt(i, ZERO);
+      R.add(im); rk.meshes[kind] = im;
+    }
+    const pg = new THREE.BoxGeometry(1, 1, 1);
+    rk.pyl = new THREE.InstancedMesh(pg, pylMat, n); rk.pyl.frustumCulled = false; rk.pyl.castShadow = true;
+    for (let i = 0; i < n; i++) rk.pyl.setMatrixAt(i, ZERO);
+    R.add(rk.pyl);
+    // lay out on first draw, and again once the real (glTF) skin has replaced the stand-in
+    rk.pyl.onBeforeRender = () => { if (rk.src !== (g.userData.gltf || null)) relayout(rk); };
+    hideUD(g, "rack", rk);
+    return rk;
+  };
+  function relayout(rk) {
+    const g = rk.g, src = g.userData.gltf || null, key = rk.id + (src ? ":gltf" : ":proc") + (g.userData.livery || "");
+    rk.src = src;
+    const L = LAYOUTS[key] || (LAYOUTS[key] = layout(g, rk.id));
+    const old = rk.slots;
+    rk.slots = L.map((s, i) => Object.assign({}, s, { loaded: old[i] ? old[i].loaded : true, t: old[i] ? old[i].t : 0, idx: i }));
+    // mixed loadouts whose wing stations ran out: make sure each kind has at least its own instanced mesh
+    rk.ready = true;
+    draw(rk);
+  }
+  function draw(rk) {
+    const S = rk.slots;
+    for (const kind in rk.meshes) {
+      const im = rk.meshes[kind];
+      for (let i = 0; i < rk.n; i++) {
+        const s = S[i];
+        if (!s || s.kind !== kind || !s.loaded || rk.custom) { im.setMatrixAt(i, ZERO); continue; }
+        _m.compose(_p.set(s.x, s.y, s.z), _q.set(0, 0, 0, 1), _s.set(1, 1, 1)); im.setMatrixAt(i, _m);
+      }
+      im.instanceMatrix.needsUpdate = true;
+    }
+    for (let i = 0; i < rk.n; i++) {
+      const s = S[i];
+      if (!s || !s.pyl) { rk.pyl.setMatrixAt(i, ZERO); continue; }
+      _m.compose(_p.set(s.x, s.y + s.r + s.pyl / 2 + 0.02, s.z), _q.set(0, 0, 0, 1), _s.set(0.07, s.pyl + 0.05, Math.min(s.len * 0.55, 1.9))); rk.pyl.setMatrixAt(i, _m);
+    }
+    rk.pyl.instanceMatrix.needsUpdate = true;
+    // the player's selected missile model instead of the stock one
+    if (rk.custom) for (const s of S) {
+      if (!s.grp) { s.grp = new THREE.Group(); rk.R.add(s.grp); const m = W.model(rk.custom, s.len); if (m) s.grp.add(m); }
+      s.grp.position.set(s.x, s.y, s.z); s.grp.visible = s.loaded;
+    }
+  }
+  /** The loaded count per kind the jet should show now. */
+  const KINDS = ["ir", "radar"];
+  function want(ac) {
+    const C = RJ.combat;
+    return C && C.avail ? C.avail(ac) : { ir: 0, radar: ac.missiles };
+  }
+  const infinite = (ac) => ac.isPlayer && RJ.game && RJ.game.mode && RJ.game.mode.infMsl;
+  /** combat.js, every step: pylons follow the jet's missiles (rearm, respawn) and reload in unlimited modes. */
+  W.rackUpdate = function (ac, dt) {
+    const rk = ac.mesh && ac.mesh.userData.rack;
+    if (!rk || !rk.ready) return;
+    if (ac._wpn && rk.custom !== ac._wpn) { rk.custom = ac._wpn; W.load().then(() => { for (const s of rk.slots) if (s.grp) { rk.R.remove(s.grp); s.grp = null; } draw(rk); }); }
+    let dirty = false;
+    if (infinite(ac)) {
+      for (const s of rk.slots) if (!s.loaded && (s.t -= dt) <= 0) { s.loaded = true; dirty = true; }
+    } else {
+      const w = want(ac, rk), S = rk.slots;
+      for (const kind of KINDS) {
+        let have = 0, all = 0;
+        for (const q of S) if (q.kind === kind) { all++; if (q.loaded) have++; }
+        const goal = Math.min(w[kind], all);
+        // too many on the rails (spent without a launch): empty in fire order; too few (rearmed): fill from the back
+        for (let i = 0; i < S.length && have > goal; i++) if (S[i].kind === kind && S[i].loaded) { S[i].loaded = false; have--; dirty = true; }
+        for (let i = S.length - 1; i >= 0 && have < goal; i--) if (S[i].kind === kind && !S[i].loaded) { S[i].loaded = true; have++; dirty = true; }
+      }
+    }
+    if (dirty) draw(rk);
+  };
+  /** combat.js, at launch: take the next missile of this kind off its pylon. Returns its world position, or null. */
+  W.release = function (ac, kind, out) {
+    const rk = ac.mesh && ac.mesh.userData.rack;
+    if (!rk || !rk.ready || !rk.slots.length) return null;
+    let s = rk.slots.find((q) => q.loaded && q.kind === kind) || rk.slots.find((q) => q.loaded);
+    if (!s) return null;
+    s.loaded = false; s.t = 3.2 + Math.random() * 0.6; // unlimited missiles: this pylon reloads a few seconds later
+    draw(rk);
+    ac.mesh.updateMatrixWorld(true);
+    return { pos: out.set(s.x, s.y, s.z).applyMatrix4(ac.mesh.matrixWorld), len: s.len, kind: s.kind };
+  };
+  /** Rack loaded count (tests / HUD cross-check). */
+  W.rackCount = (ac) => { const rk = ac.mesh && ac.mesh.userData.rack; return rk ? rk.slots.filter((s) => s.loaded).length : null; };
 })(window.RJ);

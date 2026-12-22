@@ -203,6 +203,8 @@
   let curBuild = null; // aircraft id being built (weapons.js swaps the stock missiles on the player's jet)
   function missile(g, M, x, y, z, len = 3, r = 0.09) {
     // the player's selected missile goes on this station instead (weapons.js): an empty, unmerged station group
+    // armed airframes carry their real missiles on pylons instead (weapons.js W.rack), one per round, fired off one by one
+    if (RJ.weapons && RJ.weapons.rack && A[curBuild] && A[curBuild].msl && A[curBuild].msl.n && !A[curBuild].x99) return;
     if (RJ.weapons && RJ.weapons.buildingFor(curBuild)) { const st = new THREE.Group(); st.position.set(x, y, z); g.add(st); (g.userData.stores = g.userData.stores || []).push({ grp: st, len, r }); return; }
     tube(g, r, r, len, x, y, z, M.white);
     const nose = new THREE.Mesh(new THREE.ConeGeometry(r, r * 4, 8), M.white);
@@ -693,9 +695,11 @@
     hp: 300, stealth: 1, radar: 6000, gun: null, msl: { n: 0 }, flares: 0, freeOnly: true,
     unlock: { challenge: "bombsonic" }, sound: { type: "jet", pitch: 0.6 } });
   add("sr71", { name: "SR-71 Blackbird", short: "SR-71", cat: "recon", role: "Mach 3+ reconnaissance", status: "Retired 1998 · USAF", year: 1964,
-    desc: "Titanium spy plane that still holds the air-breathing speed record. Climb to 23 km for Mach 3.3. Unarmed, Free Flight only.",
+    desc: "Titanium spy plane that still holds the air-breathing speed record: Mach 3.3, about 2,200 mph, at 80,000–85,000 ft (cruise Mach 3.2). Slower down low in the thick air. Unarmed, Free Flight only.",
     colors: { body: 0x191c20, trim: 0x24282d, glass: 0x3a4652 }, build: "blackbird", buildOpts: {},
-    flight: { vmax: 975, ref: 23000, mil: 6, ab: 12.5, vstall: 88, gmax: 3, roll: 75, pitch: 11, yaw: 8, ind: 1.1, eng: "ramjet" },
+    // real top speed Mach 3.3 (~985 m/s, 3,540 km/h) at 25 km: the J58s' inlet-temperature limit (mlim) holds it there;
+    // vcal sets the airframe drag so it still accelerates briskly through Mach 2.5–3.2 at altitude
+    flight: { vmax: 985, ref: 25000, mlim: 3.3, vcal: 1350, mil: 6, ab: 17, vstall: 88, gmax: 3, roll: 75, pitch: 11, yaw: 8, ind: 1.1, eng: "ramjet" },
     hp: 160, stealth: 1.3, radar: 6000, gun: null, msl: { n: 0 }, flares: 0, freeOnly: true,
     unlock: { challenge: "mach3" }, sound: { type: "jet", pitch: 0.7 } });
   add("yf12", { name: "YF-12", short: "YF-12", cat: "recon", role: "Mach 3 interceptor prototype", status: "Prototype · 3 built", year: 1963,
@@ -753,7 +757,8 @@
     switch (eng) {
       case "rocket": return 1;
       case "scram": return Math.pow(rho, 0.35);
-      case "ramjet": return Math.pow(rho, 0.45) * (0.6 + 0.4 * Math.min(M / 2, 1.5));
+      // turbo-ramjet (J58): thrust keeps building with Mach, until the inlet-temperature limit (mlim) cuts it back
+      case "ramjet": return Math.pow(rho, 0.45) * (0.6 + 0.4 * Math.min(M / 2, 1.5)) * (F && F.mlim ? 1 - 0.95 * RJ.smooth(F.mlim - 0.03, F.mlim + 0.07, M) : 1);
       case "fan": return Math.pow(rho, 0.75) * (1 - 0.32 * Math.min(M, 0.9)); // high-bypass: thrust falls with speed
       case "prop": return Math.pow(rho, 0.8) * RJ.clamp(1 - Math.pow(v / (F.vmax * 1.18), 2), 0.05, 1);
       default: {
@@ -777,10 +782,12 @@
   function calibrate(F) {
     const rr = RJ.rho(F.ref), a = RJ.soundSpeed(F.ref);
     F.machD = F.vmax / a; F.subsonic = F.machD < 1;
+    // vcal: the airframe's drag-limited speed at ref when its top speed is set by an engine limit (mlim) instead
+    const vc = F.vcal || F.vmax, mlim = F.mlim; F.mlim = 0;
     F._alt = F.ref;
-    const top = F.ab ? F.mil * RJ.thrustFactor(F.eng, rr, F.vmax, F, false) + (F.ab - F.mil) * RJ.thrustFactor(F.eng, rr, F.vmax, F, true) : F.mil * RJ.thrustFactor(F.eng, rr, F.vmax, F, false);
-    F._alt = null;
-    F.k = top / (rr * F.vmax * F.vmax * (1 + RJ.waveK(F, F.machD)));
+    const top = F.ab ? F.mil * RJ.thrustFactor(F.eng, rr, vc, F, false) + (F.ab - F.mil) * RJ.thrustFactor(F.eng, rr, vc, F, true) : F.mil * RJ.thrustFactor(F.eng, rr, vc, F, false);
+    F._alt = null; F.mlim = mlim;
+    F.k = top / (rr * vc * vc * (1 + RJ.waveK(F, vc / a)));
   }
   RJ.calibrateFlight = calibrate;
   /* Real performance from the JSBSim flight dynamics models (github.com/JSBSim-Team/jsbsim, LGPL; numbers only,
@@ -1285,6 +1292,7 @@
     if (RJ.lighting && RJ.lighting.track) RJ.lighting.track(M);
     if (RJ.models && RJ.models.has(id, livery)) RJ.models.apply(g, id, livery);
     if (RJ.weapons) RJ.weapons.mount(g, id);
+    if (RJ.weapons && RJ.weapons.rack) RJ.weapons.rack(g, id);
     curBuild = null;
     return g;
   };

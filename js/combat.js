@@ -6,16 +6,61 @@
   RJ.combat = C;
   const tv = V3(), tv2 = V3(), tv3 = V3();
 
-  /* ======================= BULLETS (instanced tracers) ======================= */
+  /* ======================= BULLETS (instanced tracers) =======================
+   * Rounds are drawn as camera-facing glowing streaks stretched along their velocity, one instanced draw call for
+   * all of them. Every third round is a tracer: a long, white-hot streak with an amber/red glow that never gets
+   * thinner than a few pixels, so a burst stays readable out to 1.5 km against sky and ground alike (blended
+   * premultiplied: part glow, part paint, so it doesn't wash out on bright sky). Ball rounds between them are faint
+   * thin streaks. Purely visual: the ballistics and hit tests below are unchanged. */
   const sc2 = new THREE.Vector3(), _bc = new THREE.Color();
   const MAXB = 900;
+  let TA = null; // tracer instance arrays: head (xyz), dir (xyz + length), colour (rgb + width), look (min pixels, alpha)
+  function tracerMesh() {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]), 3));
+    g.setIndex([0, 1, 2, 1, 3, 2]);
+    TA = { head: new Float32Array(MAXB * 3), dir: new Float32Array(MAXB * 4), col: new Float32Array(MAXB * 4), look: new Float32Array(MAXB * 2) };
+    TA.attrs = [["iHead", TA.head, 3], ["iDir", TA.dir, 4], ["iCol", TA.col, 4], ["iLook", TA.look, 2]].map(([n, a, k]) => { const at = new THREE.InstancedBufferAttribute(a, k); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, at); return at; });
+    g.instanceCount = 0;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
+      uniforms: { pxK: { value: 0.002 } },
+      vertexShader: [
+        "attribute vec3 iHead; attribute vec4 iDir; attribute vec4 iCol; attribute vec2 iLook;",
+        "uniform float pxK; varying vec2 vUv; varying vec3 vCol; varying float vA; varying float vCore;",
+        "void main(){",
+        "  vec3 p = iHead - iDir.xyz * iDir.w * (1.0 - position.y);",
+        "  vec3 toCam = cameraPosition - p; float d = length(toCam);",
+        "  vec3 side = cross(iDir.xyz, toCam); float sl = length(side); side = sl > 1e-4 ? side / sl : vec3(0.0, 1.0, 0.0);",
+        "  float w = max(iCol.w, d * pxK * iLook.x);",                       // never thinner than iLook.x pixels
+        "  p += side * w * position.x;",
+        "  vUv = position.xy; vCol = iCol.rgb;",
+        "  vCore = clamp(iCol.w / w, 0.25, 1.0);",                          // far away the white core shrinks inside the glow
+        "  vA = iLook.y * (1.0 - smoothstep(2600.0, 4200.0, d));",
+        "  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);",
+        "}"
+      ].join("\n"),
+      fragmentShader: [
+        "varying vec2 vUv; varying vec3 vCol; varying float vA; varying float vCore;",
+        "void main(){",
+        "  float x = min(abs(vUv.x), 1.0), y = clamp(vUv.y, 0.0, 1.0);",   // clamped: pow() of a value a hair below 0 is NaN on some GPUs
+        "  float glow = (1.0 - x) * (1.0 - x);",
+        "  float core = exp(-x * x / (0.06 * vCore + 0.02));",
+        "  float along = pow(max(y, 1e-4), 1.6) * smoothstep(1.0, 0.93, y) + smoothstep(0.9, 1.0, y) * 0.6;", // bright near the head, fading down the tail
+        "  float a = clamp((glow * 0.7 + core) * along * vA, 0.0, 1.0);",
+        "  vec3 c = mix(vCol, vec3(1.0, 0.97, 0.88), core * 0.85) * (glow * 0.9 + core * 1.6) * along * vA;",
+        "  gl_FragColor = vec4(max(c, vec3(0.0)), a * 0.75);",
+        "}"
+      ].join("\n")
+    });
+    const m = new THREE.Mesh(g, mat);
+    m.frustumCulled = false; m.renderOrder = 9; m.layers.set(RJ.LATE);
+    m.count = 0; m.instanceMatrix = { needsUpdate: false }; // the old InstancedMesh fields some code still touches
+    return m;
+  }
   C.init = function (scene) {
-    const geo = new THREE.BoxGeometry(0.16, 0.16, 9);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-    C.tracers = new THREE.InstancedMesh(geo, mat, MAXB);
-    C.tracers.setColorAt(0, new THREE.Color(0xffd27a)); // per-bolt colour: tracers amber, lasers their own
-    C.tracers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    C.tracers.frustumCulled = false; C.tracers.count = 0; C.tracers.layers.set(RJ.LATE);
+    C.tracers = tracerMesh();
     scene.add(C.tracers);
     C.bullets = [];
     for (let i = 0; i < MAXB; i++) C.bullets.push({ p: V3(), v: V3(), life: 0, owner: null, dmg: 0 });
@@ -50,7 +95,7 @@
     if (RJ.airspace) RJ.airspace.clear();
     if (RJ.wreck) RJ.wreck.clear();
     for (const b of C.bullets) b.life = 0;
-    C.tracers.count = 0;
+    C.tracers.count = 0; C.tracers.geometry.instanceCount = 0;
   };
   C.add = function (ac) { C.aircraft.push(ac); return ac; };
   /** Take an aircraft out of the world (Free Flight traffic leaving the area, or a wreck that has burnt out). */
@@ -97,9 +142,54 @@
     b.v.copy(dir).add(tv.set((Math.random() - 0.5) * s * 2, (Math.random() - 0.5) * s * 2, (Math.random() - 0.5) * s * 2)).normalize().multiplyScalar(g.speed).add(ac.vel);
     const muzzle = ac.vis.cockpit.z + 1.5;
     b.p.copy(ac.pos).addScaledVector(ac.fwd, -muzzle + 2).addScaledVector(ac.right, (k % 2 ? 0.6 : -0.6) * (ac.id === "p51" ? 4 : 1));
-    b.life = 2.4; b.owner = ac; b.dmg = g.dmg; b.col = g.color || 0xffd27a; b.len = g.laser ? 2.6 : 1;
+    b.life = b.life0 = 2.4; b.owner = ac; b.dmg = g.dmg; b.col = g.color || 0xffd27a; b.len = g.laser ? 2.6 : 1;
+    ac._rnd = ((ac._rnd || 0) + 1) % 3; b.tr = g.laser || ac._rnd === 0; // every third round a tracer (lasers: every bolt)
     ac.stats.shots++;
-    if (k === 0) RJ.fx.muzzle(b.p, ac.vel, g.brrt ? 3.5 : 2);
+    if (k === 0) muzzleFx(ac, b.p, dir, g);
+  }
+  /** Muzzle flash: a white-hot star, a short cone of flame and sparks thrown forward, a puff of gun smoke that falls
+   * behind, and a flicker of light on the nose (player's jet, or any jet near the camera). */
+  function muzzleFx(ac, p, dir, g) {
+    const fx = RJ.fx, v = ac.vel, big = g.brrt ? 1.6 : 1, cam = RJ.camera;
+    const d = cam ? cam.position.distanceTo(p) : 0;
+    fx.muzzle(p, v, (g.brrt ? 3.5 : 2) * (0.85 + Math.random() * 0.4));
+    if (d > 2500) return;
+    if (g.laser) return;
+    fx.fireP.spawn(p.x, p.y, p.z, v.x + dir.x * 60, v.y + dir.y * 60, v.z + dir.z * 60, 0.05, 1.4 * big, 3.2 * big, 1, 0.75, 0.35, 0.85, 0, 0);
+    for (let i = 0; i < 3; i++) {
+      const sp = 120 + Math.random() * 160;
+      fx.fireP.spawn(p.x, p.y, p.z, v.x + dir.x * sp + (Math.random() - 0.5) * 50, v.y + dir.y * sp + (Math.random() - 0.5) * 50, v.z + dir.z * sp + (Math.random() - 0.5) * 50, 0.06 + Math.random() * 0.06, 0.35, 0.15, 1, 0.85, 0.5, 1, 0, 3);
+    }
+    if ((ac._smk = (ac._smk || 0) + 1) % 2 === 0) fx.smokeP.spawn(p.x, p.y, p.z, v.x * 0.92 + (Math.random() - 0.5) * 3, v.y * 0.92 + (Math.random() - 0.5) * 3, v.z * 0.92 + (Math.random() - 0.5) * 3, 0.7 + Math.random() * 0.5, 0.8 * big, 4.5 * big, 0.72, 0.72, 0.74, 0.32, 0, 2.5);
+    if ((ac.isPlayer || d < 400) && fx.lightLevel < 0.75) { fx.light.position.copy(p); fx.light.color.setHex(0xffc27a); fx.lightLevel = 0.55 + Math.random() * 0.25; }
+  }
+  /* Impacts. On a jet: a white flash, a spray of sparks that fall, flecks of skin and a puff of dark smoke.
+   * On the ground: a dust kick with dirt thrown up; on water: a white splash column. Capped per frame. */
+  let fxBudget = 0;
+  function hitFx(p, vel) {
+    const fx = RJ.fx, cam = RJ.camera;
+    if (fxBudget <= 0 || (cam && cam.position.distanceToSquared(p) > 9e6)) { fx.spark(p, vel); return; }
+    fxBudget--;
+    fx.fireP.spawn(p.x, p.y, p.z, vel.x, vel.y, vel.z, 0.07, 2.2, 5.5, 1, 0.95, 0.8, 1, 0, 0);
+    fx.fireP.spawn(p.x, p.y, p.z, vel.x, vel.y, vel.z, 0.14, 1.2, 3, 1, 0.6, 0.25, 0.8, 0, 0);
+    for (let i = 0; i < 9; i++) fx.fireP.spawn(p.x, p.y, p.z, vel.x + (Math.random() - 0.5) * 90, vel.y + (Math.random() - 0.5) * 90, vel.z + (Math.random() - 0.5) * 90, 0.25 + Math.random() * 0.35, 0.45, 0.15, 1, 0.8 + Math.random() * 0.2, 0.45, 1, -9.8, 1.2);
+    for (let i = 0; i < 3; i++) fx.smokeP.spawn(p.x, p.y, p.z, vel.x * 0.9 + (Math.random() - 0.5) * 30, vel.y * 0.9 + (Math.random() - 0.5) * 30, vel.z * 0.9 + (Math.random() - 0.5) * 30, 0.5 + Math.random() * 0.4, 0.25, 0.4, 0.18, 0.18, 0.2, 0.9, -9.8, 1.5); // skin flecks
+    fx.smokeP.spawn(p.x, p.y, p.z, vel.x * 0.85, vel.y * 0.85, vel.z * 0.85, 1.1, 1.0, 5, 0.22, 0.21, 0.2, 0.55, 0, 2.2);
+    if (cam && cam.position.distanceToSquared(p) < 1.44e6 && fx.lightLevel < 0.6) { fx.light.position.copy(p); fx.light.color.setHex(0xffd090); fx.lightLevel = 0.6; }
+  }
+  function groundFx(p) {
+    const fx = RJ.fx, cam = RJ.camera;
+    if (fxBudget <= 0 || !cam || cam.position.distanceToSquared(p) > 1.2e7) return;
+    fxBudget--;
+    const W = RJ.world, wet = W.isWaterAt ? W.isWaterAt(p.x, p.z) : p.y < 1, y = W.ground(p.x, p.z) + 0.3;
+    if (wet) {
+      for (let i = 0; i < 6; i++) fx.smokeP.spawn(p.x + (Math.random() - 0.5) * 1.5, y, p.z + (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 5, 14 + Math.random() * 16, (Math.random() - 0.5) * 5, 0.9 + Math.random() * 0.6, 0.8, 4, 0.96, 0.98, 1, 0.8, -14, 0.5);
+      fx.smokeP.spawn(p.x, y, p.z, 0, 1.5, 0, 1.6, 2, 7, 0.95, 0.97, 1, 0.35, 0, 0.5); // mist
+    } else {
+      fx.fireP.spawn(p.x, y, p.z, 0, 2, 0, 0.06, 1.2, 2.4, 1, 0.8, 0.45, 0.8, 0, 0);
+      for (let i = 0; i < 4; i++) fx.smokeP.spawn(p.x, y, p.z, (Math.random() - 0.5) * 8, 6 + Math.random() * 10, (Math.random() - 0.5) * 8, 1.4 + Math.random(), 1.2, 6, 0.55, 0.47, 0.38, 0.6, -3, 0.8);
+      for (let i = 0; i < 4; i++) fx.smokeP.spawn(p.x, y, p.z, (Math.random() - 0.5) * 14, 8 + Math.random() * 14, (Math.random() - 0.5) * 14, 0.7 + Math.random() * 0.5, 0.3, 0.3, 0.25, 0.2, 0.16, 1, -9.8, 0.3); // dirt clods
+    }
   }
   /* Real magazines (rounds) for the player's gun: what each airframe actually carries. */
   const ROUNDS = { f22: 480, f35a: 181, f15ex: 940, f16: 511, fa18e: 412, f15c: 940, a10: 1174, f14: 675, f4: 639, p51: 1880, yf23: 480, su57: 150 };
@@ -132,7 +222,8 @@
       const b = C.bullets[C.bi]; C.bi = (C.bi + 1) % MAXB;
       b.v.copy(aim).add(tv.set((Math.random() - 0.5) * 0.02, (Math.random() - 0.5) * 0.02, (Math.random() - 0.5) * 0.02)).normalize().multiplyScalar(g.speed).add(ac.vel);
       b.p.copy(ac.pos).addScaledVector(ac.fwd, -ac.vis.dims.len * 0.5);
-      b.life = 1.6; b.owner = ac; b.dmg = g.dmg;
+      b.life = b.life0 = 1.6; b.owner = ac; b.dmg = g.dmg; b.col = 0xffd27a; b.len = 1;
+      ac._rnd = ((ac._rnd || 0) + 1) % 3; b.tr = ac._rnd === 0;
       ac.gunHeat += g.heat; ac.stats.shots++;
       if (ac.gunHeat >= 1) { ac.overheated = true; break; }
     }
@@ -143,6 +234,9 @@
   const GUN_NEAR = 1.5; // hit-sphere scale for friendly rounds vs enemy aircraft
   function updateBullets(dt) {
     let n = 0;
+    fxBudget = 14;
+    const cam = RJ.camera, TR = C.tracers;
+    if (cam && RJ.renderer) TR.material.uniforms.pxK.value = 2 * Math.tan(cam.fov * DEG / 2) / Math.max(200, RJ.renderer.domElement.height);
     LIVE.length = 0;
     let pTeam = null;
     for (const ac of C.aircraft) { if (ac.alive) LIVE.push(ac); if (ac.isPlayer && !ac.remote) pTeam = ac.team; }
@@ -171,27 +265,38 @@
           b.life = 0;
           if (!(b.owner && b.owner.remote)) ac.damage(b.dmg, b.owner, "gun"); // a remote shooter's game scores its own hits
           if (b.owner) { b.owner.stats.hits++; if (b.owner.isPlayer) RJ.emit("hitmarker", ac); }
-          RJ.fx.spark(tv.set(p0x + sx * t, p0y + sy * t, p0z + sz * t), ac.vel);
+          hitFx(tv.set(p0x + sx * t, p0y + sy * t, p0z + sz * t), ac.vel);
           break;
         }
       }
       if (b.life <= 0) continue;
       if (b.p.y < 60 || (b.life < 2.2 && Math.random() < 0.05)) {
         const gnd = RJ.world.ground(b.p.x, b.p.z);
-        if (b.p.y < gnd) { b.life = 0; if (Math.random() < 0.3) RJ.fx.dust(b.p, 0.08); continue; }
+        if (b.p.y < gnd) { b.life = 0; if (Math.random() < 0.3) RJ.fx.dust(b.p, 0.08); groundFx(b.p); continue; }
       }
       if (n < MAXB) {
-        qq.setFromUnitVectors(Z, tv.copy(b.v).normalize());
-        const L = b.len || 1;
-        mtx.compose(b.p, qq, sc2.set(L > 1 ? 2.2 : 1, L > 1 ? 2.2 : 1, L));
-        _bc.setHex(b.col || 0xffd27a); if (L > 1) _bc.multiplyScalar(3); // lasers glow hot for bloom
-        C.tracers.setColorAt(n, _bc);
-        C.tracers.setMatrixAt(n++, mtx);
+        // streak from the head back along the velocity: never longer than the path flown since the muzzle
+        const sp = b.v.length() || 1, laser = (b.len || 1) > 1, age = (b.life0 || 2.4) - b.life;
+        const L = Math.min(laser ? 26 : b.tr ? 0.05 * sp : 0.022 * sp, sp * Math.max(age, 0.004) + 2);
+        const H = TA.head, D = TA.dir, Cc = TA.col, K = TA.look, i3 = n * 3, i4 = n * 4;
+        H[i3] = b.p.x; H[i3 + 1] = b.p.y; H[i3 + 2] = b.p.z;
+        D[i4] = b.v.x / sp; D[i4 + 1] = b.v.y / sp; D[i4 + 2] = b.v.z / sp; D[i4 + 3] = L;
+        _bc.setHex(b.col || 0xffd27a);
+        if (laser) _bc.multiplyScalar(1.6);
+        else if (b.tr) _bc.setRGB(1, 0.42 + 0.25 * _bc.g, 0.12); // tracer compound burns orange-red around the white core
+        Cc[i4] = _bc.r; Cc[i4 + 1] = _bc.g; Cc[i4 + 2] = _bc.b;
+        Cc[i4 + 3] = laser ? 0.5 : b.tr ? 0.22 : 0.06;          // physical half-width (m)
+        K[n * 2] = laser ? 3.5 : b.tr ? 2.6 : 0.7;               // minimum half-width in pixels
+        K[n * 2 + 1] = laser ? 1 : b.tr ? 1 : 0.35;             // brightness
+        n++;
       }
     }
     C.tracers.count = n;
-    C.tracers.instanceMatrix.needsUpdate = true;
-    if (C.tracers.instanceColor) C.tracers.instanceColor.needsUpdate = true;
+    TR.geometry.instanceCount = n;
+    for (const at of TA.attrs) {
+      if (at.addUpdateRange) { at.clearUpdateRanges(); at.addUpdateRange(0, Math.max(1, n) * at.itemSize); } else { at.updateRange.offset = 0; at.updateRange.count = Math.max(1, n) * at.itemSize; }
+      at.needsUpdate = true;
+    }
   }
 
   /* ======================= MISSILE KINDS (Merge Update) =======================
@@ -353,10 +458,13 @@
     const mesh = MF ? MF.mesh(type) : C.missileTpl.clone();
     if (wpn) RJ.weapons.dress(mesh, wpn); // the hangar-selected missile model, with its own motor and trail
     RJ.scene.add(mesh);
+    // off the next loaded pylon (weapons.js): it drops clear with the jet's speed, then the motor lights
+    const kindNow = kind0 || (C.seekerOfType(type) === "ir" ? "ir" : "radar");
+    const pyl = RJ.weapons && RJ.weapons.release ? RJ.weapons.release(ac, kindNow, V3()) : null;
     const side = (ac.missiles + (ac.stats ? ac.stats.msl : 0)) % 2 ? 1 : -1;
-    const p = ac.pos.clone().addScaledVector(ac.right, side * Math.min(3, ac.vis.dims.span * 0.25)).addScaledVector(ac.up, -1.2);
+    const p = pyl ? pyl.pos : ac.pos.clone().addScaledVector(ac.right, side * Math.min(3, ac.vis.dims.span * 0.25)).addScaledVector(ac.up, -1.2);
     const msl = {
-      owner: ac, target, pos: p, vel: ac.vel.clone().addScaledVector(ac.up, -12), mesh, type,
+      owner: ac, target, pos: p, vel: ac.vel.clone().addScaledVector(ac.up, pyl ? -5 : -12), mesh, type,
       speed: ac.speed, top: (m.speed || 950), t: 0, burn: 3.2, life: 16, decoyed: null, lost: false, trailT: 0, ign: 0,
       gLimit: m.speed ? 25 : 32, dmg: m.speed ? 95 : 80
     };
@@ -365,6 +473,7 @@
     if (msl.kin) { msl.burn = msl.kin.burn; msl.life = msl.kin.life; msl.notchT = 0; msl.top = m.speed && msl.seeker !== "ir" ? Math.max(msl.kin.top, m.speed) : msl.kin.top; }
     mesh.position.copy(p); mesh.quaternion.setFromUnitVectors(Z, tv.copy(ac.fwd).negate()); // leaves the rail pointing where the jet points
     if (MF) MF.launch(msl); // per-type turn limit, ignition delay, release puff
+    if (pyl && MF && !(MF.TYPES[type] || {}).energy) { const i0 = msl.ign || 0; msl.ign = Math.max(i0, 0.36 + Math.random() * 0.12); msl.burn += msl.ign - i0; msl.life += msl.ign - i0; msl.pylon = true; } // a visible drop off the pylon before the motor lights
     if (ac._mslTune) ac._mslTune(msl); // X-99 specials: speed, damage, blast radius
     if (ac.isPlayer && C.lockAssist) { msl.burn *= C.lockAssist.burn; msl.assist = true; } // Free Flight: the motor burns long enough to reach the longer lock range
     if (m.cone >= 180) {
@@ -517,14 +626,18 @@
     if (!ac.alive || ac.flares <= 0 || ac.flareCd > 0) return false;
     ac.flareCd = 0.55;
     const n = Math.min(2, ac.flares);
+    // each press kicks the pair out at a different angle (sideways and a little up, then over and down), so a
+    // held salvo fans out into "angel wings"; missilefx adds cosmetic flares around them for the full fan
+    const seq = ac._flrSeq = ((ac._flrSeq || 0) + 1) % 3, up = [-6, 6, -16][seq], out = [27, 22, 31][seq];
     for (let k = 0; k < n; k++) {
       ac.flares--; ac.stats.flares++;
       const side = k ? 1 : -1;
-      const v = ac.vel.clone().multiplyScalar(0.55).addScaledVector(ac.right, side * 25).addScaledVector(ac.up, -18);
-      const f = { p: ac.pos.clone(), v, life: 3.2, owner: ac, tested: new Set() };
+      const v = ac.vel.clone().multiplyScalar(0.55).addScaledVector(ac.right, side * out).addScaledVector(ac.up, up);
+      const f = { p: ac.pos.clone().addScaledVector(ac.up, -1.2), v, life: 3.2, owner: ac, tested: new Set() };
       if (RJ.missileFx) RJ.missileFx.flareStart(f);
       C.flares.push(f);
     }
+    if (RJ.missileFx && RJ.missileFx.flareSalvo) RJ.missileFx.flareSalvo(ac, seq);
     RJ.emit("flares", ac);
     return true;
   };
@@ -1297,6 +1410,7 @@
         } else if (!(RJ.game && RJ.game.weaponsOff && !ac.pilot)) C.fireGun(ac, dt);
       } else ac.firing = false;
       ac.updateVisual(dt);
+      if (RJ.weapons && RJ.weapons.rackUpdate) RJ.weapons.rackUpdate(ac, dt);
     }
     const dt = dt0;
     updateBullets(dt);

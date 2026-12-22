@@ -107,6 +107,48 @@
     return m;
   };
 
+  /** One merged, vertex-coloured geometry of a missile's hardware (no motor fire), nose -Z, for the missiles
+   * hanging on a jet's pylons (weapons.js draws them instanced: a draw call per jet, not per missile). */
+  const railCache = {};
+  MF.railGeo = function (type) {
+    if (railCache[type]) return railCache[type];
+    if (!tpl[type]) tpl[type] = build(type);
+    const t = tpl[type]; t.updateMatrixWorld(true);
+    const P = [], N = [], Cl = [], c = new THREE.Color();
+    t.traverse((o) => {
+      if (!o.isMesh || !o.material || !o.material.isMeshStandardMaterial) return;
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      g.applyMatrix4(o.matrixWorld); if (!g.attributes.normal) g.computeVertexNormals();
+      const det = o.matrixWorld.determinant() < 0, pa = g.attributes.position, na = g.attributes.normal;
+      c.copy(o.material.color);
+      for (let i = 0; i < pa.count; i++) {
+        const k = det ? i - (i % 3) + [0, 2, 1][i % 3] : i;
+        P.push(pa.getX(k), pa.getY(k), pa.getZ(k)); N.push(na.getX(k), na.getY(k), na.getZ(k)); Cl.push(c.r, c.g, c.b);
+      }
+      g.dispose();
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(Cl, 3));
+    g.computeBoundingSphere();
+    return (railCache[type] = g);
+  };
+
+  /** Everything a launch or a flare first draws (missile bodies and motor fire, the smoke ribbon, flare sprites),
+   * as one group to put in the scene while the loading screen compiles shaders: no compile stall at the first shot. */
+  MF.warmGroup = function (types) {
+    const g = new THREE.Group();
+    for (const t of types || ["ir", "radar", "heavy"]) if (TYPES[t]) { const m = MF.mesh(t); for (const f of m.userData.flames) { f.flame.visible = f.glow.visible = true; } g.add(m); }
+    const rg = new THREE.BufferGeometry();
+    for (const [k, n] of [["position", 3], ["born", 1], ["side", 1], ["life", 1], ["alpha0", 1]]) rg.setAttribute(k, new THREE.BufferAttribute(new Float32Array(3 * n), n));
+    g.add(new THREE.Mesh(rg, ribbonMaterial()));
+    flarePool();
+    const v = FPOOL[0]; for (const k of ["ball", "bloom", "core"]) { const s = new THREE.Sprite(v[k].material); g.add(s); }
+    g.traverse((o) => { o.layers.set(RJ.LATE); o.frustumCulled = false; });
+    return g;
+  };
+
   /* ---------------- launch ---------------- */
   MF.launch = function (msl) {
     const T = TYPES[msl.type];
@@ -601,68 +643,117 @@
     MF.tickRibbons(dt);
     tickBlasts(dt);
     tickDebris(dt);
+    tickFakeFlares(dt);
   };
   /* ---------------- flares: burning magnesium decoys ----------------
-   * Each flare is a blinding white-hot core inside a saturated orange fireball sprite (readable against white
-   * cloud), shedding sparks and a thick white smoke ribbon as it arcs away and falls. It cools over its life:
-   * white → yellow → orange → dull red, shrinking and fading, and lights the nearby airframe and cloud. */
-  const FLARE_T = { trail: { life: 4.5, s0: 1.6, s1: 12, step: 2.2, gray: 0.95, alpha: 0.6 } };
-  const _fc = new THREE.Color();
-  MF.flareStart = function (f) {
-    f.life0 = f.life; f.spacing = 0; f.prev = null;
-    const ball = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo(), color: 0xffa040, transparent: true, depthWrite: false }));
-    ball.renderOrder = 11; ball.layers.set(RJ.LATE);
-    const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo(), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    core.renderOrder = 12; core.layers.set(RJ.LATE); core.scale.setScalar(0.45); ball.add(core);
-    ball.position.copy(f.p); RJ.scene.add(ball);
-    f.ball = ball; f.core = core;
-    // ejection: a sharp pop of white flash and sparks from the dispenser
+   * Each flare is a blinding, flickering white-hot magnesium core inside a wide warm bloom and a saturated orange
+   * fireball (readable against white cloud). It is kicked out sideways and up, arcs over and falls with gravity and
+   * drag, dripping sparks and laying a thick white smoke trail that lingers and drifts. It cools over its life:
+   * white → yellow → orange → dull red, shrinking and fading. A salvo fans out several flares per side at different
+   * angles (the "angel wings"): the decoys combat.js simulates plus cosmetic ones flown here, all drawn alike.
+   * Every sprite comes from a fixed pool made once; nothing is allocated per frame. */
+  const FLARE_T = { trail: { life: 7.5, s0: 2.4, s1: 19, step: 2.0, gray: 0.97, alpha: 0.78 } };
+  const _fc = new THREE.Color(), _fb = new THREE.Color();
+  const FPOOL = [], FMAX = 72, FAKE = [];
+  function flarePool() {
+    if (FPOOL.length) return;
+    for (let i = 0; i < FMAX; i++) {
+      const sp = (col, add, ro) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo(), color: col, transparent: true, depthWrite: false, fog: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }));
+        s.renderOrder = ro; s.layers.set(RJ.LATE); s.visible = false; s.frustumCulled = false; RJ.scene.add(s); return s; };
+      FPOOL.push({ ball: sp(0xffa040, false, 11), bloom: sp(0xfff0c8, true, 12), core: sp(0xffffff, true, 13), used: false });
+    }
+  }
+  function takeVis() { flarePool(); for (const v of FPOOL) if (!v.used) { v.used = true; return v; } return null; }
+  function freeVis(v) { if (!v) return; v.used = false; v.ball.visible = v.bloom.visible = v.core.visible = false; }
+  /** Ejection: a sharp white pop at the dispenser and a flash that lights the jet's underside. */
+  function ejectFx(f, ac) {
     const fx = RJ.fx, p = f.p, v = f.v;
-    fx.fireP.spawn(p.x, p.y, p.z, v.x, v.y, v.z, 0.08, 6, 14, 1, 0.97, 0.9, 1, 0, 0);
-    for (let i = 0; i < 10; i++) fx.fireP.spawn(p.x, p.y, p.z, v.x + R(35), v.y + R(35), v.z + R(35), 0.25 + Math.random() * 0.3, 0.9, 0.3, 1, 0.85, 0.5, 1, -15, 1);
+    fx.fireP.spawn(p.x, p.y, p.z, v.x, v.y, v.z, 0.09, 7, 16, 1, 0.98, 0.92, 1, 0, 0);
+    for (let i = 0; i < 14; i++) fx.fireP.spawn(p.x, p.y, p.z, v.x + R(40), v.y + R(40), v.z + R(40), 0.25 + Math.random() * 0.35, 0.9, 0.3, 1, 0.88, 0.55, 1, -15, 1);
+    for (let i = 0; i < 3; i++) fx.smokeP.spawn(p.x, p.y, p.z, v.x * 0.3 + R(4), v.y * 0.3 + R(4), v.z * 0.3 + R(4), 2.5, 1.5, 7, 0.95, 0.95, 0.97, 0.45, 0.3, 1.2);
+    if (ac && fx.lightLevel < 1.7) { fx.light.position.copy(ac.pos).addScaledVector(ac.up, -3.5); fx.light.color.setHex(0xfff2d8); fx.lightLevel = 1.7; }
+  }
+  MF.flareStart = function (f) {
+    f.life0 = f.life; f.spacing = 0; f.prev = null; f.ph = Math.random() * 50;
+    f.vis = takeVis();
+    ejectFx(f, f.owner);
   };
+  /** Cosmetic wing flares fanned out around the real decoys of one dispenser press (visual only: no decoy effect). */
+  const FAN = [[0.55, 0.85], [1.0, 0.25], [0.8, 1.35]];
+  MF.flareSalvo = function (ac, k) {
+    const cam = RJ.camera; if (!cam || !ac || cam.position.distanceTo(ac.pos) > 3500 || FAKE.length > 40) return;
+    for (let i = 0; i < FAN.length; i++) for (const side of [-1, 1]) {
+      const [out, up] = FAN[(i + k) % FAN.length], sp = 24 + Math.random() * 8;
+      const f = { p: ac.pos.clone().addScaledVector(ac.up, -1.2), v: ac.vel.clone().multiplyScalar(0.55).addScaledVector(ac.right, side * sp * out).addScaledVector(ac.up, sp * (up - 0.55)),
+        life: 2.6 + Math.random() * 0.8, owner: ac, delay: 0.07 * (i + 1) + Math.random() * 0.03, fake: true };
+      FAKE.push(f);
+    }
+  };
+  function tickFakeFlares(dt) {
+    for (let i = FAKE.length - 1; i >= 0; i--) {
+      const f = FAKE[i];
+      if (f.delay > 0) { f.delay -= dt; if (f.delay <= 0) { if (f.owner && f.owner.alive) f.p.copy(f.owner.pos).addScaledVector(f.owner.up, -1.2); MF.flareStart(f); } continue; }
+      f.life -= dt;
+      if (f.life <= 0) { MF.flareEnd(f); FAKE.splice(i, 1); continue; }
+      f.v.y -= RJ.G0 * dt; f.v.multiplyScalar(Math.pow(0.4, dt)); f.p.addScaledVector(f.v, dt);
+      MF.flareUpdate(f, dt);
+    }
+  }
   MF.flareUpdate = function (f, dt) {
     const fx = RJ.fx, p = f.p, heat = RJ.clamp(f.life / (f.life0 || 3.2), 0, 1); // 1 = just lit, 0 = burnt out
     const cam = RJ.camera, d = cam ? cam.position.distanceTo(p) : 500;
-    const fade = Math.min(1, f.life / 0.6), flick = 0.8 + Math.random() * 0.4;
-    // colour cools from white-yellow to deep red
-    _fc.setRGB(1, 0.22 + 0.38 * heat, 0.04 + 0.12 * heat); // the halo stays saturated; the additive core carries the white heat
-    if (f.ball) {
-      f.ball.position.copy(p);
-      f.ball.material.color.copy(_fc); f.ball.material.opacity = 0.95 * fade;
-      f.ball.scale.setScalar(Math.max(2.2 + 3 * heat, d * 0.02) * (0.6 + 0.4 * heat) * flick);
-      f.core.material.opacity = fade * (0.5 + 0.5 * heat); f.core.scale.setScalar(0.32 + 0.18 * heat);
+    const fade = Math.min(1, f.life / 0.6), age = (f.life0 || 3.2) - f.life;
+    // magnesium flicker: fast random sputter on top of a smooth wobble; the first instant is a blinding flash
+    const tt = (fx.time || 0) * 31 + (f.ph || 0), flick = 0.78 + 0.16 * Math.sin(tt) + 0.1 * Math.sin(tt * 2.7 + 1.3) + Math.random() * 0.22;
+    const pop = age < 0.12 ? 1 + 1.6 * (1 - age / 0.12) : 1;
+    _fc.setRGB(1, 0.22 + 0.42 * heat, 0.04 + 0.14 * heat);       // outer fireball: saturated, cooling to deep red
+    _fb.setRGB(1, 0.62 + 0.36 * heat, 0.3 + 0.55 * heat * heat);  // bloom: near-white when hot, amber as it cools
+    const V = f.vis;
+    if (V) {
+      V.ball.visible = V.bloom.visible = V.core.visible = true;
+      V.ball.position.copy(p); V.bloom.position.copy(p); V.core.position.copy(p);
+      V.ball.material.color.copy(_fc); V.ball.material.opacity = 0.9 * fade;
+      V.ball.scale.setScalar(Math.max(2.6 + 3.4 * heat, d * 0.024) * (0.6 + 0.4 * heat) * flick);
+      V.bloom.material.color.copy(_fb); V.bloom.material.opacity = Math.min(0.85, (0.22 + 0.3 * heat) * fade * flick * pop);
+      V.bloom.scale.setScalar(Math.max(4.5 + 5 * heat, d * 0.032) * (0.8 + 0.2 * flick) * Math.min(pop, 1.6));
+      V.core.material.opacity = fade * Math.min(1, (0.55 + 0.45 * heat) * flick);
+      V.core.scale.setScalar(Math.max(1.3 + 1.3 * heat, d * 0.009) * flick * pop);
     }
-    // smoke ribbon through the path flown, plus a few billows for volume
+    // thick white smoke: a ribbon through the path flown plus billows for volume; it lingers and drifts on the wind
     const wx = RJ.world.WEATHER[RJ.world.env.weather] || {}, wind = tv3.copy(WIND).multiplyScalar((wx.wind || 6) * 0.6);
-    if (f.noRib === undefined) f.noRib = RJ.combat.crowd && (d > 3000 || RIBBONS.length - (MF.nCon || 0) > 40); // big battles: distant flares skip the ribbon
-    if (heat > 0.12 && f.noRib) { if (Math.random() < dt * 12) fx.smokeP.spawn(p.x, p.y, p.z, wind.x, wind.y + 0.8, wind.z, 3, 2, 9, 0.95, 0.95, 0.97, 0.4 * heat, 0.4, 0.3); }
-    else if (heat > 0.12) {
+    if (f.noRib === undefined) f.noRib = (RJ.combat.crowd && (d > 3000 || RIBBONS.length - (MF.nCon || 0) > 40)) || (f.fake && (d > 2500 || RIBBONS.length - (MF.nCon || 0) > 60));
+    if (heat > 0.1 && f.noRib) { if (Math.random() < dt * 14) fx.smokeP.spawn(p.x, p.y, p.z, wind.x, wind.y + 0.8, wind.z, 5, 2.4, 12, 0.96, 0.96, 0.98, 0.5 * heat, 0.4, 0.3); }
+    else if (heat > 0.1) {
       if (!f.rib) { f.rib = newRibbon(FLARE_T); ribbonPush(f.rib, p, wind, 1); }
-      const prev = f.prev || p.clone(), seg = prev.distanceTo(p), step = FLARE_T.trail.step;
+      const prev = f.prev || tv.copy(p), seg = prev.distanceTo(p), step = FLARE_T.trail.step;
       f.spacing += seg;
       let n = 0;
       while (f.spacing >= step && n < 30) {
         f.spacing -= step; n++;
         const q = tv2.copy(prev).lerp(p, RJ.clamp(seg > 0 ? 1 - f.spacing / seg : 1, 0, 1));
-        ribbonPush(f.rib, q, wind, 0.5 + heat * 0.6);
-        if (n % 4 === 0) fx.smokeP.spawn(q.x, q.y, q.z, wind.x + R(1.5), wind.y + 0.8, wind.z + R(1.5), 3, 1.5, 9, 0.95, 0.95, 0.97, 0.3 * heat, 0.4, 0.3);
+        ribbonPush(f.rib, q, wind, 0.55 + heat * 0.75);
+        if (n % 3 === 0 && d < 4000) fx.smokeP.spawn(q.x, q.y, q.z, wind.x + R(1.5), wind.y + 0.9, wind.z + R(1.5), 5 + Math.random() * 2, 2, 12, 0.96, 0.96, 0.98, 0.38 * heat, 0.35, 0.3);
       }
       const h = f.rib.pts[0]; if (h) { h.x = p.x; h.y = p.y; h.z = p.z; h.t = fx.time || 0; }
-      f.prev = f.prev ? f.prev.copy(p) : p.clone();
+      if (f.prev) f.prev.copy(p); else f.prev = p.clone();
     } else if (f.rib) { f.rib.dead = true; f.rib = null; }
-    // burning core particle and a shower of sparks streaming off it
-    if (Math.random() < dt * 40) fx.fireP.spawn(p.x, p.y, p.z, f.v.x * 0.9, f.v.y * 0.9, f.v.z * 0.9, 0.08 + Math.random() * 0.05, 1.4 + 1.4 * heat, 2.4 + 1.6 * heat, 1, 0.45 + 0.35 * heat, 0.15 + 0.3 * heat, 0.55 * fade, 0, 0);
-    if (d < 2500) for (let i = 0, ns = heat > 0.3 ? 2 : 1; i < ns; i++) if (Math.random() < dt * 150)
-      fx.fireP.spawn(p.x, p.y, p.z, f.v.x * 0.6 + R(14), f.v.y * 0.6 + R(14) + 4, f.v.z * 0.6 + R(14), 0.4 + Math.random() * 0.6, 1.0, 0.25, 1, 0.7 + 0.25 * heat, 0.3, fade, -14, 0.7);
+    // burning core particle, then sparks: a shower streaming off it and molten drips falling away under gravity
+    if (Math.random() < dt * 40) fx.fireP.spawn(p.x, p.y, p.z, f.v.x * 0.9, f.v.y * 0.9, f.v.z * 0.9, 0.08 + Math.random() * 0.05, 1.6 + 1.6 * heat, 2.8 + 1.8 * heat, 1, 0.5 + 0.35 * heat, 0.18 + 0.3 * heat, 0.6 * fade, 0, 0);
+    if (d < 2500) {
+      for (let i = 0, ns = heat > 0.3 ? 3 : 1; i < ns; i++) if (Math.random() < dt * 150)
+        fx.fireP.spawn(p.x, p.y, p.z, f.v.x * 0.6 + R(16), f.v.y * 0.6 + R(16) + 4, f.v.z * 0.6 + R(16), 0.4 + Math.random() * 0.7, 1.0, 0.25, 1, 0.72 + 0.25 * heat, 0.32, fade, -14, 0.7);
+      if (heat > 0.2 && Math.random() < dt * 45) // drips: slow, bright globules that fall straight out of the flare
+        fx.fireP.spawn(p.x, p.y, p.z, f.v.x * 0.25 + R(3), f.v.y * 0.25 - 2, f.v.z * 0.25 + R(3), 0.7 + Math.random() * 0.6, 0.75, 0.35, 1, 0.82, 0.45, fade, -9.8, 0.4);
+    }
     // light: the hottest nearby flare lights the jet, cloud and terrain (shares the explosion light; explosions win)
-    if (heat > 0.25 && fx.lightLevel <= 0.9 * heat + 0.01) { fx.light.position.copy(p); fx.light.color.copy(_fc); fx.lightLevel = 0.9 * heat; }
+    if (heat > 0.25 && !f.fake && fx.lightLevel <= 0.9 * heat + 0.01) { fx.light.position.copy(p); fx.light.color.copy(_fb); fx.lightLevel = 0.9 * heat; }
   };
   MF.flareEnd = function (f) {
-    if (f.ball) { RJ.scene.remove(f.ball); f.ball.material.dispose(); f.core.material.dispose(); f.ball = null; }
+    if (f.vis) { freeVis(f.vis); f.vis = null; }
     if (f.rib) { f.rib.dead = true; f.rib = null; }
   };
   MF.clear = function () {
+    for (const f of FAKE) MF.flareEnd(f); FAKE.length = 0;
     for (const b of BALLS) { b.k = 1; b.m.visible = false; } for (const r of RINGS) { r.k = 1; r.s.visible = false; } POPS.length = 0;
     for (const d of DEB) { d.m.visible = false; DEB_FREE.push(d.m); } DEB.length = 0;
     for (const r of RIBBONS) { RJ.scene.remove(r.mesh); r.g.dispose(); } RIBBONS.length = 0; MF.nCon = 0;
