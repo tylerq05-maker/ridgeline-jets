@@ -56,7 +56,7 @@ P.seated(S, [[x, y, z, yaw], …], { kit: "city", fill: 0.8 });             // y
 P.queue(S, [[x, y, z], …], 14, { every: 6, exit: [x, y, z] });
 const net = P.net(S, [[[x, y, z], …], …]);  P.walkers(S, net, 40, { kit: "city" });   // paths join where their points meet; draw them round buildings
 const g = P.group();  P.crowd(S, area, 80, { group: g });  LK.excite(g, 1, 8);        // cheer, wave, jump for about 8 s
-p.go(x, y, z, speed, "run");  p.do("wave");  p.face(x, z);  p.pos();  p.hide(true);
+p.go(x, y, z, speed, "run");  p.do("wave");  p.face(x, z);  p.pos();  p.show(false);
 ```
 Outfits: `Object.keys(P.SETS)`: city, tourist, worker, ground, soldier, sailor, hiker, climber, monk, medieval, knight, farmer, swimmer, diver, fisher, rescue, rafter, wingsuit, guide, chef, band, formal. An array picks among several.
 Actions: `P.actions`. Walking only through `go`, `net` or `crowd`, so feet never slide. No two neighbours look or move alike. Beyond a few hundred metres people become simple figures, then coloured dots.

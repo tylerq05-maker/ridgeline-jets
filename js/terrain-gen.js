@@ -464,9 +464,10 @@
       }
     }
     /** Ground works of a location (js/loc-*.js): a list of ops along capsules from (x0, z0, height e0) to (x1, z1, e1), in metres from
-     *  the site's centre. op: cut (never above e), fill (never below e), set, water (surface at e0), dry (no water) or pave.
+     *  the site's centre. op: cut (never above e), fill (never below e), set, water (surface at e0), dry (no water), open (no trees) or pave.
      *  r: half width; fall: width of the bank; wob: how far noise moves the edge; half: [nx, nz, c] only where x * nx + z * nz < c. */
     function applyWorks(st, o, x, z, dx, dz) {
+      if (st.sea) o.seaSite = 1;
       for (const w of st.ops) {
         if (w.half && dx * w.half[0] + dz * w.half[1] >= w.half[2]) continue;
         const ax = w.x1 - w.x0, az = w.z1 - w.z0, L2 = ax * ax + az * az, t = L2 ? clamp(((dx - w.x0) * ax + (dz - w.z0) * az) / L2, 0, 1) : 0;
@@ -474,6 +475,7 @@
         if (d > w.fall + (w.wob || 0) * 1.5) continue;
         if (w.wob) d += (N2(x / (w.wob * 5), z / (w.wob * 5)) + N2(x / (w.wob * 1.7) + 9, z / (w.wob * 1.7)) * 0.4) * w.wob;
         const k = d <= 0 ? 1 : w.fall ? 1 - smooth(0, w.fall, d) : 0; if (k <= 0) continue;
+        if (w.op === "open") { o.clr = Math.max(o.clr || 0, k); continue; } // no trees
         if (w.op === "pave") { o.urban = Math.max(o.urban, k * 0.9); continue; } // bare built ground: no trees or grass
         if (w.op === "water") { o.wl = w.e0; o.lakeSite = 1; continue; } if (w.op === "dry") { o.wl = -1e9; continue; }
         const e = w.e0 + (w.e1 - w.e0) * t - (w.bowl || 0) * clamp(-d / 60, 0, 1);
@@ -917,6 +919,7 @@
       if (AB) { const m = airbaseMask(x, z); if (m > 0) { forest *= 1 - smooth(0.02, 0.3, m); farm *= 1 - m; } }
       if (SITES.length) {
         const cl = clearMask(x, z); if (cl > 0) { forest *= 1 - smooth(0.2, 0.6, cl); farm *= 1 - smooth(0.0, 0.4, cl); }
+        if (f.clr) forest *= 1 - f.clr;
         for (const st of SITES) {
           if (st.kind === "dubai") { const d = Math.hypot(x - st.x, z - st.z), w = 1 - smooth(st.r + 1500, st.r + 9000, d); if (w > 0) { sand = Math.max(sand, w * 0.9); forest *= 1 - smooth(0, 0.2, w); farm *= 1 - smooth(0, 0.2, w); dry = Math.max(dry, w); } }
           if (st.urban) { const d = Math.hypot(x - st.x, z - st.z); if (d < st.urban * 1.06) { const w = 1 - smooth(st.urban * 0.8, st.urban * 1.06, d); special = Math.max(special, w * 0.55 * smooth(2.5, 6, h)); forest *= 1 - w * 0.8; farm *= 1 - w; } }
@@ -1014,7 +1017,7 @@
         // water surface: rivers/lakes at their level, the sea at 0, otherwise buried under the ground
         let wy, depth, seaF = 0;
         if (f.wl > -1e8 && f.wl > h - (f.lakeSite ? 400 : 40)) { wy = f.wl; depth = f.wl - h; }
-        else if (h < 12) { wy = 0; depth = -h; seaF = 1; }
+        else if (h < 12 || f.seaSite) { wy = 0; depth = -h; seaF = 1; } // seaSite: cliffs drop straight into the sea
         else { wy = h - 15; depth = -15; }
         if (h < 12 && f.wl < 0.5) { wy = 0; depth = -h; seaF = 1; }
         if (depth > 0) hasWater = true;
@@ -1078,7 +1081,7 @@
           const h = sample(x, z);
           if (h < 3 || h > 3900 || f.wl > -1e8 && h - f.wl < 3) continue;
           if (AB && airbaseMask(x, z) > 0.05) continue;
-          if (SITES.length && clearMask(x, z) > 0.4) continue;
+          if (SITES.length && (clearMask(x, z) > 0.4 || f.clr > 0.4)) continue;
           const sl2 = Math.max(Math.abs(sample(x + 15, z) - h), Math.abs(sample(x, z + 15) - h)) / 15;
           if (sl2 > 0.8) continue;
           const e = F * 1.12 - 0.06 - woodNoise(x, z), wood = smooth(-0.03, 0.05, e);
@@ -1105,6 +1108,9 @@
           if (sl2 > 0.3 && f.mtn > 0.25 && r4 < 0.03 && req.lod === 0) rocks.push(x, h - 1.5, z, 2 + r3 * 5, r1);
         }
       }
+
+      // trees planted by a location (js/loc-*.js): [x, z, kind, height in metres] from the site's centre
+      if (req.trees) for (const st of SITES) if (st.trees) { const ox = req.cx * size, oz = req.cz * size; for (let i = 0; i < st.trees.length; i++) { const t = st.trees[i], x = st.x + t[0], z = st.z + t[1]; if (x < x0 || z < z0 || x >= x0 + size || z >= z0 + size) continue; const h = sample(x, z); trees.push(x - ox, h - 0.3, z - oz, t[3] / ([19.5, 18, 17.5, 14, 15.5, 13, 12.5, 3.6][t[2]] * 4), t[2] + ((i * 0.618) % 1) * 0.999, -0.95, (sample(x + 15, z) - h) / 15, (sample(x, z + 15) - h) / 15); } }
 
       // --- waterfalls: streams dropping off canyon walls into rivers ---
       const falls = [];

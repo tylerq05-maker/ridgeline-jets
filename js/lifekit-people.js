@@ -243,6 +243,8 @@
   Person.prototype.settle = function (now) { const t = Math.max(0, now - this.t0); this.x += this.vx * t; this.y += this.vy * t; this.z += this.vz * t; this.ph = (this.ph + t * this.rate) % 1; this.vx = this.vy = this.vz = 0; this.t0 = now; if (t > 0.45) this.py = this.yaw; };
   /** Walk in a straight line to a point; returns the seconds it takes. */
   Person.prototype.go = function (x, y, z, speed, act) { const now = LK.now, a = act == null ? this.gait : typeof act === "string" ? ID[act] : act; this.settle(now); const d = Math.hypot(x - this.x, z - this.z), D = Math.hypot(d, y - this.y), t = D / speed || 0.01; if (this.act !== a) this.ph = 0; this.act = a; this.vx = (x - this.x) / t; this.vy = (y - this.y) / t; this.vz = (z - this.z) / t; this.py = this.yaw; if (d > 0.05) this.yaw = Math.atan2(x - this.x, z - this.z); this.rate = speed / ((STRIDE[a] || 1.4) * this.scale); this.dirty = true; return t; };
+  /** Take someone out of the scene and back in (also when they ride on something). */
+  Person.prototype.show = function (on) { this.gone = !on; if (this.hide !== !on) { this.hide = !on; PP.changed = true; } return this; };
   Person.prototype.face = function (x, z) { this.settle(LK.now); this.py = this.yaw; this.yaw = Math.atan2(x - this.x, z - this.z); this.dirty = true; return this; };
   Person.prototype.pos = function (o) { const t = Math.max(0, LK.now - this.t0); o[0] = this.x + this.vx * t; o[1] = this.y + this.vy * t; o[2] = this.z + this.vz * t; return o; };
   /** Add one person to a location. o: { kit, x, y, z, yaw, act, react, group, kids, child, add, scale } — all in the location's metres. */
