@@ -60,12 +60,14 @@
         // thin and wispy where it starts, thickest just ahead of the shock, then cut off by it with a torn edge
         "    float core = smoothstep(0.03, 0.62, y - rag * 0.22) * (1.0 - smoothstep(mix(0.5, 0.94, ends), mix(1.0, 1.56, ends), y + (rag - 0.5) * 0.5));",
         "    core *= mix(1.0, smoothstep(0.18, 0.62, rag), smoothstep(0.7, 1.0, y) * 0.85);",
+        // the rim never condenses: cone and rear face both evaporate, unevenly, before they meet at the edge
+        "    core *= smoothstep(0.02, 0.24 + 0.42 * rag, abs(y - 1.0)) * mix(1.0, 0.45, smoothstep(0.98, 1.02, y));",
         "    e = core * (0.25 + 0.95 * min(y, 1.0)) * (0.4 + 0.95 * rag) * (0.75 + 0.25 * rjVN(vec2(ang * 1.0 + seed * 2.0, time * 0.4))); }",
         "  vec3 V = normalize(cameraPosition - vWP); vec3 Nn = normalize(vNW);",
         "  float fres = abs(dot(Nn, V));",
         // thin sheet: edge-on it reads dense, face-on it is a translucent streaky veil
         // a soft veil: only slightly denser where seen edge-on, so the silhouette never draws a bright outline
-        "  float a = dens * e * mix(mix(0.72, 0.62, fres), 0.75 * (0.25 + 0.75 * smoothstep(0.0, 0.5, fres)), radial) * opacity;",
+        "  float a = dens * e * mix(mix(0.72, 0.62, fres), 1.15 * smoothstep(0.02, 0.6, fres), radial) * opacity;",
         "  if (a < 0.003) discard;",
         "  float lit = abs(dot(Nn, sunDir));",
         "  float fwd = pow(max(dot(-V, sunDir), 0.0), 6.0);",
@@ -301,12 +303,12 @@
     // vUv.x: 0 root .. 1 tip in metres of span; vUv.y: metres aft of the leading edge; vP.x: share of the chord
     "  float c = vP.x, sp = uv0(vP);",
     "  float n = rjFbm(vec2(vUv.x * 1.15 + seed, vUv.y * 0.32 - time * 9.0));",
-    "  float st = rjVN(vec2(vUv.x * 5.5 - seed, vUv.y * 0.22 - time * 13.0));",
+    "  float st = rjVN(vec2(vUv.x * 3.1 - seed + n * 0.8, vUv.y * 0.3 - time * 13.0));",
     // starts a little behind the leading edge (further forward the harder the pull), thickest over the wing, gone behind it
-    "  float front = 0.30 - 0.22 * k + (n - 0.5) * 0.16, back = 1.02 + 0.46 * k + (st - 0.5) * 0.7;",
+    "  float front = 0.30 - 0.22 * k + (n - 0.5) * 0.16, back = 1.05 + 0.5 * k + (n - 0.5) * 0.9;",
     "  float e = smoothstep(front, front + 0.2, c) * (1.0 - smoothstep(0.42 + (n - 0.5) * 0.5, back, c));",
     "  float side = smoothstep(0.0, 0.14, sp) * (1.0 - smoothstep(0.86, 1.0, sp));",
-    "  float a = e * side * (0.30 + 0.95 * smoothstep(0.62 - 0.42 * k, 1.0 - 0.2 * k, n * 0.75 + st * 0.4)) * k * 1.05;",
+    "  float a = e * side * (0.30 + 0.95 * smoothstep(0.62 - 0.42 * k, 1.0 - 0.2 * k, n * 0.95 + st * 0.2)) * k * 1.05;",
     "  vec3 V = normalize(cameraPosition - vWP); a *= mix(1.25, 0.85, abs(dot(normalize(vN), V)));",
     "  a *= 0.55 + 0.7 * rjVN(vec2(vUv.x * 0.45 + seed, time * 1.7)); a = min(a, 0.66); if (a < 0.004) discard;",
     "  float lit = 0.5 + 0.5 * dot(normalize(vN), sunDir), fwd = pow(max(dot(-V, sunDir), 0.0), 5.0);",

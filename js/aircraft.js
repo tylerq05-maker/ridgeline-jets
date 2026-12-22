@@ -129,9 +129,9 @@
     // core: blue-white at the nozzle, warming to yellow; Mach diamonds = bright standing bands that fade downstream
     "    vec3 blueW = mix(vec3(0.72, 0.84, 1.0), mix(tint, vec3(1.0), 0.55), tintK);",
     "    col = mix(blueW, hot, smoothstep(0.0, 0.75, t));",
-    "    float dia = pow(0.5 + 0.5 * cos(t * 31.4 * dsp - 0.9), 9.0) * exp(-t * 1.3 / dsp) * (0.9 + 0.1 * n) * dvis * (0.2 + 1.1 * ctr * ctr);",
-    "    col = col * (0.55 + kick * 1.2) + mix(vec3(1.0, 0.95, 0.82), mix(tint, vec3(1.0), 0.6), tintK) * dia * (4.1 + kick * 2.0 + night * 1.6);",
-    "    a = (1.0 - smoothstep(0.6, 1.0, t)) * (0.5 + 0.5 * ctr) * (0.12 + dia * 1.1) * ab;",
+    "    float dia = pow(0.5 + 0.5 * cos(t * 31.4 * dsp - 0.9), 4.5) * exp(-t * 3.2 / dsp) * (0.9 + 0.1 * n) * dvis * (0.2 + 1.1 * ctr * ctr);",
+    "    col = col * (0.55 + kick * 1.2) + mix(vec3(1.0, 0.95, 0.82), mix(tint, vec3(1.0), 0.6), tintK) * dia * (2.5 + kick * 2.0 + night * 1.6);",
+    "    a = (1.0 - smoothstep(0.6, 1.0, t)) * (0.5 + 0.5 * ctr) * (0.12 + 0.34 * exp(-t * 2.6) + dia * 0.8) * ab;",
     "  } else {",
     // envelope: hot yellow-white in the middle and near the nozzle, orange at the edges, red-orange at the tail
     "    vec3 tail = mid * mix(vec3(1.0, 0.55, 0.35), vec3(0.6), tintK);",

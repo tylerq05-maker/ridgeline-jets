@@ -1220,7 +1220,7 @@
       if (ac.agl < need * 2.5) this.desired.addScaledVector(UPV, 0.15).normalize();
       // avoid head-on collisions: break up and to the right (both jets doing it means a left-to-left pass)
       // (judged by time as well as distance: two fast jets need the G to build before the merge, not at it)
-      if ((dist < 600 || dist < closing * 1.15) && closing > 120) this.desired.addScaledVector(ac.up, 0.45).addScaledVector(ac.right, 0.9).normalize();
+      if ((dist < 600 || dist < closing * 1.5) && closing > 120) this.desired.addScaledVector(ac.up, 0.45).addScaledVector(ac.right, 0.9).normalize();
       // energy management by style
       if (st.name === "turner") { this.ab = dist > st.closeAB || ac.speed < corner * 0.95; this.thr = ac.speed > corner * 1.25 && dist < 1500 ? 0.55 : 0.95; }
       else if (st.name === "brawler") { this.ab = dist > st.closeAB || ac.speed < corner; this.thr = dist < 500 && closing > 80 ? 0.4 : 1; }

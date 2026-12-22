@@ -888,6 +888,7 @@
       try { await Promise.race([RJ.village.preload(mode.player.pos.x, mode.player.pos.z), new Promise((r) => setTimeout(r, 25000))]); } catch (e) { /* streams in later instead */ }
       if (RJ.game.mode !== mode) return;
     }
+    if (mode.player && RJ.sonic.airflow) { try { RJ.sonic.airflow(mode.player, 0); } catch (e) { /* made on the first frame instead */ } } // condensation and shock effects exist before the warm-up below
     // shader warm-up on the loading screen: the flight's materials compile here instead of stalling the first frames
     if (mode.player) { try { renderer.compile(scene, camera); } catch (e) { /* compiles on first use instead */ } }
     RJ.ui.hideAll();
