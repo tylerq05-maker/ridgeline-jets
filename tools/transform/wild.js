@@ -1,12 +1,10 @@
 /* Pictures and timings of the wild places (wave 5), from views given relative to a place.
  * node tools/transform/wild.js URL OUTDIR shots|cost low|medium name=lm,dx,dz,agl|y+h,yaw|@,pitch|@,fov,time …     lm: atlas id; @ looks at the marker (or at "@h": h metres above its ground)
  * R128=<three.min.js>: the page as the Claude app gets it. cost prints ms (median of 7, best), draw calls, triangles. */
-const { boot } = require("../world/lib.js"), fs = require("fs");
+const { boot } = require("../world/lib.js"), { r128 } = require("./r128.js"), fs = require("fs");
 (async () => {
   const [url, out, mode, q, ...vs] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
-  const route = process.env.R128 ? async (p) => { await p.route(/index\.html|\/$/, async (r) => { const s = await r.fetch(); let t = await s.text();
-    t = t.replace(/<script type="importmap">[\s\S]*?<\/script>/, "").replace(/<script type="module"[^>]*><\/script>/, '<script src="/__r128.js"></script><script src="js/vendor/RGBELoader.js"></script><script src="js/vendor/GLTFLoader.js"></script><script src="js/vendor/SkeletonUtils.js"></script>'); await r.fulfill({ response: s, body: t }); });
-  await p.route("**/__r128.js", (r) => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(process.env.R128, "utf8") })); } : null;
+  const route = r128();
   const cost = mode === "cost", { b, p, errors } = await boot(url, { w: cost ? 640 : +(process.env.W || 960), h: cost ? 360 : +(process.env.H || 540), quality: q, route });
   try {
     for (const s of vs) {
