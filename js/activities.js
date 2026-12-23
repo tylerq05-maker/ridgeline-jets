@@ -115,7 +115,7 @@
   const DESTS = () => {
     const out = [];
     if (RJ.cities) for (const id in RJ.cities.sites) { const s = RJ.cities.sites[id]; out.push({ id, name: RJ.cities.SPEC[id].name, x: s.x, z: s.z }); }
-    for (const id of ["nyc", "sf"]) { const r = RJ.world.findRegion(id); if (r) out.push({ id, name: id === "nyc" ? "New York" : "San Francisco", x: r.x, z: r.z }); }
+    for (const id of ["nyc", "sf"]) { const r = RJ.cities && RJ.cities.where(id) || RJ.world.findRegion(id); if (r) out.push({ id, name: id === "nyc" ? "New York" : "San Francisco", x: r.x, z: r.z }); }
     if (RJ.atlas && RJ.atlas.home) out.push({ id: "home", name: "Ridgeline Air Base", x: RJ.atlas.home.x, z: RJ.atlas.home.z });
     return out;
   };

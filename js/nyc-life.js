@@ -121,7 +121,7 @@
             let ok = t <= hi;
             if (ok) {
               const [e, n] = L.fromGrid(g, avenue ? t : ln.p, avenue ? ln.p : t);
-              ok = L.gridAt(e, n) === g && L.sdfLocal(e, n) > 14 && (!man || !L.inParkAt(e, n));
+              ok = L.gridAt(e, n) === g && L.sdfLocal(e, n) > 14 && (!man || !L.inParkAt(e, n)) && !(L.osm && L.osmCovered(e, n));
             }
             if (ok && s0 == null) s0 = t;
             else if (!ok && s0 != null) { if (t - step - s0 > 90) runs.push([s0, t - step]); s0 = null; }
