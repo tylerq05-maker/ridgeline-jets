@@ -351,7 +351,7 @@
       // ---- touchdown or crash ----
       const contact = this.gearT > 0.95 ? this.gearH : this.belly;
       if (this.agl < contact) {
-        const base = this.gearT > 0.95 && gnd > 0.5 && Math.abs(this.bank) < 0.3 && this.fwd.y > -0.12 && this.groundSlope() < 0.08 && !RJ.world.isWaterAt(this.pos.x, this.pos.z);
+        const base = this.gearT > 0.95 && gnd > 0.5 && Math.abs(this.bank) < 0.3 && this.fwd.y > -0.12 && this.groundSlope() < 0.08 && (!RJ.world.isWaterAt(this.pos.x, this.pos.z) || !!(RJ.airports && RJ.airports.surfaceAt(this.pos.x, this.pos.z))); // a runway built over water is no water
         // the player's landings are judged (airports.js): sink rate and surface give a grade, damage or a crash
         const j = this.isPlayer && RJ.airports ? RJ.airports.judge(this, gnd, base) : { crash: !(base && this.vel.y > -7) };
         this.landing = j.crash ? null : j;
