@@ -21,12 +21,12 @@
     { id: "darktower", name: "The Dark Tower", sub: "A black spire above an ash-choked plain", icon: "tower", r: 8000, xp: 400 },
     { id: "firemount", name: "Fire Mountain", sub: "A volcano bleeding rivers of lava", icon: "volcano", r: 11000, xp: 400 },
     { id: "elfvale", name: "The Hidden Valley", sub: "An elven refuge between thousand-metre waterfalls", icon: "tree", r: 5000, xp: 400 },
-    { id: "skybridge", name: "The Sky Bridge", sub: "A colossal stone arch among floating mountains", icon: "arch", r: 7000, xp: 400 },
+    { id: "skybridge", name: "The Sky Bridge", sub: "A mountain hamlet on the back of a thousand-metre stone arch", icon: "arch", r: 7000, xp: 400 },
     { id: "monastery", name: "Cliffside Monastery", sub: "Temples clinging to a sheer stone pillar", icon: "pagoda", r: 4500, xp: 400 },
-    { id: "skyfortress", name: "The Sky Fortress", sub: "A ruined castle adrift above the clouds", icon: "island", r: 9000, xp: 500 },
+    { id: "skyfortress", name: "The Sky Fortress", sub: "A star-shaped fort hung from eight lift cells above the clouds", icon: "island", r: 9000, xp: 500 },
     { id: "observatory", name: "The Mountain Observatory", sub: "A giant radio telescope above the clouds", icon: "dish", r: 6000, xp: 400 },
-    { id: "redwoods", name: "The Giant Redwoods", sub: "A forest of 120-metre trees", icon: "tree", r: 7000, xp: 400 },
-    { id: "icefortress", name: "The Ice Fortress", sub: "Crystal towers in the White Mountains", icon: "ice", r: 7000, xp: 400 },
+    { id: "redwoods", name: "The Giant Redwoods", sub: "Trees 180 metres tall, with a walk through their crowns", icon: "tree", r: 7000, xp: 400 },
+    { id: "icefortress", name: "The Ice Fortress", sub: "A ring fort sawn from lake ice, with the longest slide in the world", icon: "ice", r: 7000, xp: 400 },
     { id: "bikini", name: "Bikini Bottom", sub: "A whole town on the seabed. Dive in!", icon: "fish", r: 5000, xp: 500 }
   ];
 
@@ -465,10 +465,10 @@
     return lm;
   };
 
-  /* ---- Jade realm: stone pillars, floating rocks, the Sky Bridge and the monastery ---- */
+  /* ---- Limestone country: stone towers, the Sky Bridge and the monastery ---- */
   B.jade = function () {
     const Z = W().gen.zones.jade, grp = new THREE.Group(), r = rng(4242);
-    const pillars = [];
+    const pillars = [], field = new THREE.Group(), span = new THREE.Group(); grp.add(field, span); // both are replaced by js/loc-skies.js from close by
     const arch = { x: Z.x + 1500, z: Z.z - 800, span: 760, rise: 980, a: 0.6 };
     const mon = { x: Z.x - 3600, z: Z.z + 2600 };
     const variants = [0, 1, 2, 3].map((v) => rockColumn(1, 1, 900 + v, { seg: 16, rows: 14 }));
@@ -485,31 +485,17 @@
     }
     // the two arch abutments and the monastery's pillar
     const ax = Math.cos(arch.a), az = Math.sin(arch.a);
-    tmp.push({ x: arch.x - ax * arch.span / 2, z: arch.z - az * arch.span / 2, rad: 260, h: 1050, v: 1, y: G(arch.x - ax * arch.span / 2, arch.z - az * arch.span / 2) - 40 });
-    tmp.push({ x: arch.x + ax * arch.span / 2, z: arch.z + az * arch.span / 2, rad: 240, h: 980, v: 2, y: G(arch.x + ax * arch.span / 2, arch.z + az * arch.span / 2) - 40 });
+    tmp.push({ x: arch.x - ax * arch.span / 2, z: arch.z - az * arch.span / 2, rad: 260, h: 1050, v: 1, bridge: 1, y: G(arch.x - ax * arch.span / 2, arch.z - az * arch.span / 2) - 40 });
+    tmp.push({ x: arch.x + ax * arch.span / 2, z: arch.z + az * arch.span / 2, rad: 240, h: 980, v: 2, bridge: 2, y: G(arch.x + ax * arch.span / 2, arch.z + az * arch.span / 2) - 40 });
     tmp.push({ x: mon.x, z: mon.z, rad: 230, h: 1150, v: 3, y: G(mon.x, mon.z) - 40, mon: true });
-    for (const p of tmp) counts[p.v]++;
-    const ims = variants.map((g, v) => { const m = new THREE.InstancedMesh(g, rockMat(), counts[v]); m.castShadow = true; m.receiveShadow = true; grp.add(m); mats.push(m); return m; });
+    for (const p of tmp) if (!p.bridge) counts[p.v]++;
+    const ims = variants.map((g, v) => { const m = new THREE.InstancedMesh(g, rockMat(), counts[v]); m.castShadow = true; m.receiveShadow = true; field.add(m); mats.push(m); return m; });
     const used = [0, 0, 0, 0];
     for (const p of tmp) {
       _m4.compose(_p.set(p.x, p.y, p.z), _q.setFromEuler(_e.set(0, r() * TAU, 0)), _s.set(p.rad, p.h + 40, p.rad));
-      ims[p.v].setMatrixAt(used[p.v]++, _m4);
+      if (p.bridge) { const m = new THREE.Mesh(variants[p.v], rockMat()); m.applyMatrix4(_m4); m.castShadow = true; span.add(m); } else ims[p.v].setMatrixAt(used[p.v]++, _m4);
       pillars.push(p);
     }
-    // floating islands with grassy tops and waterfalls
-    const floats = [];
-    const fl = [];
-    for (let i = 0; i < 9; i++) {
-      const x = Z.x + (r() - 0.5) * Z.r * 1.2, z = Z.z + (r() - 0.5) * Z.r * 1.2, y = 700 + r() * 600, rad = 60 + r() * 120;
-      const g = new THREE.ConeGeometry(rad, rad * 2.4, 12, 6); g.rotateX(Math.PI); g.translate(0, -rad * 1.2, 0);
-      const p = g.attributes.position; for (let k = 0; k < p.count; k++) { const yy = p.getY(k); const s = 1 + 0.18 * Math.sin(k * 1.7) * (yy < -2 ? 1 : 0); p.setX(k, p.getX(k) * s); p.setZ(k, p.getZ(k) * s); }
-      g.computeVertexNormals();
-      put(fl, g, x, y, z);
-      const top = new THREE.CylinderGeometry(rad * 1.02, rad, 6, 12); put(fl, top, x, y + 3, z);
-      floats.push({ x, y, z, rad });
-    }
-    addMerged(grp, fl, std(0x6f6556, 0.95));
-    for (const f of floats.slice(0, 5)) fallRibbon(grp, V3(f.x + f.rad * 0.9, f.y + 4, f.z), V3(f.x + f.rad * 1.2, f.y - 420, f.z), 10, V3(1, 0, 0));
     // the Sky Bridge: an arch of noise-displaced rock between the two giants, 600 m clear underneath
     const archPts = [];
     for (let i = 0; i <= 24; i++) {
@@ -519,13 +505,7 @@
     const curve = new THREE.CatmullRomCurve3(archPts);
     const tube = new THREE.TubeGeometry(curve, 60, 70, 14, false);
     { const p = tube.attributes.position; for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k); const n = Math.sin(x * 0.03 + z * 0.02) * 0.5 + Math.sin(y * 0.05) * 0.5; p.setY(k, y + n * 12); } tube.computeVertexNormals(); }
-    const archMesh = new THREE.Mesh(tube, std(0x7a7062, 0.95)); archMesh.castShadow = true; archMesh.receiveShadow = true; grp.add(archMesh);
-    // hanging vines under the arch, waterfalls off its crown, a cap of greenery
-    const vines = [];
-    for (let i = 3; i < 22; i++) { const p0 = curve.getPoint(i / 24); for (let j = 0; j < 6; j++) { const len = 30 + r() * 90; put(vines, new THREE.BoxGeometry(1.2, len, 1.2), p0.x + (r() - 0.5) * 80, p0.y - 70 - len / 2, p0.z + (r() - 0.5) * 80); } }
-    addMerged(grp, vines, std(0x2f5a28, 0.9), false);
-    const crown = curve.getPoint(0.5);
-    fallRibbon(grp, V3(crown.x + 50, crown.y + 60, crown.z), V3(crown.x + 110, G(crown.x, crown.z) + 5, crown.z + 30), 22, V3(0.5, 0, 0.8));
+    const archMesh = new THREE.Mesh(tube, std(0x7a7062, 0.95)); archMesh.castShadow = true; archMesh.receiveShadow = true; span.add(archMesh);
     // the monastery: halls, balconies and stairs stepping up the pillar's cliff, walkways to its neighbours
     const monP = pillars.find((p) => p.mon), S = [], Rf = [], wood = [], lampPts = [];
     for (let k = 0; k < 12; k++) {
@@ -550,87 +530,34 @@
     addMerged(grp, S, U().stoneMat(0x8a8273, false, 0.9)); addMerged(grp, Rf, std(0x2a2b2e, 0.6, 0.2)); addMerged(grp, wood, std(0x7a3a22, 0.75));
     fallRibbon(grp, V3(monP.x + monP.rad * 1.02, monP.y + 900, monP.z), V3(monP.x + monP.rad * 1.3, monP.y + 60, monP.z + 40), 16, V3(1, 0, 0.2));
     const L = lamps(grp, lampPts, 1.3, [3.4, 1.8, 0.7]);
-    const lmJ = { group: grp, cx: Z.x, cz: Z.z, pillars, floats, arch, mon: monP, curve, t: 0 };
+    const lmJ = { group: grp, cx: Z.x, cz: Z.z, pillars, field, span, arch, mon: monP, curve, t: 0 };
     lmJ.solidAt = (p) => {
       if (Math.abs(p.x - Z.x) > Z.r + 400 || Math.abs(p.z - Z.z) > Z.r + 400) return false;
       for (const q of pillars) { const dx = p.x - q.x, dz = p.z - q.z; if (dx * dx + dz * dz < q.rad * q.rad * 1.25 && p.y < q.y + q.h + 40) return true; }
-      for (const f of floats) { const dx = p.x - f.x, dz = p.z - f.z, dy = f.y - p.y; if (dy > -8 && dy < f.rad * 2.4 && dx * dx + dz * dz < Math.pow(f.rad * (1 - dy / (f.rad * 2.4)) + 6, 2)) return true; }
       // the arch body: distance to its centreline
       const lx = (p.x - arch.x) * ax + (p.z - arch.z) * az, lz = -(p.x - arch.x) * az + (p.z - arch.z) * ax;
       if (Math.abs(lx) < arch.span / 2 + 60 && Math.abs(lz) < 80) { const s = RJ.clamp(lx / arch.span, -0.5, 0.5), cy = G(arch.x, arch.z) + arch.rise * (1 - 4 * s * s) + 160 * Math.sin((s + 0.5) * Math.PI); if (Math.abs(p.y - cy) < 72) return true; }
       return false;
     };
-    lmJ.update = (dt, cam) => { cull(lmJ, cam); L.set(0.04 + nightK() * 1.1); lmJ.t += dt; if (lmJ.dist < 9000 && lmJ.t > 0.6) { lmJ.t = 0; RJ.fx.smoke(V3(crown.x + 90, G(crown.x, crown.z) + 20, crown.z + 30), V3(2, 4, 1), 50, 0.95, 10, 0.25); } };
+    lmJ.update = (dt, cam) => { cull(lmJ, cam); L.set(0.04 + nightK() * 1.1); };
     return lmJ;
   };
 
   /* ---- The Sky Fortress: a floating island of ruins, towers, a great tree and slow machinery ---- */
-  B.skyfortress = function () {
-    const S0 = R.S.sky, grp = new THREE.Group(), r = rng(1986);
-    grp.position.set(S0.x, S0.y, S0.z);
-    const Rb = 780;
-    // the rock body: an inverted, noisy cone 900 m deep
-    const body = new THREE.ConeGeometry(Rb, 900, 28, 12); body.rotateX(Math.PI); body.translate(0, -450, 0);
-    { const p = body.attributes.position; for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k); if (y < -5) { const s = 1 + 0.14 * Math.sin(Math.atan2(z, x) * 5 + y * 0.01) + 0.08 * Math.sin(y * 0.03); p.setX(k, x * s); p.setZ(k, z * s); } } body.computeVertexNormals(); }
-    const bodyM = new THREE.Mesh(body, std(0x6a6152, 0.95)); bodyM.castShadow = true; grp.add(bodyM);
-    const lawn = new THREE.Mesh(new THREE.CylinderGeometry(Rb * 1.01, Rb * 1.01, 4, 40), std(0x4f7a3a, 0.95)); lawn.position.y = 0; grp.add(lawn);
-    // terraced ruins: three rings of broken walls stepping up, towers, arches
-    const S = [];
-    for (let k = 0; k < 3; k++) {
-      const rr = Rb * (0.92 - k * 0.27), y = k * 60, n = 40 - k * 8;
-      put(S, new THREE.CylinderGeometry(rr, rr + 8, 60, 40, 1, true), 0, y - 30 + 2, 0);
-      put(S, new THREE.CylinderGeometry(rr, rr, 4, 40), 0, y + 2, 0);
-      for (let i = 0; i < n; i++) {
-        if (r() < 0.3) continue; // ruins: gaps
-        const a = (i / n) * TAU, h = 14 + r() * 26;
-        put(S, new THREE.BoxGeometry(6, h, rr * TAU / n * 0.9), Math.cos(a) * rr, y + h / 2, Math.sin(a) * rr, -a);
-        if (i % 5 === 0) { const th = 60 + r() * 120; put(S, new THREE.CylinderGeometry(12, 15, th, 12), Math.cos(a) * rr, y + th / 2, Math.sin(a) * rr); }
-      }
-    }
-    // the great tower block at the centre and its arcade
-    put(S, new THREE.CylinderGeometry(60, 75, 200, 16), 0, 180 + 100, 0);
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; put(S, new THREE.BoxGeometry(14, 40, 30), Math.cos(a) * 82, 200, Math.sin(a) * 82, -a); }
-    addMerged(grp, S, U().stoneMat(0xa79f8c, false, 0.9));
-    // the great tree crowning it
-    const tree = [];
-    put(tree, new THREE.CylinderGeometry(9, 22, 160, 10), 0, 380 + 80, 0);
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; put(tree, new THREE.CylinderGeometry(3, 7, 90, 6), Math.cos(a) * 40, 470, Math.sin(a) * 40, a); }
-    addMerged(grp, tree, std(0x5a4632, 0.9));
-    const can = [];
-    for (let i = 0; i < 26; i++) { const a = r() * TAU, d = r() * 120; put(can, new THREE.SphereGeometry(45 + r() * 35, 10, 8), Math.cos(a) * d, 540 + r() * 70, Math.sin(a) * d); }
-    addMerged(grp, can, std(0x3d6b2e, 0.9));
-    // ancient machinery: great bronze rings turning slowly around the island
-    const rings = [];
-    for (let i = 0; i < 3; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(Rb + 120 + i * 70, 9, 8, 96), std(0x8a6a3a, 0.45, 0.7)); t.rotation.x = Math.PI / 2 + (i - 1) * 0.18; t.position.y = -120 - i * 90; grp.add(t); rings.push(t); }
-    // waterfalls pouring off the rim into the clouds, and a skirt of cloud below
-    for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU + 0.3; fallRibbon(grp, V3(Math.cos(a) * Rb, 2, Math.sin(a) * Rb), V3(Math.cos(a) * (Rb + 90), -700, Math.sin(a) * (Rb + 90)), 28, V3(Math.cos(a), 0, Math.sin(a))); }
-    // satellite islands linked by bridges
-    const sats = [];
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * TAU + 0.5, d = Rb + 520, x = Math.cos(a) * d, z = Math.sin(a) * d, y = -60 + r() * 140, rad = 140;
-      const g = new THREE.ConeGeometry(rad, 320, 14, 4); g.rotateX(Math.PI); g.translate(x, y - 160, z);
-      const gm = new THREE.Mesh(g, std(0x6a6152, 0.95)); gm.castShadow = true; grp.add(gm);
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 3, 14), std(0x4f7a3a, 0.95)); top.position.set(x, y, z); grp.add(top);
-      const B2 = []; const n = 22; for (let j = 0; j <= n; j++) { const t = j / n, xx = Math.cos(a) * (Rb - 20 + (d - rad - Rb + 40) * t), zz = Math.sin(a) * (Rb - 20 + (d - rad - Rb + 40) * t), yy = 2 + (y - 2) * t - Math.sin(t * Math.PI) * 12; put(B2, new THREE.BoxGeometry(10, 2, 14), xx, yy, zz, -a); }
-      addMerged(grp, B2, std(0x7b6a52, 0.85));
-      sats.push({ x: S0.x + x, y: S0.y + y, z: S0.z + z, rad });
-    }
-    const cloudM = new THREE.SpriteMaterial({ map: RJ.realms.puffTex(), color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, fog: true });
-    for (let i = 0; i < 40; i++) { const sp = new THREE.Sprite(cloudM); const a = r() * TAU, d = 300 + r() * 1300; sp.position.set(Math.cos(a) * d, -650 - r() * 450, Math.sin(a) * d); sp.scale.setScalar(380 + r() * 520); grp.add(sp); }
-    const lm = { group: grp, cx: S0.x, cz: S0.z, s: S0, marker: V3(S0.x, S0.y + 700, S0.z), rings, sats };
-    farSil(lm, (() => { const g = new THREE.ConeGeometry(Rb, 900, 16); g.rotateX(Math.PI); g.translate(0, -450, 0); const t = new THREE.CylinderGeometry(60, 75, 480, 8); t.translate(0, 240, 0); const c = new THREE.SphereGeometry(160, 8, 6); c.translate(0, 560, 0); return U().merge([g, t, c]); })(), 0x8c8a86, V3(S0.x, S0.y, S0.z));
+  B.skyfortress = function () { // to see: js/loc-skies.js. Here: where it is, what is solid, and its outline on the horizon
+    const S0 = R.S.sky, grp = new THREE.Group(), F = RJ.wild && RJ.wild.sky; if (!F) return null;
+    const lm = { group: grp, cx: S0.x, cz: S0.z, s: S0, marker: V3(S0.x, S0.y + 700, S0.z) };
+    farSil(lm, (() => { const g = new THREE.CylinderGeometry(660, 600, 90, 16), k = new THREE.ConeGeometry(420, 240, 12), t = new THREE.CylinderGeometry(18, 30, 210, 8), l = [g, k, t]; g.translate(0, -40, 0); k.rotateX(Math.PI); k.translate(0, -200, 0); t.translate(0, 105, 0); for (const c of F.cells) { const b = new THREE.SphereGeometry(c.r, 8, 6); b.scale(1, 1.35, 1); b.translate(c.x, c.y, c.z); l.push(b); } return U().merge(l); })(), 0xa08a80, V3(S0.x, S0.y, S0.z));
     lm.solidAt = (p) => {
-      const dx = p.x - S0.x, dz = p.z - S0.z, d = Math.hypot(dx, dz), ly = p.y - S0.y;
-      if (d > Rb + 900) return false;
-      if (ly < 4 && ly > -900 && d < Rb * (1 + ly / 900) * 1.08) return true; // the rock
-      if (d < 78 && ly < 380) return true;                                      // the great tower
-      if (d < 26 && ly < 540) return true;                                      // tree trunk
-      if (Math.hypot(dx, dz) < 200 && ly > 500 && ly < 650) return true;         // canopy
-      for (const s of sats) { const sx = p.x - s.x, sz = p.z - s.z, sy = s.y - p.y; if (sy > -4 && sy < 320 && sx * sx + sz * sz < Math.pow(s.rad * (1 - sy / 320), 2)) return true; }
+      const dx = p.x - S0.x, dz = p.z - S0.z, d = Math.hypot(dx, dz), ly = p.y - S0.y; if (d > 830 || ly > 390 || ly < -350) return false;
+      const e = F.edge(dx, dz); if (ly < 7 && (ly > -74 ? d < e * (1 + Math.min(0, ly + 8) * 0.001) && (ly < 1 || d > e * 0.978) : d < e * 0.93 * (1 + (ly + 74) / 190))) return true; // hull and parapet
+      if (ly < 24 && d > 172 && d < 214) return Math.min(Math.abs(dx), Math.abs(dz)) > 4 || ly > 10; if (d < 30 && ly < 128 || d < 17 && ly < 170) return true; // citadel, signal tower
+      if (ly < 75 && ly > 0 && d > 170 && d < 220) for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (Math.hypot(dx - x * 137, dz - z * 137) < 24) return true;
+      for (const c of F.cells) { const x = dx - c.x, z = dz - c.z, y = (ly - c.y) / c.h; if (x * x + z * z < c.r * c.r * (1 - y * y) || ly < c.y && x * x + z * z < 200) return true; }
       return false;
     };
-    lm.heightAt = (x, z) => { const d = Math.hypot(x - S0.x, z - S0.z); return d < Rb ? S0.y + 3 : -Infinity; };
-    lm.update = (dt, cam) => { cull(lm, cam, 30000); rings.forEach((t, i) => (t.rotation.z += dt * (0.02 + i * 0.012) * (i % 2 ? -1 : 1))); };
+    lm.heightAt = (x, z) => { const dx = x - S0.x, dz = z - S0.z, d = Math.hypot(dx, dz); return d < 800 && d < F.edge(dx, dz) * 0.97 ? S0.y : -Infinity; };
+    lm.update = (dt, cam) => { cull(lm, cam, 30000); };
     return lm;
   };
 
@@ -725,53 +652,13 @@
   };
 
   /* ---- The Ice Fortress and the standing stones of the White Mountains ---- */
-  B.icefortress = function () {
-    const S0 = R.S.ice, grp = new THREE.Group(), r = rng(31415);
-    if (!S0) return null;
-    grp.position.set(S0.x, S0.h, S0.z);
-    const ice = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.88, emissive: 0x0a2236, envMapIntensity: 2.2 });
-    const S = [];
-    // star-shaped curtain wall with towers at the points
-    const pts = 10, R1 = 420, R2 = 300;
-    const corners = [];
-    for (let i = 0; i < pts * 2; i++) { const a = (i / (pts * 2)) * TAU, rr = i % 2 ? R2 : R1; corners.push([Math.cos(a) * rr, Math.sin(a) * rr]); }
-    for (let i = 0; i < corners.length; i++) {
-      const [x0, z0] = corners[i], [x1, z1] = corners[(i + 1) % corners.length], L = Math.hypot(x1 - x0, z1 - z0);
-      put(S, new THREE.BoxGeometry(16, 110, L + 6), (x0 + x1) / 2, 30, (z0 + z1) / 2, Math.atan2(x1 - x0, z1 - z0));
-      if (i % 2 === 0) { const h = 150 + r() * 60; put(S, new THREE.CylinderGeometry(0, 26, h, 6), x0, h / 2, z0); }
-    }
-    // crystalline keep: clustered hexagonal spires up to 380 m
-    for (let i = 0; i < 22; i++) {
-      const a = r() * TAU, d = r() * 150, h = 120 + r() * 260 * (1 - d / 200), w = 10 + r() * 16;
-      const g = new THREE.CylinderGeometry(w, w, h, 6); g.translate(0, h / 2, 0);
-      const tip = new THREE.ConeGeometry(w, w * 3.2, 6); tip.translate(0, h + w * 1.6, 0);
-      const m = U().merge([g, tip]); m.rotateZ((r() - 0.5) * 0.25); m.rotateX((r() - 0.5) * 0.25);
-      put(S, m, Math.cos(a) * d, -10, Math.sin(a) * d);
-    }
-    // frozen gate and an ice bridge over the ravine in front
-    put(S, new THREE.BoxGeometry(70, 26, 26), R1 + 4, 120, 0);
-    for (let k = -10; k <= 10; k++) { const t = k / 10; put(S, new THREE.BoxGeometry(14, 4, 30), R1 + 60 + (t + 1) * 160, 60 * (1 - t * t) - 20, 0); }
-    const mesh = new THREE.Mesh(U().merge(S), ice); mesh.castShadow = true; grp.add(mesh);
-    // frozen waterfall hanging off the cliff
-    const fz = new THREE.Mesh(new THREE.PlaneGeometry(60, 260, 8, 20), ice); fz.position.set(-R1 - 20, -120, 0); fz.rotation.y = Math.PI / 2; grp.add(fz);
-    // standing stones (a stone table and ring) lower in the range
-    const st = R.S.stones;
-    if (st) {
-      const SS = [];
-      for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; put(SS, new THREE.BoxGeometry(5, 11 + (i % 3) * 3, 3), st.x - S0.x + Math.cos(a) * 34, st.h - S0.h + 5, st.z - S0.z + Math.sin(a) * 34, -a); }
-      put(SS, new THREE.BoxGeometry(14, 3, 7), st.x - S0.x, st.h - S0.h + 3, st.z - S0.z);
-      addMerged(grp, SS, std(0x8b8a86, 0.95));
-    }
-    const glowP = []; for (const [x, z] of corners.filter((_, i) => i % 2 === 0)) glowP.push(x, 160, z);
-    const L = lamps(grp, glowP, 2.2, [0.6, 1.4, 3.2]);
+  B.icefortress = function () { // to see: js/loc-skies.js
+    const S0 = R.S.ice, grp = new THREE.Group(); if (!S0) return null;
     const lm = { group: grp, cx: S0.x, cz: S0.z, s: S0, marker: V3(S0.x, S0.h + 500, S0.z), t: 0 };
-    farSil(lm, (() => { const g = new THREE.ConeGeometry(160, 420, 6); g.translate(0, 210, 0); return g; })(), 0xcfe7f7, V3(S0.x, S0.h, S0.z));
-    lm.solidAt = (p) => { const dx = p.x - S0.x, dz = p.z - S0.z, d = Math.hypot(dx, dz), ly = p.y - S0.h; if (d > R1 + 40) return false; if (d < 170 && ly < 360 * (1 - d / 220)) return true; return Math.abs(d - (R1 + R2) / 2) < (R1 - R2) / 2 + 12 && ly < 86; };
+    farSil(lm, (() => { const g = new THREE.SphereGeometry(88, 12, 6, 0, TAU, 0, Math.PI / 2), w = new THREE.CylinderGeometry(400, 405, 30, 20, 1, true); w.translate(0, 14, 0); return U().merge([g, w]); })(), 0xcfe7f7, V3(S0.x, S0.h, S0.z));
+    lm.solidAt = (p) => { const dx = p.x - S0.x, dz = p.z - S0.z, d = Math.hypot(dx, dz), ly = p.y - S0.h; if (d > 430 || ly > 130) return false; if (d < 92 && ly < 94 * Math.sqrt(1 - d * d / 8500)) return true; const a = Math.abs(Math.atan2(dx, dz)), g = Math.min(a, Math.PI - a) * 400; return Math.abs(d - 400) < 8 && ly < 27 && (g > 18 || ly > 15) || Math.abs(d - 400) < 20 && ly < 80 && (Math.abs(g - 36) < 18 || g > 60 && Math.abs(((g / 209.4) % 1) - (g > 105 ? Math.round((g / 209.4) % 1) : 1)) * 209.4 < 18); };
     lm.update = (dt, cam) => {
-      const d = cull(lm, cam);
-      L.set(0.15 + nightK() * 1.2);
-      // a snow squall in the high range
-      lm.t += dt;
+      const d = cull(lm, cam); lm.t += dt; // a snow squall in the high range
       if (d < 12000 && lm.t > 0.08) { lm.t = 0; const c = cam.position; RJ.fx.smoke(V3(c.x + RJ.rand(-250, 250), c.y + RJ.rand(-80, 120), c.z + RJ.rand(-250, 250)), V3(18, -4, 6), 1.2, 1, 4, 0.8); }
     };
     return lm;

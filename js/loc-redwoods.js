@@ -24,7 +24,7 @@
   };
 
   /* ---- the tree model: fluted trunk with roots, bare for a third, then short drooping boughs in an uneven column ---- */
-  const cellUV = (c, u, v) => [((c % 4) + 0.006 + u * 0.988) / 4, (Math.floor(c / 4) + 0.006 + v * 0.988) / 2];
+  const cellUV = W.cellUV;
   function model(lod) { // height 1, trunk radius 1 at the foot (scaled per tree); crowns are as wide as `CW` of the height
     const p = [], n = [], u = [], c = [], R = LK.rng(77), v = (P, N, U, C) => { p.push(...P); n.push(...N); u.push(...U); c.push(...C); }, NS = [14, 7, 4][lod], H = lod ? [0, 0.05, 0.5, 0.97] : [0, 0.018, 0.045, 0.1, 0.22, 0.4, 0.62, 0.97];
     const rad = (t, a) => (1 - t * 0.9) * 0.74 * (1 + 1.1 * Math.pow(Math.max(0, 0.07 - t) / 0.07, 2) * (0.62 + 0.38 * Math.sin(a * 5 + 1)) + (lod ? 0 : 0.055 * Math.sin(a * 7 + t * 9))); for (let j = 0; j < H.length - 1; j++) for (let i = 0; i < NS; i++) { const V = (q, w) => { const a = ((q % NS) / NS) * TAU, r = rad(H[w], a), k = (0.74 + 0.26 * Math.sin(a * 7 + H[w] * 9)) * (w ? 1 : 0.6); return [[Math.sin(a) * r, H[w], Math.cos(a) * r], [Math.sin(a), 0.06, Math.cos(a)], cellUV(6, ((q / NS) * 2) % 1.0001, w % 2), [1.5 * k, 0.98 * k, 0.78 * k]]; }; const A = V(i, j), B = V(i + 1, j), C = V(i + 1, j + 1), D = V(i, j + 1); for (const q of [A, B, C, A, C, D]) v(...q); }
@@ -34,12 +34,7 @@
     const wood = (H.length - 1) * NS * 6, K = 1 / 0.034, tint = [0.75, 0.72, 0.57]; for (let i = wood * 3; i < p.length; i += 3) { p[i] *= K; p[i + 2] *= K; n[i] /= K; n[i + 2] /= K; for (let q = 0; q < 3; q++) c[i + q] *= tint[q]; } // crowns are drawn at the scale of the trunk: width by its radius (about 0.034 of the height)
     const g = new THREE.BufferGeometry(), A = (k, a, q) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, q)); A("position", p, 3); A("normal", n, 3); A("uv", u, 2); A("color", c, 3); g.computeBoundingSphere(); return g;
   }
-  let mats = null; const leaves = () => { if (mats) return mats; const T = RJ.trees, m = T.matNear.clone(); m.name = "redwood"; m.onBeforeCompile = (sh) => { T.matNear.onBeforeCompile(sh); sh.uniforms.rjNr = { value: new THREE.Vector2(9e8, 9.1e8) }; }; m.customProgramCacheKey = T.matNear.customProgramCacheKey; return (mats = { m, d: T.matDepth }); };
-  /** Many trees or ferns in cells with three stages each. list: { x, y, z, sx, sy, sz, ry, c } */
-  function plant(S, geos, list, cs, dist, shadow) {
-    const { m, d } = leaves(), C = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), s = new THREE.Vector3(), k3 = new THREE.Color(); for (const t of list) { const k = Math.floor(t.x / cs) + ":" + Math.floor(t.z / cs); (C.get(k) || C.set(k, []).get(k)).push(t); }
-    for (const l of C.values()) { let x = 0, y = 0, z = 0, r = 0; for (const t of l) { x += t.x / l.length; y += t.y / l.length; z += t.z / l.length; } for (const t of l) r = Math.max(r, Math.hypot(t.x - x, t.z - z) + t.sy * 0.6); const g = new THREE.Group(); g.position.set(x, y, z); const Mx = geos.map((G, n) => { const im = new THREE.InstancedMesh(G, m, l.length); l.forEach((t, i) => { im.setMatrixAt(i, m4.compose(v.set(t.x - x, t.y - y, t.z - z), q.setFromAxisAngle(up, t.ry), s.set(t.sx, t.sy, t.sz || t.sx))); im.setColorAt(i, k3.setRGB(...t.c)); }); im.frustumCulled = false; im.receiveShadow = n === 0; im.castShadow = n === 0 && !!shadow; im.customDepthMaterial = d; im.visible = false; g.add(im); return im; }); S.group.add(g); S.lods.push({ g, M: Mx, D: dist, x, y: y + 40 * (shadow ? 1 : 0), z, r, cur: -2 }); }
-  }
+  const plant = W.plant;
   async function grove(S) {
     const G = (x, z) => S.ground(x, z), tl = (W.trees || []).map((t) => Object.assign({ lx: t.x - S.x, lz: t.z - S.z, ly: t.y - S.y }, t));
     await LK.breathe(); const full = [0, 1, 2].map(model); await LK.breathe();
