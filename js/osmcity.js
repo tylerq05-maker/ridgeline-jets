@@ -177,6 +177,10 @@
       g.computeBoundingSphere(); return g;
     }
   }
+  /** A flat ring cut to a rectangle [x0, y0, x1, y1]. */
+  function clip(P, b) {
+    for (let k = 0; k < 4 && P.length; k++) { const ax = k & 1, lim = b[k], sg = k < 2 ? 1 : -1, Q = [], n = P.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = (P[i * 2 + ax] - lim) * sg, c = (P[j * 2 + ax] - lim) * sg; if (a >= 0) Q.push(P[i * 2], P[i * 2 + 1]); if (a < 0 !== c < 0) { const t = a / (a - c); Q.push(P[i * 2] + (P[j * 2] - P[i * 2]) * t, P[i * 2 + 1] + (P[j * 2 + 1] - P[i * 2 + 1]) * t); } } P = Q; } return P;
+  }
   OSM.Buf = Buf; OSM.geo = { hash, area2, inPoly, simplify, earcut, shrink };
 
   /* ======================= looks: facade families per city, district and height ======================= */
@@ -222,7 +226,7 @@
       return mix(r, 19, 44, 1, 18, 6, 14, 7, 14, 3, 10); } }
   };
   const MATSTYLE = (m, b, r) => m === 1 ? mix(r, 0, 60, 12, 26, 20, b.h > 120 ? 14 : 0) : m === 2 ? (b.h < 22 ? (r < 0.5 ? 2 : 6) : 1) : m === 3 ? (b.h > 100 ? 4 : r < 0.5 ? 16 : 1) : m === 4 ? mix(r, 7, 40, 18, 35, 3, 25) : m === 5 ? 3 : -1;
-  const MASON = [0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0]; OSM.MASON = MASON;
+  const MASON = [0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0]; OSM.MASON = MASON;
   const WOOD = [[0.42, 0.31, 0.21], [0.5, 0.44, 0.37], [0.36, 0.27, 0.19], [0.55, 0.5, 0.45]];
 
   /* ======================= a city ======================= */
@@ -233,7 +237,9 @@
    */
   OSM.city = function (id, data, opts) {
     const C = { id, data, opts, blocks: new Map(), tiles: new Map(), hash: new Map(), cells: new Map(), decks: [], look: null, job: null, ready: true, stats: { decoded: 0, buildings: 0, dropped: 0, built: 0, maxSliceMs: 0, tris: 0 } };
-    const M = data.meta, TILE = M.tile, U = data.U, I = data.I;
+    // opts.extra: tiles laid out by the game around the real map (js/cityedge.js), written in the same form
+    const X = opts.extra || null, M = X ? Object.assign({}, data.meta, { tiles: Object.assign({}, data.meta.tiles) }) : data.meta, TILE = M.tile, U = data.U, I = data.I;
+    if (X) { for (const [key, t] of X.tiles) { const e = M.tiles[key]; M.tiles[key] = e ? [e[0], e[1], e[2], e[3], e[4], e[5], Math.max(e[6], t.h)] : [0, 0, 0, 0, 0, 0, t.h]; } C.data = Object.assign({}, data, { meta: M }); }
     const look = LOOK[opts.look || id] || LOOK.nyc;
     const CELL = 32, hk = (i, j) => i * 73856093 ^ j * 19349663;
     const mat = (C.mat = opts.mat || OSM.facadeMat());
@@ -273,15 +279,7 @@
         cx /= n; cz /= n;
         const b = { P, cx, cz, x0, x1, z0, z1, h, mh, roof: meta & 7, mat: (meta >> 3) & 7, kind: (meta >> 6) & 15, part: !!(meta & 1024), est: !!(meta & 4096),
           lv: lvrh & 255, rh: lvrh >> 8, col: col ? rgb565(col) : null, rcol: rcol ? rgb565(rcol) : null, area: Math.abs(area2(P)), seed: Math.floor(hash(ti * 7919 + k, tj * 104729 + 17) * 9973) };
-        // ground: the lowest corner (buildings step into slopes); too steep or under water → left out
-        let g0 = 1e9, g1 = -1e9;
-        for (let v = 0; v < n; v += Math.max(1, Math.floor(n / 6))) { const y = opts.ground(P[v * 2], P[v * 2 + 1]); if (y < g0) g0 = y; if (y > g1) g1 = y; }
-        { const y = opts.ground(cx, cz); if (y < g0) g0 = y; if (y > g1) g1 = y; }
-        b.base = g0;
-        if (!(g0 > -1e8) || g1 - g0 > (opts.steep || 30) || (opts.drop && opts.drop(b))) { C.stats.dropped++; continue; }
-        b.top = g0 + h;
-        styleOf(b);
-        T.B.push(b);
+        if (stand(b, opts.drop)) T.B.push(b);
         if ((k & 47) === 47) yield;
       }
       o = ent[2];
@@ -290,20 +288,23 @@
         const P = new Array(n * 2);
         for (let v = 0; v < n; v++) { const [x, z] = opts.toWorld(oe + I[o + v * 2] / 10, on + I[o + v * 2 + 1] / 10); P[v * 2] = x; P[v * 2 + 1] = z; }
         o += n * 2;
+        if (opts.dropRoad && opts.dropRoad(P)) continue;
         T.R.push({ P, cls: cw & 15, w: (cw >> 4) / 2 });
       }
       o = ent[4];
       for (let k = 0; k < ent[5]; k++) {
         const n = U[o], ty = U[o + 1]; o += 2;
-        const P = new Array(n * 2);
-        for (let v = 0; v < n; v++) { const [x, z] = opts.toWorld(oe + I[o + v * 2] / 10, on + I[o + v * 2 + 1] / 10); P[v * 2] = x; P[v * 2 + 1] = z; }
-        o += n * 2;
+        let P = new Array(n * 2);
+        if (opts.clip) { for (let v = 0; v < n; v++) { P[v * 2] = oe + I[o + v * 2] / 10; P[v * 2 + 1] = on + I[o + v * 2 + 1] / 10; } P = clip(P, opts.clip); } // bays and rivers end where the real map ends
+        if (P.length > 5) for (let v = 0; v < P.length / 2; v++) { const [x, z] = opts.clip ? opts.toWorld(P[v * 2], P[v * 2 + 1]) : opts.toWorld(oe + I[o + v * 2] / 10, on + I[o + v * 2 + 1] / 10); P[v * 2] = x; P[v * 2 + 1] = z; }
+        o += n * 2; if (P.length < 6) continue;
         let Q = P; for (let tol = 2; Q.length > 160 && tol < 64; tol *= 2) Q = simplify(P, tol); // keeps ear clipping cheap
         // parks and squares that run out over the game's water (piers, river parks) stay off it
         if (opts.water) { let wet = 0; const nq = Q.length / 2; for (let v = 0; v < nq; v++) if (opts.water(Q[v * 2], Q[v * 2 + 1])) wet++; if (wet > nq * 0.15) continue; }
         if (opts.skipArea) { let ax = 0, az = 0; for (let v = 0; v < Q.length; v += 2) { ax += Q[v]; az += Q[v + 1]; } if (opts.skipArea(ax * 2 / Q.length, az * 2 / Q.length)) continue; }
         T.A.push({ P: Q, ty });
       }
+      if (X) yield* X.fill(key, T, (b) => { if (!stand(b, opts.dropExtra)) return false; T.B.push(b); return true; });
       if (C.tiles.has(key)) return C.tiles.get(key); // decoded meanwhile by a collision query
       C.tiles.set(key, T);
       // collision hash, and the 160 m cells of the close-up layer
@@ -316,9 +317,16 @@
       C.stats.decoded++; C.stats.buildings += T.B.length;
       return T;
     }
+    /** Put a building on the ground: on its lowest corner (buildings step into slopes); too steep or under water → left out. */
+    function stand(b, drop) {
+      const P = b.P, n = P.length / 2; let g0 = opts.ground(b.cx, b.cz), g1 = g0;
+      for (let v = 0; v < n; v += Math.max(1, Math.floor(n / 6))) { const y = opts.ground(P[v * 2], P[v * 2 + 1]); if (y < g0) g0 = y; if (y > g1) g1 = y; }
+      b.base = g0; if (!(g0 > -1e8) || g1 - g0 > (opts.steep || 30) || (drop && drop(b))) { C.stats.dropped++; return false; }
+      b.top = g0 + b.h; styleOf(b); return true;
+    }
     function styleOf(b) {
       const r = hash(b.seed, 77), r2 = hash(b.seed, 91);
-      let s = MATSTYLE(b.mat, b, r);
+      let s = b.fs != null ? b.fs : MATSTYLE(b.mat, b, r);
       if (s < 0) s = look.pick(b, r, opts.zone ? opts.zone(b) : "");
       b.style = s;
       let fl = b.lv > 0 ? (b.h - b.rh - (s === 0 ? 0 : 4.6)) / Math.max(1, b.lv - (s === 0 ? 0 : 1)) : FLOOR[s];
@@ -523,7 +531,7 @@
     }
     function* buildFar(B) {
       const fb = Buf.take(B.x, B.z); let n = 0;
-      for (const tl of B.tiles) { yield* decodeGen(tl.key); for (const b of C.tiles.get(tl.key).B) { if (b.h < 12 || b.area < 110) continue; addBuilding(fb, b, true); if ((++n & 15) === 0) yield; } }
+      for (const tl of B.tiles) { yield* decodeGen(tl.key); for (const b of C.tiles.get(tl.key).B) { if ((b.h < 12 || b.area < 110) && !(b.edge && !b.kind && b.h > 8)) continue; addBuilding(fb, b, true); if ((++n & 15) === 0) yield; } }
       const g = yield* fb.geometryGen(); fb.free(); B.far = mesh(g, B.x, B.z, mat) || true; if (B.far !== true) B.far.userData.osm = { block: B.key, lod: 2 };
     }
     function* buildRoads(B) { const Ts = []; for (const tl of B.tiles) { yield* decodeGen(tl.key); Ts.push(C.tiles.get(tl.key)); } const g = yield* RJ.streets.far(C, Ts, B, opts); B.rf = mesh(g, B.x, B.z, RJ.streets.material(id), opts.nearLayer != null ? opts.nearLayer : 5) || true; if (B.rf !== true) B.rf.renderOrder = -1; }
@@ -618,6 +626,11 @@
         return true;
       };
     };
+    /** Built-up ground (streets, houses, squares): no wild grass grows here. */
+    C.paved = (x, z) => { const [e, n] = opts.toLocal(x, z), t = data.meta.tiles[Math.floor(e / TILE) + "," + Math.floor(n / TILE)]; return !!t && t[1] + t[3] > 5 || !!X && X.paved(x, z); };
+    if (!OSM.wild) { // the ground cover asks the world what grows at a place
+      const f0 = (OSM.wild = RJ.world.fields); RJ.world.fields = (x, z) => { const f = f0(x, z); if (f.urban < 0.3) for (const id in OSM.cities) if (OSM.cities[id].paved(x, z)) { f.urban = 0.5; break; } return f; };
+    }
     /** Build everything within range right now (route checks, screenshots, tests). */
     C.flush = function (cam, maxMs) {
       const t0 = performance.now(); let idle = 0;

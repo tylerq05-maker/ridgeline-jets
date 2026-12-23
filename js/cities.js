@@ -43,8 +43,9 @@
     const pl = O.placement(0, 0, ax, az, rot), lat0 = D.origin[0], lon0 = D.origin[1], mE = 111320 * Math.cos(lat0 * Math.PI / 180), mN = 110950;
     const R = Math.min(SPEC[id].R + D.extra, (T && T.outer ? T.outer * 0.85 : 1e9));
     const bb = O.DEF[id].bboxes[0], box = [(bb[1] - lon0) * mE, (bb[0] - lat0) * mN, (bb[3] - lon0) * mE, (bb[2] - lat0) * mN];
-    const inside = (x, z) => { if ((x - S.x) ** 2 + (z - S.z) ** 2 > R * R) return false; const [e, n] = pl.toLocal(x, z); return e > box[0] && e < box[2] && n > box[1] && n < box[3]; };
-    return { id, ax, az, rot, R, box, pl, in: inside };
+    const free = !!RJ.cityEdge; // the outskirts are map tiles as well (js/cityedge.js): the real map keeps its whole rectangle
+    const inside = (x, z) => { if (!free && (x - S.x) ** 2 + (z - S.z) ** 2 > R * R) return false; const [e, n] = pl.toLocal(x, z); return e > box[0] && e < box[2] && n > box[1] && n < box[3]; };
+    return { id, ax, az, rot, R: free ? 1e5 : R, box, pl, in: inside };
   };
   if (RJ.atlas && RJ.atlas.DEFS) for (const id in SPEC) if (!RJ.atlas.DEFS.some((d) => d.id === id)) RJ.atlas.DEFS.push({ id, name: SPEC[id].name, sub: SPEC[id].sub, icon: SPEC[id].icon, r: 6000, xp: SPEC[id].xp });
 
@@ -368,13 +369,24 @@
       }
     }
     const special = []; // park / plaza / parking blocks, filled after the towers
+    // the town around the real map: map tiles too (js/cityedge.js), so it has the same facades, streets, traffic and people
+    const toSP = (x, z) => { const dx = x - S.x, dz = z - S.z; return [dx * S.sx + dz * S.sz, dx * S.px + dz * S.pz]; };
+    const nearKeep = (x, z, m) => keep.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < kr + m), others = (x, z, d) => S.others && S.others.some((o) => o.city ? Math.hypot(o.x - x, o.z - z) < d : Math.hypot(o.x - x, o.z - z) < o.r + 2000);
+    const EDGE = OZ && RJ.cityEdge && T.metro ? (X.lm.edge = RJ.cityEdge(id, { c, toSP, OZ, g, street: T.street, aveEvery: T.aveEvery, coreR, MR, M: T.metroStyle, canyon: { s: cs, w: cw }, ground: groundAt, kindAt: (s, p, d) => edgeKind(s, p, d),
+      free: (s, p, x, z, rad) => {
+        const gy = groundAt(x, z); if (gy < 1.5 || riverAt(s, p) || inPort(s, p) || nearKeep(x, z, rad)) return false; const hp = peakH(x, z); if (hp > gy - 3 && hp > -1e9) return false;
+        if (!rad) { let lo = gy, hi = gy; for (const [a, b] of [[-40, -40], [40, -40], [40, 40], [-40, 40]]) { const y = groundAt(...c(s + a, p + b)); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo < 15 && !others(x, z, Math.hypot(s, p)) && !luSkip(x, z, true); }
+        return !nearHw(s, p, rad + 3) && !(Math.abs(s - cs) < cw / 2 + rad * 0.8 && Math.hypot(s, p) < T.outer && !T.slalomAt(s, p));
+      },
+      open: (s, p, x, z) => !riverAt(s, p) && !inPort(s, p) && !nearKeep(x, z, -10) && !(peakH(x, z) > groundAt(x, z) + 0.5) })) : null;
+    T.slalomAt = (s, p) => p > canyonEnd && p < canyonEnd + 250 + T.slalom.n * T.slalom.gap && Math.abs(Math.abs(s - cs) - cw * T.slalom.off) < 1 && Math.abs((p - canyonEnd - 250) / T.slalom.gap % 1) < 0.01;
     if (T.river) T.river.from = S.coast + 30; // the river runs out into the lake
     // the bridge / island / river lanes are kept open
     const riverAt = (s, p) => T.river && s < T.river.from + 50 && s > T.river.to && Math.abs(p - T.river.p) < T.river.width / 2 + 25;
     for (let i = -Math.ceil(T.outer / g); i <= T.outer / g; i++) for (let j = -Math.ceil(T.outer / g); j <= T.outer / g; j++) { yield;
       const bs = (i + 0.5) * g, bp = (j + 0.5) * g, bd = Math.hypot(bs, bp);
       if (bd > T.outer) continue;
-      const outer = bd > coreR - g;
+      const outer = bd > coreR - g; if (EDGE && outer && !OZ.in(...c(bs, bp))) continue;
       // outer districts thin out with distance; Dubai is sparse between its clusters
       if (outer && r() < RJ.smooth(coreR, T.outer, bd) * 0.75) continue;
       if (T.sparse && !outer && r() < T.sparse * RJ.smooth(800, 2600, bd)) continue;
@@ -382,6 +394,7 @@
         const [x, z] = c(bs, bp), gy = groundAt(x, z), pk = !outer && gy > 1.5 && Math.abs(bs - cs) > cw / 2 + g * 0.6 ? inPark(bs, bp) : null;
         const roll = r();
         if (pk || (!outer && gy > 1.5 && Math.abs(bs - cs) > cw / 2 + g && !riverAt(bs, bp) && !inPort(bs, bp) && roll < 0.075)) {
+          if (EDGE && EDGE.area(bs, bp, !pk && roll < 0.06 ? 4 : 1)) continue;
           special.push({ s: bs, p: bp, x, z, y: outer ? gy : S.elev, kind: pk ? "park" : roll < 0.035 ? "plaza" : roll < 0.06 ? "parking" : "park", big: !!pk });
           continue;
         }
@@ -410,6 +423,7 @@
         else if (T.bumps.some((b) => (s - b.s) ** 2 + (p - b.p) ** 2 < b.r * b.r * 1.4) && r() < (T.spikes || 0.07)) h = RJ.lerp(300, T.spikeMax || 560, Math.pow(r(), 0.8));
         const w = half * 2 * RJ.lerp(0.7, 0.95, r()), dd = half * 2 * RJ.lerp(0.7, 0.95, r());
         const tall = h > 160;
+        if (EDGE && !OZ.in(x, z)) { if (k > 1 || h > 55) EDGE.lot(s, p, tall ? Math.min(w, dd) * 0.95 : w, tall ? Math.min(w, dd) * 0.95 : dd, h); continue; }
         const base = (outer ? Math.min(gy, groundAt(x + half, z + half), groundAt(x - half, z - half)) : S.elev) - 1;
         lots.push({ s, p, x, z, y: base, w: tall ? Math.min(w, dd) * 0.95 : w, d: tall ? Math.min(w, dd) * 0.95 : dd, h, outer, gy, half });
       }
@@ -424,7 +438,16 @@
       for (const D of T.districts || []) { const q = Math.hypot(s - D.s, p - D.p) / D.r; if (q < 1) return { D, q }; }
       return { D: { kind: d < T.outer + 3500 ? "residential" : "suburb" }, q: 1 };
     };
-    if (T.metro) {
+    /** What a block of the outskirts is: quarters by district, green belts along a slow field, thinning out to the edge. */
+    const edgeKind = (s, p, d) => {
+      const { D, q } = districtAt(s, p, d), green = vn(s / 1700, p / 1700) * 0.65 + vn(s / 600, p / 600) * 0.35, lim = (M.green || 0.6) - RJ.smooth(T.outer, MR, d) * 0.26 + RJ.smooth(T.outer, coreR, d) * 0.12; let kind = D.kind;
+      if (Math.abs(s - cs) < cw / 2 + 25 && d < T.outer) return { kind: "park", q: 1, D: null };
+      if (!D.r) kind = vn(s / 900 + 40, p / 900 - 7) > 0.12 + 0.62 * RJ.smooth(coreR * 0.9, T.outer + 1800, d) ? "residential" : "suburb";
+      if (kind !== "cbd" && kind !== "newtown") { if (green > lim + 0.03) return null; if (green > lim) kind = "park"; }
+      return { kind, q, D };
+    };
+    if (EDGE) { yield* EDGE.plan(); metroCount.blocks = EDGE.count; }
+    if (T.metro && !EDGE) {
       const G2 = Math.max(96, g * 1.5), ST2 = 16, half2 = (G2 - ST2) / 2;
       for (let i = -Math.ceil(MR / G2); i <= MR / G2; i++) for (let j = -Math.ceil(MR / G2); j <= MR / G2; j++) { yield;
         const bs = (i + 0.5) * G2, bp = (j + 0.5) * G2, bd = Math.hypot(bs, bp);
@@ -521,7 +544,7 @@
         if (kind > 0.9 && L.half > 14) { K.tower(B, Object.assign(opts(L), { h: RJ.lerp(9, 14, r()), glass: false, st: 3, form: "box", w: L.half * 1.9, d: L.half * 1.6 }), r); continue; }
       }
       K.tower(B, opts(L), r);
-      if (inNeon(L.s, L.p) && L.h > 18 && L.h < 160 && r() < 0.6) for (let n = 0; n < 1 + Math.floor(r() * 2); n++) { yield;
+      if (!EDGE && inNeon(L.s, L.p) && L.h > 18 && L.h < 160 && r() < 0.6) for (let n = 0; n < 1 + Math.floor(r() * 2); n++) { yield;
         const f = Math.floor(r() * 4), nx = [1, -1, 0, 0][f], np = [0, 0, 1, -1][f];
         const ox = S.sx * nx + S.px * np, oz = S.sz * nx + S.pz * np, off = (nx ? L.w : L.d) / 2 + 0.7;
         const hh = RJ.lerp(8, 26, r()), y = L.y + RJ.lerp(8, Math.max(10, Math.min(L.h - hh - 2, 60)), r());
@@ -621,7 +644,7 @@
       B.seed = null; B.base = null;
     }
     // ---------- street trees along the avenues of the core ----------
-    if (RJ.settings.quality !== "low") {
+    if (RJ.settings.quality !== "low" && !EDGE) {
       const hTmp = K.grid(B), avR = Math.min(coreR, S.coast - 300) * 0.9, ae = T.aveEvery || 4;
       for (let i = -Math.floor(avR / g); i <= avR / g; i++) { yield;
         if (i % ae) continue;
@@ -645,7 +668,7 @@
       const p = canyonEnd + 250 + i * T.slalom.gap, side = i % 2 ? 1 : -1, s = cs + side * cw * T.slalom.off;
       const [x, z] = c(s, p), gy = groundAt(x, z); if (gy < 1.5) continue;
       const h = RJ.lerp(T.slalom.h[0], T.slalom.h[1], r());
-      K.tower(B, { x, z, y: gy - 1, w: T.slalom.w, d: T.slalom.w, h, ry: yaw, glassP: 1, P: Pal, form: i % 3 === 0 ? "cyl" : i % 3 === 1 ? "taper" : "setback", crown: 1 }, r);
+      if (!EDGE || !EDGE.lot(s, p, T.slalom.w, T.slalom.w, h, i % 3 === 0 ? 3 : i % 3 === 1 ? 2 : 4)) K.tower(B, { x, z, y: gy - 1, w: T.slalom.w, d: T.slalom.w, h, ry: yaw, glassP: 1, P: Pal, form: i % 3 === 0 ? "cyl" : i % 3 === 1 ? "taper" : "setback", crown: 1 }, r);
       slalom.push({ s, p, side, x, z, h, y: gy });
     }
     // hero towers
@@ -688,7 +711,7 @@
     // street-level traffic along the avenues of the core
     const stR = Math.min(coreR, S.coast - 250);
     for (let i = -Math.floor(stR / g); i <= stR / g; i++) { yield;
-      if (i % (T.aveEvery || 4)) continue;
+      if (EDGE || i % (T.aveEvery || 4)) continue;
       const v = i * g, L = Math.sqrt(Math.max(0, stR * stR - v * v)) * 0.95; if (L < 400) continue;
       for (const axis of [0, 1]) { yield;
         const [ax, az] = axis ? c(v, -L) : c(-L, v), [bx, bz] = axis ? c(v, L) : c(L, v);
@@ -780,7 +803,7 @@
     if (B2 && !RJ.osm.ready(id)) { zoneFb.meshes = yield* K.meshesSteps(B2, grp, Pal); zoneFb.grid = K.grid(B2); meshes.push(...zoneFb.meshes); }
     X.lm.osmZone = OZ; X.lm.zoneFb = zoneFb; X.lm.cityMeshes = meshes;
     const far = yield* K.farSkylineSteps(B, W.scene, W.BACK);
-    const streets = K.streets(grp, S, { osm: OZ, R: stR, block: g, aveEvery: T.aveEvery || 4, street: T.street, lamp: id === "dubai" ? 0xffc870 : id === "tokyo" || id === "hk" ? 0xfff0e0 : 0xffb066 });
+    const streets = EDGE ? { visible: false } : K.streets(grp, S, { osm: OZ, R: stR, block: g, aveEvery: T.aveEvery || 4, street: T.street, lamp: id === "dubai" ? 0xffc870 : id === "tokyo" || id === "hk" ? 0xfff0e0 : 0xffb066 });
     for (const hw of hws) for (const hp of hw.paths) { yield; hp.lanes = [2.6, 6.2, 9.4]; hp.speed = [22, 30]; }
     const traffic = K.traffic(grp, paths, { cars: 1100, leftHand: id === "tokyo" || id === "hk", density: (P, d) => P.prof ? 0.8 : 0.55 + 0.3 * Math.random() * 0 });
     const nn = K.neon(grp, neon);
@@ -984,22 +1007,22 @@
       const inRect = (x, z) => rects.some((q) => { const dx = x - q.x, dz = z - q.z, u = dx * q.ux + dz * q.uz, v = -dx * q.uz + dz * q.ux; return Math.abs(u) < q.hl + 8 && Math.abs(v) < q.hw + 8 && q.top > 3; });
       // terrain only: W.ground also asks every landmark (this city included) for its height, which would recurse
       const tg = (x, z) => (RJ.living && RJ.living.blocked && RJ.living.blocked(x, z) ? -5 : W.gen.height(x, z));
-      const attach = (data) => {
+      const attach = (data, bare) => {
         if (lm.osm || (CI.built[id] && CI.built[id] !== lm)) return;
         lm.osm = RJ.osm.city(id, data, {
-          toWorld: OZ.pl.toWorld, toLocal: OZ.pl.toLocal, ground: tg, water: (x, z) => tg(x, z) < 0.6, group: grp, look: id, nearLayer: 5, steep: 22, arena: lm.arena,
+          toWorld: OZ.pl.toWorld, toLocal: OZ.pl.toLocal, ground: tg, water: (x, z) => tg(x, z) < 0.6, group: grp, look: id, nearLayer: 5, steep: 22, arena: lm.arena, extra: lm.edge || null, clip: lm.edge ? [OZ.box[0] - 4, OZ.box[1] - 4, OZ.box[2] + 4, OZ.box[3] + 4] : null, dropExtra: (b) => inRect(b.cx, b.cz) || (lm.solids.length > 0 && RJ.cityKit.inSolids(lm.solids, { x: b.cx, y: b.base + 6, z: b.cz })),
           // the real buildings stay off the game's water, its hills, the landmarks (their own models) and the viaducts
           drop: (b) => !OZ.in(b.cx, b.cz) || tg(b.cx, b.cz) < 1.2 || keep.some(([kx, kz, kr]) => Math.hypot(kx - b.cx, kz - b.cz) < kr + 15) || inRect(b.cx, b.cz) ||
             (peaks.length > 0 && peakH(b.cx, b.cz) > b.base + 2) || (lm.solids.length > 0 && RJ.cityKit.inSolids(lm.solids, { x: b.cx, y: b.base + 6, z: b.cz }))
         });
         lm.osm.farSkyline(W.BACK, W.farMat, null);
-        const zf = lm.zoneFb; // retire the procedural stand-in
+        const zf = lm.zoneFb; if (bare) return; // retire the procedural stand-in
         for (const m of zf.meshes) { grp.remove(m); m.geometry.dispose(); const i = lm.cityMeshes.indexOf(m); if (i >= 0) lm.cityMeshes.splice(i, 1); }
         zf.meshes = []; zf.grid = null;
         // the race gates are lifted clear of the real buildings when a race first asks for them (CI.route)
         if (lm.route) lm.liftRoute = () => RJ.cityKit.clearRoute(lm.route, (x, z) => Math.max(city.heightAt(x, z), lm.osm.heightAt(x, z, true), peaks.length ? peakH(x, z) : -Infinity, groundAt(x, z)), 45);
       };
-      if (RJ.osm.ready(id)) attach(RJ.osm.files[id]); else RJ.osm.load(id).then(attach).catch(() => {});
+      if (RJ.osm.ready(id)) attach(RJ.osm.files[id]); else RJ.osm.load(id).then((d) => attach(d), () => { if (lm.edge) attach({ meta: { tile: 500, tiles: {} }, U: new Uint16Array(0), I: new Int16Array(0) }, true); });
     }
     lm.heightAt = (x, z) => {
       if (Math.abs(x - S.x) > 45000 || Math.abs(z - S.z) > 45000) return -Infinity;
