@@ -131,7 +131,9 @@
   }
   /* ---- every frame ---- */
   const loc = [0, 0, 0], t2 = [0, 0]; let mt = 0, was = false, shY = 0;
-  function tick(Z, dt, cam, d, grp) {
+  let hdT = 0; /** Detailed people further off than a few hundred metres are left out: the self-walking crowd of two triangles each carries the picture there. */
+  function thin(Z, dt) { hdT -= dt; if (hdT > 0) return; hdT = 0.4; const c = PK.cam, R = [130, 190, 420, 700][LK.q()] * clamp(62 / ((RJ.camera && RJ.camera.fov) || 62), 1, 3), R2 = R * R; let ch = false; for (const p of Z.people) { if (p.vip) continue; const x = p.x - c.x, y = p.y - c.y, z = p.z - c.z, far = x * x + y * y + z * z > R2 * (p.pkFar ? 0.92 : 1); if (far === !!p.pkFar) continue; if (far && p.hide) continue; p.pkFar = far; p.hide = far; ch = true; } if (ch) LK.people.changed = true; }
+  function tick(Z, dt, cam, d, grp) { thin(Z, dt);
     const t = PK.rideTime(), g = RJ.game && RJ.game.mode, pl = g && g.player && g.player.state === "flying" ? g.player : null; const p = pl ? pl.pos : cam.position; PK.toLocal(p.x, p.z, t2); loc[0] = t2[0]; loc[1] = p.y - EL; loc[2] = t2[1]; const l = loc;
     // marchers walk with the parade
     if (d < 1200 && LF.march) { const s = PR.pos(t), mv = PR.moving(t); for (const e of LF.march) { const a = (s - e.i * PR.gap + e.d) / PR.R, r = PR.R + e.x; if (e.p.d < 700 || (mt & 7) === (e.i & 7)) LK.people.ride(e.p, Math.sin(a) * r, e.y || 0, Math.cos(a) * r, a + PI / 2 + (e.up ? (e.x > 0 ? -1 : 1) * PI / 2 : 0)); if (e.band && mv !== was) e.p.do(mv ? "walk" : "play"); } was = mv; mt++; }

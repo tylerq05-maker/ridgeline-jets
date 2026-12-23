@@ -267,6 +267,11 @@
   const nextFrame = () => new Promise((r) => { let done = false; const f = () => { if (!done) { done = true; r(); } }; if (PK.urgent) setTimeout(f, 0); else { requestAnimationFrame(f); setTimeout(f, 60); } });
   let sliceT = 0; /** Give the frame back when this slice has run long enough. */
   PK.breathe = async () => { if (performance.now() - sliceT > (PK.urgent ? 60 : 6)) { PK.busy = Math.max(PK.busy || 0, performance.now() - sliceT); await nextFrame(); sliceT = performance.now(); } };
+  /** Wide triangles first, slivers thinner than a hand's breadth on the screen of a distant viewer last: far cells draw only the first part. Returns its length. */
+  function bigFirst(g) {
+    const p = g.attributes.position.array, I = g.index.array, n = I.length, a = [], b = []; for (let i = 0; i < n; i += 3) { const A = I[i] * 3, B2 = I[i + 1] * 3, C = I[i + 2] * 3, ux = p[B2] - p[A], uy = p[B2 + 1] - p[A + 1], uz = p[B2 + 2] - p[A + 2], vx = p[C] - p[A], vy = p[C + 1] - p[A + 1], vz = p[C + 2] - p[A + 2], wx = vx - ux, wy = vy - uy, wz = vz - uz, x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, m = Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, wx * wx + wy * wy + wz * wz); (x * x + y * y + z * z > 0.4 * m ? a : b).push(I[i], I[i + 1], I[i + 2]); }
+    I.set(a, 0); I.set(b, a.length); g.index.needsUpdate = true; return a.length;
+  }
   PK.root = () => root; PK.far = () => farG; PK.meshOf = (b, name, o) => { o = o || {}; const g = b.isBufferGeometry ? b : b.geo(), m = o.n ? new THREE.InstancedMesh(g, o.mat || PK.mat(), o.n) : new THREE.Mesh(g, o.mat || PK.mat()); m.name = "starwick:" + name; m.castShadow = m.receiveShadow = false; if (o.n) { m.frustumCulled = false; m.userData.full = o.n; } if (o.layer) m.layers.set(o.layer); return m; };
   const step = () => (RJ.gfxPreset ? RJ.gfxPreset() : RJ.settings.quality); PK.step = step;
   /** Density by graphics preset. */
@@ -276,7 +281,7 @@
     CELLS.clear(); LP.length = SPL.length = SOL.length = PK.dyn.length = 0; HG.clear(); PK.tm = {};
     let trs = 0; PK.partTris = {}; for (const p of PK.parts) if (p.build) { const a = performance.now(); await p.build(root); PK.tm[p.name] = Math.round(performance.now() - a); let q = 0; for (const c of CELLS.values()) q += c.b[0].m / 3; PK.partTris[p.name] = Math.round(q - trs); trs = q; await PK.breathe(); }
     if (PK.plantPart) { const a = performance.now(); await PK.plantPart.build(root); PK.tm.planting = Math.round(performance.now() - a); }
-    for (const c of CELLS.values()) { for (const l of [0, 1]) if (c.b[l].m) { const g = c.b[l].geo(), m = PK.meshOf(g, (l ? "near " : "cell ") + c.i + "," + c.j, { layer: l ? 5 : 0 }); root.add(m); if (l) c.near = m; else c.mesh = m; c.r = Math.max(c.r || 0, g.boundingSphere.radius); await PK.breathe(); } c.b = null; cells.push(c); }
+    for (const c of CELLS.values()) { for (const l of [0, 1]) if (c.b[l].m) { const g = c.b[l].geo(), m = PK.meshOf(g, (l ? "near " : "cell ") + c.i + "," + c.j, { layer: l ? 5 : 0 }); root.add(m); if (l) c.near = m; else { c.mesh = m; c.big = bigFirst(g); } c.r = Math.max(c.r || 0, g.boundingSphere.radius); await PK.breathe(); } c.b = null; cells.push(c); }
     lightMap(); await PK.breathe(); const t = new THREE.CanvasTexture(atlas().canvas); t.anisotropy = RJ.aniso ? Math.min(4, RJ.aniso()) : 4; U.uAt.value = t; PK.ptMat = PK.pointMat(); PK.lampObj = PK.points(LP, PK.ptMat, PK.Q().lamps); PK.lampObj.name = "starwick:lamps"; PK.lampObj.frustumCulled = false; root.add(PK.lampObj);
     for (const p of PK.parts) if (p.after) { await p.after(root); await PK.breathe(); }
     root.updateMatrixWorld(true); root.traverse((o) => { o.matrixAutoUpdate = !!o.userData.moves; }); lm.buildMs = Math.round(performance.now() - t0); let tr = 0, dr = 0; root.traverse((o) => { if (o.isMesh) { dr++; tr += o.geometry.index.count / 3 * (o.isInstancedMesh ? o.count : 1); } }); lm.tris = Math.round(tr); lm.draws = dr;
@@ -304,7 +309,7 @@
     const camFar = W.camera ? W.camera.far : W.viewRange, near = lm.state === 2 && d < Math.min(9500, camFar * 0.84 - 700) + (lm.nearVis ? 200 : 0); lm.nearVis = near; light(); if (root) root.visible = near;
     PK.toLocal(cam.position.x, cam.position.z, loc); cl.set(loc[0], cam.position.y - E, loc[1]);
     farG.visible = !near && d < 165000; if (farG.visible) { const L = d + R0 > camFar * 0.9 ? W.BACK : 0; if (farG.userData.L !== L) { farG.userData.L = L; farG.traverse((o) => o.layers.set(L)); } haze(cam, d); }
-    if (near) { const q = PK.Q(), z = clamp(62 / (cam.fov || 62), 0.8, 3); PK.nearD = q.near * z; for (const c of cells) { const dx = cl.x - c.x, dz = cl.z - c.z, dd = Math.hypot(dx, dz, cl.y); c.d = dd; if (c.near) c.near.visible = dd - c.r * 0.6 < PK.nearD; } PK.shadow(); PK.ptMat.uniforms.uPx.value = innerHeight * 0.85 * z; }
+    if (near) { const q = PK.Q(), z = clamp(62 / (cam.fov || 62), 0.8, 3); PK.nearD = q.near * z; for (const c of cells) { const dx = cl.x - c.x, dz = cl.z - c.z, dd = Math.hypot(dx, dz, cl.y); c.d = dd; if (c.near) c.near.visible = dd - c.r * 0.6 < PK.nearD; if (c.mesh) { const n = dd - c.r > PK.nearD * 1.05 ? c.big : Infinity; if (n !== c.rg) { c.rg = n; c.mesh.geometry.setDrawRange(0, n); } } } PK.shadow(); PK.ptMat.uniforms.uPx.value = innerHeight * 0.85 * z; }
     for (const p of PK.parts) if (p.update) p.update(dt, cam, near, d);
     if (d < 7000 && !lm.shown && RJ.game && RJ.game.mode && RJ.ui && RJ.ui.flash) { lm.shown = true; RJ.ui.flash("STARWICK", "The island where a star fell", 4); } else if (d > 14000) lm.shown = false;
   }

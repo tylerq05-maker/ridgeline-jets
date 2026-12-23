@@ -64,7 +64,7 @@
   const regions = () => {
     if (RJ.modes && RJ.modes.REGIONS && !RJ.modes.REGIONS.some((r) => r.id === "starwick")) RJ.modes.REGIONS.push({ id: "starwick", name: "Starwick (theme park)" });
     if (RJ.world && RJ.world.findRegion && !RJ.world.findRegion.starwick) { const f0 = RJ.world.findRegion; RJ.world.findRegion = function (id) { if (id === "starwick") return (RJ.park && RJ.park.spawn && RJ.park.spawn()) || f0.call(this, "ocean"); return f0.apply(this, arguments); }; RJ.world.findRegion.starwick = true; }
-    if (RJ.village && RJ.village.preload && !RJ.village.starwick) { const p0 = RJ.village.preload; RJ.village.starwick = true; RJ.village.preload = function (x, z) { return Promise.all([p0.apply(this, arguments), RJ.park && RJ.park.preload ? RJ.park.preload(x, z) : null]); }; }
+    if (RJ.village && RJ.village.preload && !RJ.village.starwick) { const p0 = RJ.village.preload; RJ.village.starwick = true; RJ.village.preload = function (x, z) { const el = document.getElementById("load-text"); if (el && RJ.park && RJ.park.site && Math.hypot(x - X0, z - Z0) < 16000) el.textContent = "Opening the gates of Starwick…"; return Promise.all([p0.apply(this, arguments), RJ.park && RJ.park.preload ? RJ.park.preload(x, z) : null]); }; }
   };
   if (document.readyState === "complete") regions(); else document.addEventListener("DOMContentLoaded", regions);
 })(window.RJ);
