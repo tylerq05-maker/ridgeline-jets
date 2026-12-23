@@ -1787,6 +1787,9 @@
         "attribute vec3 offset; attribute vec4 info; attribute vec3 local;",
         "uniform vec3 camPos; uniform float field; uniform vec2 wind; uniform vec3 sunDir; uniform vec4 holes[2];",
         "varying vec2 vUv; varying float vShade; varying float vAlpha; varying vec3 vSunQ; varying float vSide;",
+        "#ifdef MIST",
+        "varying float vClear;",
+        "#endif",
         "#include <fog_pars_vertex>",
         "#ifdef ATLAS",
         "varying vec4 vCell; varying float vTop; varying vec3 vL; varying vec3 vFa; varying vec3 vFb; uniform float split; uniform vec3 fogColor; uniform vec3 fogSunDir; uniform vec3 fogSunCol; uniform vec4 fogParams;",
@@ -1831,7 +1834,12 @@
         "  vUv = uv;",
         "  vec3 sv = normalize((viewMatrix * vec4(sunDir, 0.0)).xyz);",
         "  vSunQ = vec3(sv.x * cs + sv.y * sn, -sv.x * sn + sv.y * cs, sv.z);",
+        // mist: local.x = height of its middle above the ground; it thins out towards the ground instead of being cut off by it
+        "#ifdef MIST",
+        "  vClear = local.x + q.y * s; vSide = normalize(sunDir).y * 0.5 + 0.5;",
+        "#else",
         "  vSide = dot(normalize(local + vec3(0.0, 0.001, 0.0)), normalize(sunDir)) * 0.5 + 0.5;",
+        "#endif",
         "  vShade = info.z;",
         "  float d = -mvPosition.z;",
         "  float a = info.w * smoothstep(s * 0.08, s * 0.75, d);",
@@ -1843,6 +1851,9 @@
       fragmentShader: [
         "uniform sampler2D map; uniform vec3 lit; uniform vec3 shade; uniform vec3 ambTop; uniform float shadowPass;",
         "varying vec2 vUv; varying float vShade; varying float vAlpha; varying vec3 vSunQ; varying float vSide;",
+        "#ifdef MIST",
+        "varying float vClear;",
+        "#endif",
         "#include <fog_pars_fragment>",
         "#ifdef ATLAS",
         "varying vec4 vCell; varying float vTop; varying vec3 vL; varying vec3 vFa; varying vec3 vFb; uniform sampler2D atlas;",
@@ -1861,6 +1872,9 @@
         "  vec2 q = vUv * 2.0 - 1.0; float r2 = dot(q, q);",
         "  vec4 t = texture2D(map, vUv);",
         "  float a = t.a * vAlpha;",
+        "#ifdef MIST",
+        "  a *= smoothstep(5.0, 110.0, vClear);",
+        "#endif",
         "  if (a < 0.006) discard;",
         "  vec3 n = normalize(vec3(q, sqrt(max(1.0 - r2, 0.0)) * 1.1 + 0.15));",
         "  float diff = clamp(dot(n, vSunQ) * 0.6 + 0.4, 0.0, 1.0);",
@@ -1903,7 +1917,7 @@
       const c = new THREE.Mesh(W.cloudCoreGeo, m); c.frustumCulled = false; c.renderOrder = -8; c.layers.mask = host.layers.mask; c.name = "cloud-cores"; host.add(c);
     }
     // valley mist: low clouds placed in real valleys around the camera
-    W.mistMat = makeCloudMaterial(tex, false);
+    W.mistMat = makeCloudMaterial(tex, false); W.mistMat.defines.MIST = "";
     W.mistGeo = quadInstGeo();
     W.mist = new THREE.Mesh(W.mistGeo, W.mistMat);
     W.mist.frustumCulled = false; W.mist.renderOrder = 4;
@@ -2024,25 +2038,28 @@
   function updateMist(cam) {
     const M = W.mistN;
     if (!M) return;
-    const attr = W.mistGeo.getAttribute("offset"), a = attr.array;
+    const attr = W.mistGeo.getAttribute("offset"), a = attr.array, loc = W.mistGeo.getAttribute("local"), fields = RJ.airports ? RJ.airports.all() : [];
+    // no mist over an airfield or its approaches: the cards would hang in front of the runway
+    const nearField = (x, z) => { for (const f of fields) { const r = (f.R || 0) + 2600; if ((x - f.x) * (x - f.x) + (z - f.z) * (z - f.z) < r * r) return true; } return false; };
     let changed = 0;
     for (let i = 0; i < M && changed < 6; i++) {
       const dx = a[i * 3] + W.windOff.x - cam.position.x, dz = a[i * 3 + 2] + W.windOff.y - cam.position.z;
-      if (W.mistLive[i] && dx * dx + dz * dz < 7500 * 7500) continue;
+      if (W.mistLive[i] && dx * dx + dz * dz < 7500 * 7500 && !nearField(a[i * 3] + W.windOff.x, a[i * 3 + 2] + W.windOff.y)) continue;
       // respawn into a valley near the camera
       W.mistLive[i] = 0;
       for (let tries = 0; tries < 6; tries++) {
         const ang = Math.random() * 6.28, r = 1200 + Math.random() * 6000;
         const x = cam.position.x + Math.cos(ang) * r, z = cam.position.z + Math.sin(ang) * r;
         const f = gen.fields(x, z);
-        if (f.land < 0.9 || f.canyon < 0.45 || (f.mtn < 0.25 && f.forest < 0.35)) continue;
-        a[i * 3] = x - W.windOff.x; a[i * 3 + 1] = Math.max(f.h, 0) + 70 + Math.random() * 170; a[i * 3 + 2] = z - W.windOff.y;
+        if (f.land < 0.9 || f.canyon < 0.45 || (f.mtn < 0.25 && f.forest < 0.35) || nearField(x, z)) continue;
+        const up = 70 + Math.random() * 170;
+        a[i * 3] = x - W.windOff.x; a[i * 3 + 1] = Math.max(f.h, 0) + up; loc.array[i * 3] = up; a[i * 3 + 2] = z - W.windOff.y;
         W.mistLive[i] = 1; break;
       }
       if (!W.mistLive[i]) a[i * 3 + 1] = -99999;
       changed++;
     }
-    if (changed) attr.needsUpdate = true;
+    if (changed) attr.needsUpdate = loc.needsUpdate = true;
   }
 
   const wrapD = (d) => ((d % W.FIELD) + W.FIELD * 1.5) % W.FIELD - W.FIELD * 0.5;
