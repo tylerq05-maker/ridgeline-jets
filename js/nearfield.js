@@ -13,7 +13,7 @@
   // terrain generator fields, cached per tile (they are the slow part)
   const tiles = new Map();
   function tile(x, z, T) {
-    const tx = Math.floor(x / T), tz = Math.floor(z / T), k = tx * 100003 + tz;
+    const tx = Math.floor(x / T), tz = Math.floor(z / T), k = (tx * 100003 + tz) * 2 + (T > 60 ? 1 : 0); // grass and boulders use different tile sizes: never each other's answers
     let t = tiles.get(k);
     if (!t) {
       if (tiles.size > 6000) tiles.clear();

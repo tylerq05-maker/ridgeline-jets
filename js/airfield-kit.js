@@ -257,6 +257,9 @@
     m.reset = () => { m.go = false; m.d = 0; m.v = 0; m.bank = 0; m.pt = 0; m.stop = null; m.t = T[o.type]; if (m.fl) m.fl.hide = true; const q = o.yaw; pose(0); if (q != null) m.yaw = q; }; m.reset(); return m;
   };
 
+  /** Low and Medium draw parked aircraft and ramp vehicles in their simple shape from closer by. */
+  AF.tune = function () { const k = [0.45, 0.6, 1, 1][LK.q()]; for (const id in M.types) { const t = M.types[id]; if (!/^(jet|liner|freighter|sandlifter|waterbomber|bush|float|bowser|tug|crash|gpu|bombcart|bagtrain)/.test(id)) continue; if (t.far0 == null) t.far0 = t.far; t.far = t.far0 * k; } };
+
   /** Call last: from afar, neighbouring buildings, paving and paint of the same detail level are drawn as one object (cells of `cell` metres).
    *  A cell shows its joined picture only while all its members are at that level; otherwise each one shows itself as before. */
   AF.batch = function (S, cell) {
