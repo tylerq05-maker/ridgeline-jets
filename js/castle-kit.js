@@ -202,6 +202,18 @@
     return [_c.r, _c.g, _c.b];
   }
 
+  /* geometry buffers: growable typed arrays (far less garbage than plain arrays, so no collector pauses later) */
+  function newBuf(mat) { return { mat, p: new Float32Array(3072), n: new Float32Array(3072), c: new Float32Array(3072), nv: 0, i: new Uint32Array(3072), ni: 0, f: null, fn: null }; }
+  function vtx(b, x, y, z, nx, ny, nz, c) {
+    if (b.nv * 3 + 3 > b.p.length) for (const key of ["p", "n", "c", "f", "fn"]) if (b[key]) { const a = new Float32Array(b[key].length * 2); a.set(b[key]); b[key] = a; }
+    const o = b.nv * 3;
+    b.p[o] = x; b.p[o + 1] = y; b.p[o + 2] = z; b.n[o] = nx; b.n[o + 1] = ny; b.n[o + 2] = nz; b.c[o] = c[0]; b.c[o + 1] = c[1]; b.c[o + 2] = c[2];
+    return b.nv++;
+  }
+  function tri(b, a, c, d) {
+    if (b.ni + 3 > b.i.length) { const x = new Uint32Array(b.i.length * 2); x.set(b.i); b.i = x; }
+    b.i[b.ni++] = a; b.i[b.ni++] = c; b.i[b.ni++] = d;
+  }
   K.create = function (opts) {
     const lod = opts.lod || 0, far = lod >= 2;
     const rnd = RJ.world.gen.mulberry32(opts.seed >>> 0); // the design's own stream: identical at every level of detail
@@ -216,7 +228,7 @@
     const bucket = (mat, x, z) => {
       const key = far ? mat : mat + "|" + Math.floor(x / CELL) + "," + Math.floor(z / CELL);
       let b = buckets.get(key);
-      if (!b) { b = { mat, p: [], n: [], c: [], i: [], f: null, fn: null }; buckets.set(key, b); }
+      if (!b) { b = newBuf(mat); buckets.set(key, b); }
       return b;
     };
     k.rand = (a, b) => a + (b - a) * rnd();
@@ -233,9 +245,9 @@
       let ny = (b1[2] - a[2]) * (c1[0] - a[0]) - (b1[0] - a[0]) * (c1[2] - a[2]);
       let nz = (b1[0] - a[0]) * (c1[1] - a[1]) - (b1[1] - a[1]) * (c1[0] - a[0]);
       const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
-      const v0 = b.p.length / 3;
-      for (const p of pts) { b.p.push(p[0], p[1], p[2]); b.n.push(nx, ny, nz); b.c.push(c[0], c[1], c[2]); }
-      for (let i = 1; i < pts.length - 1; i++) b.i.push(v0, v0 + i, v0 + i + 1);
+      const v0 = b.nv;
+      for (const p of pts) vtx(b, p[0], p[1], p[2], nx, ny, nz, c);
+      for (let i = 1; i < pts.length - 1; i++) tri(b, v0, v0 + i, v0 + i + 1);
     }
     k.face = (pts, mat) => { const b = bucket(mat || k.mat, pts[0][0], pts[0][2]); face(b, pts, col(k.color, k.jit, drnd)); };
     const rotP = (cx, cz, rot) => { const c = Math.cos(rot), s = Math.sin(rot); return (u, v) => [cx + u * c + v * s, cz - u * s + v * c]; };
@@ -257,13 +269,13 @@
         if (r0 <= 0 && r1 <= 0) continue;
         if (smooth) {
           const dr = r1 - r0, dy = y1b - y1a, L = Math.hypot(dr, dy) || 1, nr = dy / L, ny = -dr / L;
-          const v0 = b.p.length / 3;
+          const v0 = b.nv;
           for (let kk = 0; kk <= sides; kk++) {
             const a = rot + (kk / sides) * TAU, ca = Math.cos(a), sa = Math.sin(a);
             let nx = ca * nr / sx, nz = sa * nr / sz; const nl = Math.hypot(nx, ny, nz) || 1;
-            for (const [r, y] of [[r0, y1a], [r1, y1b]]) { const p = P(r, a, y); b.p.push(p[0], p[1], p[2]); b.n.push(nx / nl, ny / nl, nz / nl); b.c.push(c[0], c[1], c[2]); }
+            for (const [r, y] of [[r0, y1a], [r1, y1b]]) { const p = P(r, a, y); vtx(b, p[0], p[1], p[2], nx / nl, ny / nl, nz / nl, c); }
           }
-          for (let kk = 0; kk < sides; kk++) { const a0 = v0 + kk * 2, a1 = a0 + 2; b.i.push(a0, a0 + 1, a1 + 1, a0, a1 + 1, a1); }
+          for (let kk = 0; kk < sides; kk++) { const a0 = v0 + kk * 2, a1 = a0 + 2; tri(b, a0, a0 + 1, a1 + 1); tri(b, a0, a1 + 1, a1); }
         } else {
           for (let kk = 0; kk < sides; kk++) {
             const a0 = rot + (kk / sides) * TAU, a1 = rot + ((kk + 1) / sides) * TAU;
@@ -317,9 +329,9 @@
       if (g.index) g = g.toNonIndexed();
       g.applyMatrix4(m4); if (o.flat !== false) g.computeVertexNormals();
       const P = g.attributes.position.array, N = g.attributes.normal.array, e = new THREE.Vector3().setFromMatrixPosition(m4);
-      const b = bucket(o.mat || k.mat, e.x, e.z), c = col(o.color != null ? o.color : k.color, k.jit, drnd), v0 = b.p.length / 3;
-      for (let i = 0; i < P.length; i += 3) { b.p.push(P[i], P[i + 1], P[i + 2]); b.n.push(N[i], N[i + 1], N[i + 2]); b.c.push(c[0], c[1], c[2]); }
-      for (let i = 0; i < P.length / 3; i++) b.i.push(v0 + i);
+      const b = bucket(o.mat || k.mat, e.x, e.z), c = col(o.color != null ? o.color : k.color, k.jit, drnd), v0 = b.nv;
+      for (let i = 0; i < P.length; i += 3) vtx(b, P[i], P[i + 1], P[i + 2], N[i], N[i + 1], N[i + 2], c);
+      for (let i = 0; i < P.length / 3; i += 3) tri(b, v0 + i, v0 + i + 1, v0 + i + 2);
       g.dispose();
     };
     /** Courtyard / terrace floor: a flat disc or polygon at y (collision included). */
@@ -340,20 +352,20 @@
     /** Hanging banner on a wall: top at y, outward yaw rot. */
     k.banner = (x, y, z, w, h, rot, color) => { if (!far) cloth(x, y, z, w, h, rot, color, 0, w * 0.05); };
     function cloth(x, y, z, w, h, rot, color, isFlag, amp) {
-      const b = bucket("flag", x, z); if (!b.f) { b.f = []; b.fn = []; }
+      const b = bucket("flag", x, z); if (!b.f) { b.f = new Float32Array(b.p.length); b.fn = new Float32Array(b.p.length); }
       const c = col(color, 0.05, drnd), NU = 8, NV = 3, ca = Math.cos(rot), sa = Math.sin(rot), ph = drnd() * 6;
       // flag: cloth runs along the rotated x axis from the pole; banner: hangs down from y, facing the rotated +z
       const nx = sa, nz = ca;
-      const v0 = b.p.length / 3;
+      const v0 = b.nv;
       for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
         const u = i / NU, v = j / NV;
         let px, py, pz, fu;
         if (isFlag) { px = x + ca * u * w; pz = z - sa * u * w; py = y - v * h; fu = u; }
         else { px = x + ca * (u - 0.5) * w; pz = z - sa * (u - 0.5) * w; py = y - v * h; fu = v; }
-        b.p.push(px, py, pz); b.n.push(nx, 0, nz); b.c.push(c[0], c[1], c[2]);
-        b.f.push(fu, ph + u * 0.5, amp); b.fn.push(nx, 0, nz);
+        const vi = vtx(b, px, py, pz, nx, 0, nz, c);
+        b.f[vi * 3] = fu; b.f[vi * 3 + 1] = ph + u * 0.5; b.f[vi * 3 + 2] = amp; b.fn[vi * 3] = nx; b.fn[vi * 3 + 2] = nz;
       }
-      for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = v0 + j * (NU + 1) + i; b.i.push(a, a + NU + 1, a + 1, a + 1, a + NU + 1, a + NU + 2); }
+      for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = v0 + j * (NU + 1) + i; tri(b, a, a + NU + 1, a + 1); tri(b, a + 1, a + NU + 1, a + NU + 2); }
     }
 
     /* ---- composite parts ---- */
@@ -555,9 +567,9 @@
       if (far) out.farMats.push(farBase, farGlow);
       const L = new THREE.Vector3(0.45, 0.8, 0.38).normalize();
       for (const b of buckets.values()) {
-        if (!b.i.length) continue;
-        const nv = b.p.length / 3, g = new THREE.BufferGeometry();
-        const pos = new Float32Array(b.p), nor = new Float32Array(b.n), cl = new Float32Array(b.c);
+        if (!b.ni) continue;
+        const nv = b.nv, g = new THREE.BufferGeometry();
+        const pos = b.p.slice(0, nv * 3), nor = b.n.slice(0, nv * 3), cl = b.c.slice(0, nv * 3);
         if (far) {
           const glow = b.mat === "lava" || b.mat === "water";
           for (let i = 0; i < nv; i++) {
@@ -568,8 +580,8 @@
         g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
         g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
         g.setAttribute("color", new THREE.BufferAttribute(cl, 3));
-        if (b.f) { g.setAttribute("ckF", new THREE.BufferAttribute(new Float32Array(b.f), 3)); g.setAttribute("ckFN", new THREE.BufferAttribute(new Float32Array(b.fn), 3)); }
-        g.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(b.i) : new Uint16Array(b.i), 1));
+        if (b.f) { g.setAttribute("ckF", new THREE.BufferAttribute(b.f.slice(0, nv * 3), 3)); g.setAttribute("ckFN", new THREE.BufferAttribute(b.fn.slice(0, nv * 3), 3)); }
+        g.setIndex(new THREE.BufferAttribute(nv > 65535 ? b.i.slice(0, b.ni) : Uint16Array.from(b.i.subarray(0, b.ni)), 1));
         g.computeBoundingSphere();
         const mat = far ? (b.mat === "lava" ? farGlow : farBase) : M[b.mat] || M.stone;
         const mesh = new THREE.Mesh(g, mat);
@@ -584,15 +596,15 @@
       if (k.wins.length) {
         const n = k.wins.length / 7;
         if (far) {
-          const b = { p: [], n: [], c: [], i: [] };
+          const b = newBuf("win");
           for (let i = 0; i < n; i++) {
             const o = i * 7, lit = k.wins[o + 6]; if (!lit) continue;
             const x = k.wins[o], y = k.wins[o + 1], z = k.wins[o + 2], r = k.wins[o + 3], w = k.wins[o + 4] / 2, h = k.wins[o + 5], ca = Math.cos(r), sa = Math.sin(r);
             face(b, [[x - ca * w, y, z + sa * w], [x + ca * w, y, z - sa * w], [x + ca * w, y + h, z - sa * w], [x - ca * w, y + h, z + sa * w]], [1, 0.62, 0.28]);
           }
-          if (b.i.length) {
+          if (b.ni) {
             const g = new THREE.BufferGeometry();
-            g.setAttribute("position", new THREE.Float32BufferAttribute(b.p, 3)); g.setIndex(b.i); g.computeBoundingSphere();
+            g.setAttribute("position", new THREE.BufferAttribute(b.p.slice(0, b.nv * 3), 3)); g.setIndex(new THREE.BufferAttribute(b.i.slice(0, b.ni), 1)); g.computeBoundingSphere();
             const wm = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false, side: THREE.DoubleSide });
             const mesh = new THREE.Mesh(g, wm); mesh.matrixAutoUpdate = false; out.meshes.push(mesh); out.farWin = wm;
           }

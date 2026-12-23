@@ -590,7 +590,11 @@
     g.visible = false; W.scene.add(g);
     if (far) { lm.far = { group: g, mats: out.farMats, win: out.farWin }; }
     else {
-      lm.near = { group: g, detail: det, wins: out.wins, fires: out.fires, birds: out.birds, extras: out.extras || [], gates: k.gates, lintels: k.lintels, col };
+      // the meshes start hidden and are revealed a few per frame once the castle comes into range: their GPU uploads
+      // (and shadow-map entries) are spread out instead of landing on one frame
+      const reveal = g.children.filter((m) => m !== det).concat(det.children);
+      for (const m of reveal) m.visible = false;
+      lm.near = { group: g, detail: det, wins: out.wins, fires: out.fires, birds: out.birds, extras: out.extras || [], gates: k.gates, lintels: k.lintels, col, reveal, shown: 0 };
     }
   }
   /** Background build queue: a few milliseconds a frame, nearest castle first; urgent jobs (the jet is at the walls) finish at once. */
@@ -605,6 +609,7 @@
       if (r.done) { Q.shift(); j.lm[j.far ? "farState" : "state"] = 2; GC.built = (GC.built || 0) + 1; }
       if (!urgent && performance.now() - t0 > budget) break;
     }
+    const ms = performance.now() - t0; GC.buildMs = (GC.buildMs || 0) + ms; if (ms > (GC.pumpMax || 0)) GC.pumpMax = ms; // for tests
   }
   function queue(lm, far) { lm[far ? "farState" : "state"] = 1; GC.jobs.push({ lm, far, it: job(lm, far) }); }
   function dispose(grp) {
@@ -671,6 +676,7 @@
     const N = lm.near, nearOK = !!N, camFar = (W.camera ? W.camera.far : W.viewRange) + R;
     if (N) {
       N.group.visible = d < camFar;
+      if (N.group.visible && N.shown < N.reveal.length) for (let i = 0; i < 3 && N.shown < N.reveal.length; i++) N.reveal[N.shown++].visible = true;
       const edge = d - R;
       N.detail.visible = N.group.visible && edge < 4500;
       if (N.wins) N.wins.visible = N.group.visible && (edge < 5500 || (night > 0.25 && edge < 20000));
