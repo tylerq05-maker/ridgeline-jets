@@ -82,6 +82,15 @@ h2.title { font-family: var(--font-display); font-weight: 400; font-size: clamp(
 .chip { cursor: pointer; background: var(--panel-2); border: 1px solid var(--line); border-radius: 3px; padding: 6px 11px; font-size: 13px; font-weight: 600; }
 .chip[aria-pressed="true"] { border-color: var(--hazard); color: var(--hazard); background: rgba(255,184,28,.08); }
 .chip:disabled { opacity: .4; cursor: not-allowed; }
+/* hangar: Paint (paint.js) */
+.pt-now { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 14px; }
+.pt-now .pt-sw { width: 44px; flex: none; }
+.pt-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.pt-tabs .chip { padding: 5px 9px; font-size: 12px; }
+.pt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; max-height: 262px; overflow-y: auto; padding: 2px; }
+.pt-sw { display: block; width: 100%; aspect-ratio: 2 / 1; border-radius: 3px; background-repeat: no-repeat; }
+.pt-th { cursor: pointer; display: flex; flex-direction: column; gap: 3px; padding: 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; color: inherit; font-size: 11px; line-height: 1.15; text-align: center; }
+.pt-th[aria-pressed="true"] { border-color: var(--hazard); color: var(--hazard); background: rgba(255,184,28,.08); }
 /* hangar: Customize (custom.js) */
 .cz-t { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; opacity: .75; margin: 8px 0 4px; }
 .cz-n { font-weight: 600; text-transform: none; letter-spacing: 0; opacity: .8; margin-left: 4px; }
@@ -754,11 +763,11 @@ body.is-touch #lever { top: 22%; }
       <h2 class="title" id="hg-name">F-16 Fighting Falcon</h2>
       <p class="sub" id="hg-role"></p>
     </div>
+    <p class="eyebrow" style="margin:6px 0 4px">Paint</p>
+    <div class="pt" id="hg-paint"></div>
     <p class="lede" id="hg-desc" style="font-size:14px"></p>
     <div class="stats" id="hg-stats"></div>
     <dl class="facts" id="hg-facts"></dl>
-    <p class="eyebrow" style="margin:6px 0 4px">Paint</p>
-    <div class="chips" id="hg-paint"></div>
     <p class="eyebrow" style="margin:10px 0 4px">Customize</p>
     <div class="cz" id="hg-custom"></div>
     <p class="eyebrow" style="margin:6px 0 4px" id="hg-wpn-t">Missiles</p>
@@ -1093,6 +1102,8 @@ if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElemen
 <script defer src="js/cityfire.js"></script>
 <script defer src="js/cityevents.js"></script>
 <script defer src="js/cityshows.js"></script>
+<script defer src="js/paint-swatches.js"></script>
+<script defer src="js/paint.js"></script>
 <script defer src="js/aircraft.js"></script>
 <script defer src="js/ac-lights.js"></script>
 <script defer src="js/custom.js"></script>

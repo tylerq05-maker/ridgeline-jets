@@ -353,14 +353,15 @@
   };
 
   /* ---------------- shader ---------------- */
-  const V_DECL = "attribute vec3 rjDP; attribute vec3 rjDN; attribute vec4 rjDA; varying vec3 vRjDP; varying vec3 vRjDN; varying vec4 vRjDA;";
-  const V_MAIN = "vRjDP = rjDP; vRjDN = rjDN; vRjDA = rjDA;";
-  const F_DECL = "uniform sampler2D rjNoseT; uniform sampler2D rjTailT; uniform sampler2D rjBodyT; uniform vec4 rjDecOn; uniform vec4 rjFin; uniform float rjBodyS; varying vec3 vRjDP; varying vec3 vRjDN; varying vec4 vRjDA;";
+  const V_DECL = (C.V_DECL = "attribute vec3 rjDP; attribute vec3 rjDN; attribute vec4 rjDA; varying vec3 vRjDP; varying vec3 vRjDN; varying vec4 vRjDA;");
+  const V_MAIN = (C.V_MAIN = "vRjDP = rjDP; vRjDN = rjDN; vRjDA = rjDA;");
+  const V_FRAG = (C.V_FRAG = "varying vec3 vRjDP; varying vec3 vRjDN; varying vec4 vRjDA;"); // shared with paint.js
+  const F_DECL = "uniform sampler2D rjNoseT; uniform sampler2D rjTailT; uniform sampler2D rjBodyT; uniform vec4 rjDecOn; uniform vec4 rjFin; uniform float rjBodyS;";
   // samples are taken outside any branch (mip-mapped lookups need their derivatives) and masked instead
   const F_CODE = (gltf) => [
     "{",
     "  vec3 rjN = normalize(vRjDN); vec3 rjC = diffuseColor.rgb;",
-    gltf ? "  float rjOk = smoothstep(0.008, 0.03, dot(rjC, vec3(0.3, 0.59, 0.11)));" : "  float rjOk = 1.0;", // tyres, intakes and black trim stay bare
+    gltf === "paint" ? "  float rjOk = rjPMask;" : gltf ? "  float rjOk = smoothstep(0.008, 0.03, dot(rjC, vec3(0.3, 0.59, 0.11)));" : "  float rjOk = 1.0;", // tyres, intakes and black trim stay bare
     "  vec4 rjBa = texture2D(rjBodyT, vec2(vRjDP.z, vRjDP.y) / rjBodyS);",
     "  vec4 rjBb = texture2D(rjBodyT, vec2(vRjDP.x, vRjDP.z) / rjBodyS + 0.37);",
     "  rjC = mix(rjC, rjBa.rgb, rjBa.a * smoothstep(0.45, 0.75, abs(rjN.x)) * rjDecOn.z * rjOk);",
@@ -379,9 +380,10 @@
    * carries a marker right after the paint design so the art goes on before panel lines and grime. */
   C.inject = function (sh, U, proc) {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + V_DECL).replace("#include <begin_vertex>", "#include <begin_vertex>\n" + V_MAIN);
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + F_DECL);
-    if (proc && sh.fragmentShader.indexOf("// RJ_DECAL_HERE") >= 0) sh.fragmentShader = sh.fragmentShader.replace("// RJ_DECAL_HERE", F_CODE(false));
+    const has = sh.vertexShader.indexOf("vRjDP") >= 0; // the paint shop already passes the coordinates on
+    if (!has) sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + V_DECL).replace("#include <begin_vertex>", "#include <begin_vertex>\n" + V_MAIN);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + (has ? "" : V_FRAG + "\n") + F_DECL);
+    if (sh.fragmentShader.indexOf("// RJ_DECAL_HERE") >= 0) sh.fragmentShader = sh.fragmentShader.replace("// RJ_DECAL_HERE", F_CODE(proc ? false : "paint"));
     else sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n" + F_CODE(!proc));
   };
 
@@ -490,7 +492,7 @@
     let info = geoInfo.get(key);
     if (!todo.length && info) return info;
     const recs = gather(g, info ? todo : meshes);
-    if (!info) { info = measure(recs, g.userData.dims, g.userData.cockpit); geoInfo.set(key, info); }
+    if (!info) { info = measure(recs.filter((r) => !r.m.userData.rjHinged), g.userData.dims, g.userData.cockpit); geoInfo.set(key, info); }
     writeAttrs(recs.filter((r) => todo.indexOf(r.m) >= 0 || !r.m.geometry.attributes.rjDA || r.m.geometry.userData.rjDecKey !== key), info, key);
     return info;
   }
@@ -531,19 +533,29 @@
   };
   const METAL = /metal|chrome|engine|nozzle|exhaust|steel|titan|burner|glass|canopy|window|light|lamp|pilot|seat|tire|tyre|wheel|rubber|interior|cockpit|instrument|hud/i;
   const paintable = (mt) => mt && mt.isMeshStandardMaterial && !mt.userData.rjGlass && !(mt.transparent && mt.opacity < 0.9) && !METAL.test(mt.name || "") && !(mt.emissive && mt.emissive.getHex() > 0x202020 && !mt.map);
+  C.paintable = paintable;
+  /** The visible painted parts of a detailed model. */
+  C.artMeshes = function (holder, g) {
+    const meshes = [], look = (root) => root.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || meshes.indexOf(o) >= 0) return;
+      for (let q = o; q && q !== root; q = q.parent) if (!q.visible) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      if (ms.some(paintable)) meshes.push(o);
+    });
+    look(holder);
+    // tails, flaps, rudders and swing wings hang on their own hinges beside the model (models.js)
+    const U = (g && g.userData) || {}, own = new Set(Object.values(U.materials || {}));
+    if (g) for (const c of g.children) if (c !== holder && c.visible && !c.userData.rjGear) c.traverse((o) => { if (o.isMesh && !Array.isArray(o.material) && !own.has(o.material) && o.material.userData && o.material.userData.rjPBR && meshes.indexOf(o) < 0 && paintable(o.material)) { let v = true; for (let q = o; q && q !== g; q = q.parent) if (!q.visible) v = false; if (v) { o.userData.rjHinged = true; meshes.push(o); } } });
+    return meshes;
+  };
+  C.bakeModel = (g, meshes, id) => bake(g, meshes, "gltf:" + id + ":" + Math.round(((g.userData.dims || {}).len || 0) * 100));
   /** The glTF skin arrived (models.js, Mo.apply): bake its coordinates and give its painted materials the art. */
   C.gltf = function (g, holder, id) {
     const cfg = g.userData.rjCustom;
     if (!cfg || !hasArt(cfg)) return;
-    const meshes = [];
-    holder.traverse((o) => {
-      if (!o.isMesh || o.isInstancedMesh) return;
-      for (let q = o; q && q !== holder; q = q.parent) if (!q.visible) return;
-      const ms = Array.isArray(o.material) ? o.material : [o.material];
-      if (ms.some(paintable)) meshes.push(o);
-    });
+    const meshes = C.artMeshes(holder, g);
     if (!meshes.length) return;
-    const info = bake(g, meshes, "gltf:" + id + ":" + Math.round(((g.userData.dims || {}).len || 0) * 100));
+    const info = C.bakeModel(g, meshes, id);
     const U = uniformsFor(cfg, info, g.userData.dims), swap = new Map();
     const deco = (mt) => {
       if (!paintable(mt)) return mt;
