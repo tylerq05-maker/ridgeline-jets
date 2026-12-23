@@ -71,22 +71,24 @@ Notes on the four locations:
 | Cliffside Monastery | [ ] | [ ] | [ ] | [ ] | [ ] |
 
 ## Wave 5: far realms and wild places
+Details, timings and open points: docs/transform/WILD.md
+
 | Location | Look | Life | Event | Sound | Speed |
 |---|---|---|---|---|---|
-| Mount Everest | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Mountain Summit | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Mountain Observatory | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Giant Redwoods | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Stone Arch | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Sky Bridge | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Sky Fortress | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Ice Fortress | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Fire Mountain (original redesign) | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Dark Tower (original redesign, new name) | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The White Citadel (original redesign, new name) | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Hidden Valley (original redesign) | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Undersea town, id `bikini` (original redesign, new name) | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Ye Monument (surroundings and visitors only; statue unchanged) | [ ] | [ ] | [ ] | [ ] | [ ] |
+| Mount Everest | [x] | [x] | [x] | [x] | [x] |
+| The Mountain Summit | [x] | [x] | [x] | [x] | [x] |
+| The Mountain Observatory | [x] | [x] | [x] | [x] | [x] |
+| The Giant Redwoods | [x] | [x] | [x] | [x] | [x] |
+| The Stone Arch | [x] | [x] | [x] | [x] | [x] |
+| The Sky Bridge | [x] | [x] | [x] | [x] | [x] |
+| The Sky Fortress | [x] | [x] | [x] | [x] | [x] |
+| The Ice Fortress | [x] | [x] | [x] | [x] | [x] |
+| Mount Ashmantle, id `firemount` (was Fire Mountain) | [x] | [x] | [x] | [x] | [x] |
+| Cindermere Glassworks, id `darktower` (was the Dark Tower) | [x] | [x] | [x] | [x] | [x] |
+| Huefold, the Dyers' City, id `citadel` (was the White Citadel) | [x] | [x] | [x] | [x] | [x] |
+| Millrace Gorge, id `elfvale` (was the Hidden Valley) | [x] | [x] | [x] | [x] | [x] |
+| Kelpwick Deep, id `bikini` (was the undersea town) | [x] | [x] | [x] | [x] | [ ] |
+| The Ye Monument (surroundings and visitors only; statue unchanged) | [x] | [x] | [x] | [x] | [ ] |
 
 ## Wave 6: final sweep
 | Item | Done |
