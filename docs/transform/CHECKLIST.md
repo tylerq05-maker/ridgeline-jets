@@ -50,10 +50,10 @@ Notes on the four locations:
 | Sandstone Air Base (js/loc-fields.js) | [x] | [x] | [x] | [x] | [x] |
 | Ironwood Air Base (js/loc-fields.js) | [x] | [x] | [x] | [x] | [x] |
 | The Coastal Carrier (js/loc-carrier.js) | [x] | [x] | [x] | [x] | [x] |
-| City airports (Dubai, Chicago, Hong Kong, Rio and the living-world ones) | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Lukla Mountain Strip | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Gull Cay Reef Strip | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Crashed Bomber | [ ] | [ ] | [ ] | [ ] | [ ] |
+| City airports (Dubai, Chicago, Hong Kong, Rio and the living-world ones; js/loc-airports.js) | [x] | [x] | [x] | [x] | [x] |
+| Lukla Mountain Strip (js/loc-strips.js) | [x] | [x] | [x] | [x] | [x] |
+| Gull Cay Reef Strip (js/loc-strips.js) | [x] | [x] | [x] | [x] | [x] |
+| The Crashed Bomber (js/loc-wreck.js) | [x] | [x] | [x] | [x] | [x] |
 
 ## Wave 4: castles and monasteries
 | Location | Look | Life | Event | Sound | Speed |
