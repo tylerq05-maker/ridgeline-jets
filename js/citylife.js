@@ -41,7 +41,7 @@
     const T = LK.site({ id: "city-" + id, name: L.NAMES[id] || id.toUpperCase(), x: X, y: y0, z: Z, rot: 0, r: Math.hypot(bx1 - bx0, bz1 - bz0) / 2 + 700, load: 5000, city: V,
       async build(s) { const types = [...new Set(M.cars.split(" "))]; await LK.moves.ready(types); await fill(s, V, M); for (const f of L.extra[id] || []) { try { await f(s, V, C); } catch (e) { console.warn("City life " + id, e && e.stack || e); } } },
       update(s, dt, cam) { step(s, V, dt, cam); for (const f of V.upd || []) f(dt, cam); } });
-    T.quiet = true; V.S = T; L.sites[id] = T; for (const f of L.places[id] || []) { try { f(C, V); } catch (e) { console.warn("City place " + id, e && e.stack || e); } } return T;
+    T.quiet = true; T.crowdLod = 2.1; V.S = T; L.sites[id] = T; for (const f of L.places[id] || []) { try { f(C, V); } catch (e) { console.warn("City place " + id, e && e.stack || e); } } return T;
   }
   L.NAMES = { nyc: "NEW YORK", sf: "SAN FRANCISCO", tokyo: "TOKYO", dubai: "DUBAI", rio: "RIO DE JANEIRO", hk: "HONG KONG", chicago: "CHICAGO", tampa: "TAMPA" };
   /** More things for a city's location: L.add("nyc", async (S, V, C) => …). S is the kit's location, the city centre at 0, 0. */

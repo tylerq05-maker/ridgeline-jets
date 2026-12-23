@@ -123,7 +123,8 @@
     "  float win = 0.0, ao = 1.0; vec3 col, gl = glass, room = vec3(0.0); float wh = fh2(vec2(bi, fl) + seed * 0.013), lamp = 0.0, seen = 0.0; vec2 q = vec2(fx, fy);",
     "  float shopLit = 0.0; vec3 shopC = vec3(0.0);",
     "  vec3 E = normalize(vWP - cameraPosition), tv = vec3(dot(E, T), E.y, max(-dot(E, N), 0.04)), sv = vec3(dot(uSun, T), uSun.y, dot(uSun, N));",
-    "  if (shop) {",                                                               // ---- ground floor
+    "  if (far > 0.999) { col = wall; if (shop) { shopLit = 0.7; shopC = vec3(1.0, 0.86, 0.66); win = 0.6; } } else if (shop) {", // (from afar only the clusters of windows below are seen)
+    //                                                               // ---- ground floor
     "    float sb = max(1.0, floor(fw / 5.6 + 0.5)), sw = fw / sb, si = floor(u / sw), sx = fract(u / sw) * sw, sh = fh1(si * 5.3 + seed), sg = gH - 1.15; bool lobby = glassy || style == 7.0 || style == 18.0;",
     "    vec2 s0 = vec2(0.35, 0.45), s1 = vec2(sw - 0.35, lobby ? gH - 0.5 : sg - 0.1), p = vec2(sx, v), w2 = vec2(pw, fwidth(v)) + 0.01; float door = !lobby ? step(abs(sx - sw * (0.3 + 0.4 * fh1(sh * 91.0))), 0.62) : 0.0; s0.y = mix(s0.y, 0.05, door);",
     "    win = fbox(p, s0, s1, w2); col = wall * 0.86; vec3 frame = mix(wall * 0.5, vec3(0.12, 0.12, 0.13), step(0.4, fh1(sh * 7.0)));",
@@ -297,7 +298,7 @@
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.0, envMapIntensity: 1.0, name: "facade" });
     m.extensions = { derivatives: true };
     m.userData.u = Object.assign({}, F.U, { uWet: RJ.cityKit ? RJ.cityKit.WET : { value: 0 }, uProbe: { value: null }, uProbeK: { value: 0 }, uBlast: RJ.blastU || (RJ.blastU = { value: new THREE.Vector4(0, 0, 0, 0) }) }, extra || {});
-    m.customProgramCacheKey = () => "rjFacade5";
+    m.customProgramCacheKey = () => "rjFacade6";
     F.signs();
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, m.userData.u);
