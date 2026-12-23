@@ -6,6 +6,7 @@
 | js/osmcity.js | The real street map (footprints, heights): far skyline, middle tiles, close-up cells within 225 to 450 m |
 | js/citydetail.js | Close-up geometry: shopfronts, awnings, fire escapes, balconies, roof gardens, water tanks, plant, helipads, cranes |
 | js/streets.js | Lanes, crossings, kerbs, sidewalks, trees, lamps, signals, parking, parks and squares |
+| js/cityedge.js | The town around the real map of Tokyo, Dubai, Hong Kong, Rio, Chicago and Tampa, laid out as map tiles so it shares facades, streets, cars and people; the traced harbour, bays, lake and rivers; the bridge islands |
 | js/sf-homes.js | San Francisco's housing districts beyond the street map: painted streets, yards, parked and moving cars, bay-window fronts close up |
 | js/citylife.js | Cars, buses, taxis with working signals, and people, in a bubble round the camera on the real streets |
 | js/cityevents.js, js/cityfire.js, js/cityshows.js | The shows: `CE.harbor` fireworks, `CE.parade`, `CE.fire`, `CE.concert`, `CE.race`, `CE.fountains`, `CE.droneShow`, `CE.stadium` … |
@@ -14,28 +15,87 @@ Start a show: fly near it and press `'` (or the button on the panel), `\` to wat
 
 Tools: `node tools/world/city.js shots|cost|cross …` (pictures, frame cost, longest frames), `node tools/world/citytest.js <url> <cities>` (gates, roofs, events, Defend New York). `R128=<three.min.js>` runs either on the older renderer.
 
-## Speed
-Software renderer (no graphics card), so only the ratio before : after counts. The old and the new game stand open side by side and draw the same view in turn; milliseconds per frame, median of 5 to 8 rounds.
-
-| Medium | 500 m | 150 m | street | street at night | 2,000 m |
-|---|---|---|---|---|---|
-| New York before | 1490 | 1451 | 1531 | 1546 | |
-| New York after | **1229** | **1307** | **1220** | **1220** | |
-| San Francisco before | 1062 | 941 | 1068 | 1037 | 1191 |
-| San Francisco after | **1014** | **927** | 1280 | 1222 | **1036** |
-
-| Low | 500 m | street | street at night | 2,000 m |
-|---|---|---|---|---|
-| New York before | | 559 | 560 | |
-| New York after | | **550** | **525** | |
-| San Francisco before | 516 | 500 | | 721 |
-| San Francisco after | 559 | 549 | | **593** |
-
-Missed: San Francisco at street level on Medium is 18 to 20 % slower than before (the old street was empty: no trees, people, parked cars or pavements), and 8 to 10 % slower on Low at 500 m and in the street, within the spread of the runs.
-
-Longest single step of the game's own work on the way in and across (250 m/s, Medium). The first frame after the test's jump to 12 km is left out:
-
-| | before | after |
+## What each city has
+| City | Character | Big shows (test id) |
 |---|---|---|
-| New York | 9.8 s in one frame | 0.11 s on the way in, 0.06 s across |
-| San Francisco | built in one go before the measured stretch | 0.02 to 0.06 s for the city itself, 0.15 s at worst with everything else on the way in; 0.02 s across |
+| New York | Manhattan's real plan, shop bases, fire escapes, water tanks, Times Square screens with invented brands | harbor fireworks with fireboats `nyc-harbor`, ticker-tape parade `nyc-parade` |
+| San Francisco | bay-window houses on the hills, cable cars | sailing regatta `sf-regatta` |
+| Tokyo | vertical shop signs, dense low blocks round tall centres | river fireworks `tokyo-river`, lantern boats `tokyo-lanterns` |
+| Dubai | glass towers over sand and wide roads, palms | dancing fountains `dubai-fountain`, drones `dubai-drones`, dhows `dubai-dhows`; beach |
+| Hong Kong | harbour on both sides, towers climbing the Peak, Kowloon with streets instead of loose boxes | harbour lights and junks `hk-harbor`; tram |
+| Rio de Janeiro | balconies, seafront, Corcovado as a real hill, terraced hillside quarters, bay | carnival `rio-carnival`, bay fireworks `rio-bay`, football in a full stadium `rio-stadium`; beach |
+| Chicago | brick and stone round the river, elevated railway, lake front | eights on the river `chicago-eights`, lake fireworks `chicago-lake`; elevated train |
+| Tampa | palms, low suburbs with gardens, river and bay | treasure fleet `tampa-boats`, powerboats `tampa-powerboats`; tram |
+
+All eight also have a fire with engines and ladders (`fire-<city>`) and an open-air concert (`concert-<city>`).
+
+## Speed
+Software renderer (no graphics card), so only the ratio before : after counts; these are not frame rates. The old and the new game stand open side by side and draw the same view in turn; milliseconds per frame, median of 3 to 8 rounds.
+
+| Medium, before → after | 10 km | 2,000 m | 500 m | street | street at night |
+|---|---|---|---|---|---|
+| New York | night 1146 → **926** | | 1429 → **1157** | 1271 → **1041** | 1546 → **1220** |
+| San Francisco | | 1191 → **1036** | 970 → 1008 | 980 → 1134 | 1037 → 1222 |
+| Tokyo | 1170 → **799** | 1303 → **899** | 1360 → **972** | 1476 → **1069** | 1499 → **1083** |
+| Dubai | 1192 → **940** | 1139 → **948** | 1009 → **817** | 815 → **739** | 855 → **785** |
+| Hong Kong | 1186 → **978** | 1081 → **784** | 1055 → **897** | 1100 → **931** | 1061 → **911** |
+| Rio de Janeiro | 1036 → **881** | 1156 → **887** | 1160 → **941** | 1369 → **1052** | 1404 → **1030** |
+| Chicago | 1102 → **864** | 1170 → **931** | 1225 → **1123** | 1446 → **1217** | 1428 → **1276** |
+| Tampa | 1164 → **906** | 1183 → **827** | 1233 → **900** | 1045 → **949** | 1051 → **878** |
+
+| Low, before → after | 2,000 m | 500 m | street |
+|---|---|---|---|
+| New York | | | 559 → **550**, night 512 → **491** |
+| San Francisco | 721 → **593** | 516 → 559 | 424 → **416** |
+| Tokyo | 649 → **556** | 597 → **531** | 580 → **458** |
+| Dubai | 660 → **520** | 541 → **501** | 441 → **389** |
+| Hong Kong | 579 → **474** | 561 → **526** | 434 → **417** |
+| Rio de Janeiro | 593 → **483** | 521 → **461** | 502 → **472** |
+| Chicago | 706 → **623** | 580 → 643 | 600 → **535** |
+| Tampa | 650 → **533** | 599 → **532** | 499 → **409** |
+
+Missed: San Francisco's street on Medium is 16 to 18 % slower (the old street was empty), its 500 m view 4 % on Medium and 8 % on Low; Chicago's 500 m view on Low is 8 to 11 % slower.
+
+Longest single step of the game's own work, flying in from 12 km and across at 250 m/s on Medium, in milliseconds. The first step after the test's own jump to 12 km counts in the "across" column unless noted:
+
+| | on the way in, before → after | across, before → after |
+|---|---|---|
+| New York | 9,800 → **110** | 60 |
+| San Francisco | built in one go before the measured stretch → 150 | 20 |
+| Tokyo | 7,882 → **190** | 211 → 352 (at the jump; then 105 → **35**) |
+| Dubai | 66 → 66 | 6,045 → **140** |
+| Hong Kong | 135 → 208 | 45 → 70 (at the jump; then 41 → **26**) |
+| Rio de Janeiro | 46 → **35** | 359 → **264** |
+| Chicago | 45 → 70 | 322 → 325 (at the jump; then 39 → **33**) |
+| Tampa | 3,475 → **187** | 64 → **34** |
+
+These were measured before three later repairs against freezes; the first two were found by playing all eight cities one after the other:
+- The sky's reflection made three.js throw away and rebuild a small shader every half minute, everywhere in the game. In that test it stopped the game for 0.5 to 2.0 s; now the same stretch stays under 0.05 s. (js/facade.js `steadyEnv`)
+- A city more than 32 km away gives back its geometry and decoded map (js/osmcity.js `C.sleep`) and is laid out again on the way back; New York's old building list became flat arrays. JavaScript memory after a tour of all eight: 560 MB before, 343 MB now.
+- The kit prepared its shaders for the screen instead of the buffer the world is drawn into (js/lifekit.js `warm`).
+
+Measured again after these repairs, in one tour of New York, San Francisco, Dubai and Tampa with all their shows: longest step 184 ms. In a tour of all eight without a pause, earlier the same day, single steps of 0.6 to 2.2 s appeared in Rio, Chicago and Tampa at the end. A profile of an earlier tour showed such a step waiting for the software renderer, not for the game's own work; it has not been checked on a graphics card.
+
+First sight of a newly loaded show still costs drawing time once. With the software renderer, flying in to Hong Kong: one frame of 3.1 s right after the test's own jump to 52 km and one of 1.2 s at 38 km (before: 1.4 s at most); across the city 0.7 s at most. This target is missed there, and no real graphics card was available to judge it.
+
+## Sound
+`node tools/transform/sound.js <url> city-<id>=street <show>=<show>` on the kit's own channel, in dB (-20 is clearly audible, -100 is silence). It proves which sounds play and how loud; nobody has listened to it.
+
+| City | On the pavement (left / right) | 100 m up | 500 m up | 30 km away |
+|---|---|---|---|---|
+| New York | -26 / -28 | -27 | -30 | silent |
+| San Francisco | -23 / -30 | -27 | -30 | silent |
+| Tokyo | -28 / -21 | -28 | -31 | silent |
+| Dubai | -24 / -29 | -29 | -31 | silent |
+| Hong Kong | -22 / -25 | -30 | -30 | silent |
+| Rio de Janeiro | -34 / -30 | -29 | -30 | silent |
+| Chicago | -22 / -19 | -24 | -26 | silent |
+| Tampa | -26 / -28 | -29 | -31 | silent |
+
+Always there: traffic from the cars that really drive near the ear, voices where people walk, the roar of the town from above, wind between towers; now and then a car horn or a passing siren (js/citylife.js `listen`). Until this version ordinary streets were silent, also in New York and San Francisco, although their sound had been ticked. During the shows: Tokyo fireworks -20, Dubai fountains -15, Hong Kong harbour -19, Rio carnival -17, Rio stadium -15, Chicago race -24. The other shows were not measured for sound.
+
+## Tests
+`citytest.js`: all gates free in all eight cities, points under roofs solid and above them free, every show runs to its end, Defend New York starts and plays, no errors, on three r170 and r128. Some straight lines between two gates cut a building corner, as they did before (longest: Rio, gate 2 to 3, 224 m, unchanged).
+
+## Judged against the visual scorecard (0 to 3)
+Art direction 2 · landmarks 2 · gates and bridges 2 · shows as interaction 3 · world 3 · materials 2 · lighting 2 · effects 3 · on-screen display 2 (unchanged) · speed evidence 3. Average 2.4. Weak points seen in the pictures: plain ground on some plazas, repeated office slabs in Tokyo's centre, Dubai's palm island is unlit at night, blurred open country between the towns of Rio.

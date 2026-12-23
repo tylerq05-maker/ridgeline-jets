@@ -35,12 +35,12 @@ Notes on the four locations:
 |---|---|---|---|---|---|
 | New York (docs/transform/nyc) | [x] | [x] | [x] | [x] | [x] |
 | San Francisco Bay (docs/transform/sf) | [x] | [x] | [x] | [x] | [ ] street level on Medium 18 % slower |
-| Tokyo | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Dubai | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Rio de Janeiro | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Hong Kong | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Chicago | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Tampa | [ ] | [ ] | [ ] | [ ] | [ ] |
+| Tokyo (docs/transform/tokyo) | [x] | [x] | [x] | [x] | [x] |
+| Dubai (docs/transform/dubai) | [x] | [x] | [x] | [x] | [x] |
+| Rio de Janeiro (docs/transform/rio) | [x] | [x] | [x] | [x] | [x] |
+| Hong Kong (docs/transform/hk) | [x] | [x] | [x] | [x] | [ ] faster in every view; one 1.2 s drawing step on the way in (software renderer) |
+| Chicago (docs/transform/chicago) | [x] | [x] | [x] | [x] | [ ] faster except 500 m on Low, 8 to 11 % slower |
+| Tampa (docs/transform/tampa) | [x] | [x] | [x] | [x] | [x] |
 
 ## Wave 3: airfields and military
 | Location | Look | Life | Event | Sound | Speed |
