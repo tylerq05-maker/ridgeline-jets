@@ -630,7 +630,7 @@
       };
     };
     /** Built-up ground (streets, houses, squares): no wild grass grows here. */
-    C.paved = (x, z) => { const [e, n] = opts.toLocal(x, z), t = data.meta.tiles[Math.floor(e / TILE) + "," + Math.floor(n / TILE)]; return !!t && t[1] + t[3] > 5 || !!X && X.paved(x, z); };
+    C.paved = (x, z) => { if (opts.arena && (x - opts.arena.x) ** 2 + (z - opts.arena.z) ** 2 < 32400) return true; const [e, n] = opts.toLocal(x, z), t = data.meta.tiles[Math.floor(e / TILE) + "," + Math.floor(n / TILE)]; return !!t && t[1] + t[3] > 5 || !!X && X.paved(x, z); };
     if (!OSM.wild) { // the ground cover asks the world what grows at a place
       const f0 = (OSM.wild = RJ.world.fields); RJ.world.fields = (x, z) => { const f = f0(x, z); if (f.urban < 0.3) for (const id in OSM.cities) if (OSM.cities[id].paved(x, z)) { f.urban = 0.5; break; } return f; };
     }
