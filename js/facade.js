@@ -87,7 +87,6 @@
     "  if (style > 7.5 && style < 8.5) { float q = floor(vF.w + 0.5); fCol = wall; fRough = 0.86;",
     "    if (q > 6.5) { float tt = mod(uTime + mod(seed, 100.0) + step(100.0, seed) * 20.0, 40.0), on = q < 7.5 ? step(18.0, tt) : q < 8.5 ? step(15.0, tt) * step(tt, 18.0) : step(tt, 15.0); fCol = wall * 0.25; fEmis = wall * on * (1.6 + 2.5 * uNight); return; }",
     "    if (q == 1.0) { fRough = 0.42; fMetal = 0.7; } else if (q == 2.0) { fRough = 0.08; fMetal = 0.6; fGlass = 0.6; } else if (q == 3.0) fEmis = wall * uNight * 2.6; else if (q == 4.0) { float id4 = mod(seed, 32.0), as4 = floor(seed / 32.0) / 16.0, t4 = 0.0; if (as4 > 0.0) { vec2 e = vQ - 0.5, g = as4 < 0.8 ? vec2(1.0) : vec2(0.84 * min(1.0, 4.0 / as4), 0.84 * min(1.0, as4 / 4.0)); if (as4 < 0.8) g = vec2(0.86 * min(1.0, 0.25 / as4), 0.92 * min(1.0, as4 * 4.0)); vec2 a4 = dFdx(vQ) / g, b4 = dFdy(vQ) / g; t4 = as4 < 0.8 ? fSignV(id4, e / g + 0.5, a4, b4) : fSign(id4, e / g + 0.5, a4, b4); } vec3 ink = dot(wall, vec3(0.33)) > 0.55 ? wall * 0.12 : vec3(0.95, 0.93, 0.86); fCol = mix(wall, ink, t4); fEmis = fCol * (0.12 + uNight * 1.3); }",
-    "    else if (q == 5.0 && vP0.z > 1.5) { vec4 lf = texture2D(uSigns, vec2((mod(seed, 8.0) + clamp(vQ.x, 0.01, 0.99)) * 0.125, 1.0 - 0.25 * clamp(vQ.y, 0.01, 0.99))); float pl = fwidth(vWP.x) + fwidth(vWP.y) + fwidth(vWP.z); fCut = lf.r > mix(0.5, 0.26, smoothstep(0.05, 0.5, pl)) ? 0.0 : 1.0; fCol *= (0.35 + 1.25 * lf.g) * (0.86 + 0.3 * N.y); fCol = mix(fCol, fCol * vec3(1.4, 1.22, 0.7), smoothstep(0.62, 0.95, lf.g) * 0.5); fRough = 0.8; }",
     "    else if (q == 5.0) { float pl = fwidth(vWP.x) + fwidth(vWP.y) + fwidth(vWP.z), fk = 1.0 - smoothstep(0.12, 0.5, pl); vec3 aN = abs(N); vec2 a5 = aN.y > max(aN.x, aN.z) ? vWP.xz : aN.x > aN.z ? vWP.zy + 7.3 : vWP.xy + 3.1; float l = fvn(a5 * 1.7), l2 = mix(0.5, fvn(a5.yx * 5.3), fk), l3 = mix(0.5, fvn(a5 * 14.0), 1.0 - smoothstep(0.04, 0.16, pl)); float rim = 1.0 - abs(dot(normalize(vWP - cameraPosition), N)); float cl = l * 0.45 + l2 * 0.35 + l3 * 0.3; fCol *= (0.25 + 1.45 * smoothstep(0.22, 0.85, cl)) * (0.78 + 0.3 * N.y); fCol = mix(fCol, fCol * vec3(1.35, 1.2, 0.7), smoothstep(0.62, 0.8, cl) * 0.6); fCut = (rim * 1.25 + (0.5 - l3) * 1.1 + (0.5 - l2) * 0.9) * fk; fCol *= 1.0 - 0.45 * smoothstep(0.6, 1.0, fCut); fNW = (vec3(l2, l3, l) - 0.5) * 1.3 * fk; } else if (q == 6.0) { fRough = 0.06; float l = fvn(vWP.xz * 1.3 + uTime * 0.4); fNW = vec3(l - 0.5, 0.0, 0.5 - l) * 0.12; fEmis = wall * uNight * 0.7; }",
     "    else fCol *= 0.93 + 0.12 * fvn(vWP.xz * 1.7 + vWP.y * 1.3); if (fhgt > 8.5) fEmis += fCol * vec3(1.0, 0.76, 0.48) * uNight * 0.34 * (0.7 + 0.3 * N.y); return; }",
     "  if (style > 8.5 && style < 10.5) { float gn = fvn(vF.xy * 0.7) * 0.06; fCol = wall * (0.94 + gn); fRough = 0.82; if (uNight > 0.01 && style > 9.5) fEmis = vec3(1.0, 0.25, 0.15) * step(0.5, fract(uTime * 0.5 + seed * 0.137)) * uNight * 3.0; return; }",
@@ -264,7 +263,7 @@
     if (!cv) {
       cv = document.createElement("canvas"); cv.width = 2048 * K; cv.height = 1024 * K; g2 = cv.getContext("2d"); g2.scale(K, K); g2.fillStyle = "#000"; g2.fillRect(0, 0, 2048, 1024); let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
       const leaf = (x, y, l, w, a, b) => { g2.save(); g2.translate(x, y); g2.rotate(a); g2.fillStyle = `rgb(255,${Math.round(255 * b)},0)`; g2.beginPath(); g2.moveTo(-l, 0); g2.quadraticCurveTo(0, -w, l, 0); g2.quadraticCurveTo(0, w, -l, 0); g2.fill(); g2.restore(); };
-      for (let t = 0; t < 4; t++) { const cx = t * 256 + 128, cy = 896; for (let i = 0; i < 230; i++) { const a = R() * 6.283, r = Math.pow(R(), 0.62) * 104 * (0.84 + 0.16 * Math.sin(a * (3 + t) + t)), k = i / 230; leaf(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 13 + R() * 8, 8 + R() * 5, a + (R() - 0.5) * 2.2, 0.2 + 0.45 * k + R() * 0.3 - r / 900); } }
+      for (let t = 0; t < 4; t++) { const cx = t * 256 + 128, cy = 896; for (let i = 0; i < 520; i++) { const a = R() * 6.283, r = Math.pow(R(), 0.62) * 104 * (0.84 + 0.16 * Math.sin(a * (3 + t) + t)), k = i / 520; leaf(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 8.5 + R() * 5, 5 + R() * 3, a + (R() - 0.5) * 2.2, 0.2 + 0.45 * k + R() * 0.3 - r / 900); } }
       // a palm frond in two halves: from the crown to the middle, from the middle to the tip
       g2.save(); g2.beginPath(); g2.rect(1024, 768, 512, 256); g2.clip(); for (let i = 0; i < 74; i++) { const x = 1034 + i * 6.6, k = i / 74, l = (22 + 92 * Math.sin(Math.min(1, k * 1.5 + 0.12) * 1.57) * (1 - Math.pow(k, 5) * 0.85)) * (0.88 + R() * 0.2); for (const d of [-1, 1]) leaf(x + l * 0.34, 896 + d * l * 0.5, l * 0.62, 7.5, d * 0.95, 0.35 + R() * 0.45); } g2.fillStyle = "rgb(255,200,0)"; g2.fillRect(1024, 892, 500, 7); g2.restore();
       tx = new THREE.CanvasTexture(cv); tx.flipY = false; tx.generateMipmaps = true; tx.minFilter = THREE.LinearMipmapLinearFilter; tx.anisotropy = 4; F.U.uSigns.value = tx;
@@ -276,12 +275,30 @@
     F.U.uSignV.value = V; tx.needsUpdate = true;
   };
 
-  F.material = function (extra, leafy) {
+  /** Trees: twig pictures cut out along the leaves, lit softly as round crowns. A plain material: many leaves lie over each other on the screen. */
+  F.leaves = function () {
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, name: "leaves" }); m.extensions = { derivatives: true }; F.signs(); m.customProgramCacheKey = () => "rjLeaves2";
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { uSigns: F.U.uSigns, uNight: F.U.uNight, uDay: F.U.uDay });
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aF; attribute vec2 aB; attribute vec4 aC; varying vec3 vQ; varying vec3 vWP; varying vec3 vWN; varying vec3 vCo; flat varying vec2 vK;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = objectNormal; vCo = aC.rgb; { float cn = mod(floor(aB.y + 0.5), 10.0), cd = step(15.0, mod(floor(aB.y + 0.5), 100.0)); vQ = vec3(cn > 0.5 && cn < 2.5 ? 0.99 : 0.01, cn > 1.5 ? 0.99 : 0.01, 0.0); vK = vec2(cd, mod(floor(aB.x + 0.5), 8.0)); if (aF.w < 4.5) vK.x = 2.0; }");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uSigns; uniform float uNight; uniform float uDay; varying vec3 vQ; varying vec3 vWP; varying vec3 vWN; varying vec3 vCo; flat varying vec2 vK; float lh(vec2 p){ return fract(sin(dot(mod(p, 613.0), vec2(41.7, 289.3))) * 23758.5); }")
+        .replace("#include <color_fragment>", ["#include <color_fragment>", "{ vec3 c = vCo; float up = 0.86 + 0.3 * vWN.y;",
+          "if (vK.x > 0.5 && vK.x < 1.5) { vec4 lf = texture2D(uSigns, vec2((vK.y + vQ.x) * 0.125, 1.0 - 0.25 * vQ.y)); float pl = fwidth(vWP.x) + fwidth(vWP.y) + fwidth(vWP.z); if (lf.r < mix(0.5, 0.26, smoothstep(0.05, 0.5, pl))) discard; c *= (0.35 + 1.25 * lf.g) * up; c = mix(c, c * vec3(1.4, 1.22, 0.7), smoothstep(0.62, 0.95, lf.g) * 0.5); }",
+          "else if (vK.x < 0.5) { vec3 q = floor(vWP * 1.6); c *= (0.72 + 0.5 * mix(0.5, lh(q.xz + q.y * 7.0), 1.0 - smoothstep(0.4, 1.4, length(fwidth(vWP)) * 1.6))) * up; }",
+          "diffuseColor.rgb = c * 1.25; }"].join("\n"))
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vec3(1.0, 0.76, 0.48) * uNight * 0.3 * (0.75 - 0.25 * vWN.y) + vec3(0.42, 0.5, 0.62) * uDay * (0.62 + 0.38 * vWN.y));")
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(vWN, 0.0)).xyz);").replace(/\( gl_FrontFacing \)/g, "( true )");
+      if (RJ.world.addCloudShadows) RJ.world.addCloudShadows(sh, "vWP");
+    };
+    return m;
+  };
+  F.material = function (extra) {
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.0, envMapIntensity: 1.0, name: "facade" });
     m.extensions = { derivatives: true };
     m.userData.u = Object.assign({}, F.U, { uWet: RJ.cityKit ? RJ.cityKit.WET : { value: 0 }, uProbe: { value: null }, uProbeK: { value: 0 }, uBlast: RJ.blastU || (RJ.blastU = { value: new THREE.Vector4(0, 0, 0, 0) }) }, extra || {});
-    m.customProgramCacheKey = () => (leafy ? "rjFacade4L" : "rjFacade4"); // leafy: crowns of trees get a ragged edge (their own meshes: discard would slow the buildings)
-    if (leafy) m.side = THREE.DoubleSide; F.signs();
+    m.customProgramCacheKey = () => "rjFacade5";
+    F.signs();
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, m.userData.u);
       sh.vertexShader = sh.vertexShader
@@ -293,10 +310,10 @@
         .replace("#include <project_vertex>", "#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);\n" + VS_FAM);
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\n" + FS_HEAD)
-        .replace("#include <color_fragment>", "#include <color_fragment>\nrjFacade(); " + (leafy ? "if (fCut > 0.92) discard; " : "") + "diffuseColor.rgb = mix(fCol, vec3(0.05, 0.045, 0.04), vBurn * 0.9);")
+        .replace("#include <color_fragment>", "#include <color_fragment>\nrjFacade(); diffuseColor.rgb = mix(fCol, vec3(0.05, 0.045, 0.04), vBurn * 0.9);")
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(fRough * (1.0 - 0.45 * uWet), 0.04, 1.0); diffuseColor.rgb *= 1.0 - 0.18 * uWet * (1.0 - fGlass);")
         .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = fMetal;")
-        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + (leafy ? "normal = normalize((viewMatrix * vec4(vWN, 0.0)).xyz);\n" : "") + "normal = normalize(normal + (viewMatrix * vec4(fNW, 0.0)).xyz);")
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + "normal = normalize(normal + (viewMatrix * vec4(fNW, 0.0)).xyz);")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis * (1.0 - vBurn) + vec3(1.0, 0.32, 0.08) * vBurn * 2.5 * step(0.9, fract(sin(dot(floor(vWP.xz / 5.0) + floor(vWP.y / 7.0), vec2(12.9, 78.2))) * 43758.5));")
         // glass mirrors the real surroundings from the city probe (Fresnel-weighted, darker at normal incidence)
         .replace(RJ.OUT_CHUNK, [

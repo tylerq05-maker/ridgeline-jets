@@ -507,7 +507,7 @@
     }
     /* ---------- pieces, each built over several frames ---------- */
     const mesh = (geo, x, z, m, layer) => { if (!geo) return null; const o = new THREE.Mesh(geo, m); o.position.set(x, 0, z); o.matrixAutoUpdate = false; o.updateMatrix(); o.updateMatrixWorld(true); o.receiveShadow = true; if (layer != null) o.layers.set(layer); o.visible = false; grp.add(o); C.stats.tris += geo.index.count / 3; return o; };
-    let lfm = null; const leafMat = () => { if (!lfm) { lfm = RJ.facade.material(null, true); for (const k in mat.userData.u) lfm.userData.u[k] = mat.userData.u[k]; } return lfm; };
+    let lfm = null; const leafMat = () => { return lfm || (lfm = RJ.facade.leaves()); };
     const kill = (m) => { if (!m) return; grp.remove(m); C.stats.tris -= m.geometry.index.count / 3; m.geometry.dispose(); };
     function* buildMid(B, k) {
       const tl = B.tiles[k]; RJ.facade.signs(id); yield* decodeGen(tl.key); yield; const T = C.tiles.get(tl.key), lo = Buf.take(tl.x, tl.z), hi = Buf.take(tl.x, tl.z), out = { low: null, tall: null, road: null }; let n = 0;

@@ -64,16 +64,16 @@
     if (!low) { if (V.on) { V.on = false; s.quiet = true; for (const m of V.cars) drop(m); for (const p of V.peds) { p.hide = true; p.w.g = null; p.next = 1e9; } for (const p of V.sit) { p.hide = true; p.spot = null; } LK.people.changed = true; } return; }
     if (!V.on) { V.on = true; V.fresh = 2; s.quiet = false; V.cx = 1e9; }
     dt = Math.min(dt, 0.1); const mv = Math.hypot(cp.x - V.cx, cp.z - V.cz);
-    if (mv > 150) V.fresh = 2; if (mv > 45 || V.fresh && !V.segs.length) { V.cx = cp.x; V.cz = cp.z; gather(C, V, cp); }
+    if (mv > 150) V.fresh = 2; if (mv > 45 || V.fresh && !V.segs.length || (tick & 31) === 0 && V.walkLen < V.walkMax * 0.98) { V.cx = cp.x; V.cz = cp.z; gather(C, V, cp); }
     if (V.segs.length) { cars(s, V, dt, cp); people(s, V, cp); if (V.fresh && V.walkLen > 0) V.fresh--; }
   }
   const hereY = (C, cp) => C.opts.ground(cp.x, cp.z) || 0;
   /** The streets within reach, weighted by length and class. */
   function gather(C, V, cp) {
-    const CS = C.CELL, n = Math.ceil(NEAR / CS), i0 = Math.floor(cp.x / CS), j0 = Math.floor(cp.z / CS), out = V.segs, seen = V.mark = (V.mark || 0) + 1; out.length = 0; let sum = 0, ws = 0;
+    const CS = C.CELL, n = Math.ceil(NEAR / CS), i0 = Math.floor(cp.x / CS), j0 = Math.floor(cp.z / CS), out = V.segs, seen = V.mark = (V.mark || 0) + 1; out.length = 0; let sum = 0, ws = 0, wm = 0;
     if (!C.segCells) return;
-    for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) { const l = C.segCells.get(i + "," + j); if (l) for (const g of l) if (g.cls <= 5 && g.mk !== seen && g.L > 6) { g.mk = seen; g.w0 = sum; sum += g.L * [0, 3, 2.6, 2.1, 1.5, 0.8][g.cls]; g.w1 = sum; out.push(g); if (g.wk && g.ww > 1) ws += g.L; } }
-    V.sum = sum; V.walkLen = ws; V.density = sum;
+    for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) { const l = C.segCells.get(i + "," + j); if (l) for (const g of l) if (g.cls <= 5 && g.mk !== seen && g.L > 6) { g.mk = seen; g.w0 = sum; sum += g.L * [0, 3, 2.6, 2.1, 1.5, 0.8][g.cls]; g.w1 = sum; out.push(g); if (g.ww > 1) { wm += g.L; if (g.wk) ws += g.L; } } }
+    V.sum = sum; V.walkLen = ws; V.walkMax = wm; V.density = sum;
   }
   const segAt = (V) => { const x = R() * V.sum, a = V.segs; let lo = 0, hi = a.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m].w1 < x) lo = m + 1; else hi = m; } return a[lo]; };
 
