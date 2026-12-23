@@ -76,3 +76,30 @@ Code: js/loc-fields.js. Pictures: [before and after](bases-before-after.jpg).
 | Sandstone runway / ramp | 1008 → 973 / 886 → 846 | 447 → 447 / 318 → 273 |
 | Ironwood runway / ramp | 923 → 895 / 722 → 740 | 424 → 420 / 307 → 258 |
 | Hidden runway / ramp | 1226 → 1102 / 1053 → 865 | 494 → 496 / 372 → 301 |
+
+## The city airports
+
+Code: js/loc-airports.js; ground, lawns and stands of the living-world ones in js/living.js. Pictures: [before and after](airports-before-after.jpg).
+
+- Dubai, Chicago, Hong Kong and Rio, and in the living world Tokyo, Tampa, New York and San Francisco: terminal with piers and jet bridges, control tower, liners at the gates with steps, bag trains, tugs, fuel trucks and buses, car park, cargo, fire station, tyre marks, lit stands and roads at night, about 90 people at each.
+- **Event: Water salute**. Fire engines line up, a liner lands and taxis under two arches of water to its gate, the crowd cheers. It keeps clear of your runway.
+- **Old fault repaired**: a normal landing at the living San Francisco airport counted as a ditching in the sea. It now counts as a landing.
+- Tested: take-off and landing from both ends at all eight airports (San Francisco: both runways); the event starts, can be watched and can be left at all eight, and was followed through every step at Dubai, Hong Kong and Rio; sound at Dubai and Tokyo; r170 everywhere, r128 at Dubai, Chicago, Rio and Tokyo.
+
+## Lukla Mountain Strip and Gull Cay
+
+Code: js/loc-strips.js. Pictures: [before and after](strips-before-after.jpg).
+
+- **Lukla**: stone terminal, tower, hangar, 22 lodges, stupa, prayer wheels and flags, market, camp, yaks, trekkers. Event **Mountain rescue**: a helicopter fetches two climbers from a ledge with its winch.
+- **Gull Cay**: palm-roof terminal, striped beacon tower, stilt huts and boardwalks, beach bar, float-plane dock, boats, swimmers, dolphins. Event **Float plane race** round marker buoys.
+- The New York satellite picture used to lie over Gull Cay and made its sand grey; it now leaves the island out.
+- Tested: take-off and landing from both ends of both strips; both events to the end on r170 (on r128 only the rescue); sound; r170 and r128.
+
+## The Crashed Bomber
+
+Code: js/loc-wreck.js. Pictures: [before and after](wreck-before-after.jpg).
+
+- **Old fault repaired**: the detailed bomber model arrived after the wreck had been cut, so two whole, shiny bombers stood in each other. The wreck is now really broken in two, sunk into its furrow and painted with faded camouflage and rust.
+- Around it: torn frames, scaffold, floodlights, a recovery camp, parts laid out on canvas, saved engines, a memorial, a visitors' path, engineers, hikers, deer.
+- **Event: The heavy lift**. A big helicopter hooks on engine number five, carries it over the wreck and sets it on the trailer; the crew cheers.
+- Tested: people on solid ground, event to the end, sound, no errors; r170 and r128. The discovery and its XP are unchanged.
