@@ -94,7 +94,7 @@
       const i0 = Math.round(q / nc * R.N), i1 = Math.round((q + 1) / nc * R.N), I = samples(R, i0, i1), m = (i0 + i1) >> 1;
       G.cell(0, () => {
         for (const a of [-GA, GA]) sweep(R, I, a, -st.hl, 0.34, 4, st.rail, S.METAL);
-        if (wood) for (const a of [-GA - 0.1, GA + 0.1]) sweep(R, I, a, -st.hl - 0.75, 0.55, 4, st.spine, S.WOOD); else sweep(R, I, 0, -st.hl - sg * SPOFF, 1.15, 6, st.spine, S.METAL);
+        if (wood) G.with(0, 0, 255, () => { for (const a of [-GA - 0.1, GA + 0.1]) sweep(R, I, a, -st.hl - 0.75, 0.55, 4, st.spine, S.WOOD); }); else G.with(0, 0, 255, () => sweep(R, I, 0, -st.hl - sg * SPOFF, 1.15, 6, st.spine, S.METAL)); // 255: never thinner than a line on the screen (see VS_MAIN)
         // a band of small lamps along both sides: the whole line glows and runs after dark
         const chase = C.def.wood ? 100 : 70; for (const a of [-1, 1]) G.with(230, a > 0 ? 0 : 128, chase, () => { const o = a * (wood ? 3.9 : 2.5), h = -st.hl - sg * (wood ? 0.4 : 0.5); G.room(I.length * 4, I.length * 12); let b = -1; for (const i of I) { const p = P3(R, i, o, h - 0.22), r = P3(R, i, o, h + 0.22), j = i % R.N, rx = (R.uy[j] * R.tz[j] - R.uz[j] * R.ty[j]) * a, ry = (R.uz[j] * R.tx[j] - R.ux[j] * R.tz[j]) * a, rz = (R.ux[j] * R.ty[j] - R.uy[j] * R.tx[j]) * a, v = G.vert(...p, rx, ry, rz, 0, i * R.ds, a > 0 ? st.led : st.led2, S.BULBS); G.vert(...r, rx, ry, rz, 0.44, i * R.ds, a > 0 ? st.led : st.led2, S.BULBS); if (b >= 0) { G.tri(b, b + 1, v + 1); G.tri(b, v + 1, v); G.tri(b, v + 1, b + 1); G.tri(b, v, v + 1); } b = v; } });
       }, R.X[m], R.Z[m]);
