@@ -476,7 +476,7 @@
     [37.8029, -122.4484, 230], [37.8024, -122.4058, 130], [37.8021, -122.4185, 90], [37.7911, -122.4130, 60], [37.7790, -122.4180, 110], [37.8060, -122.4320, 160], [37.8000, -122.4255, 80]];
   /** Market Street, Ferry Building → Twin Peaks. */
   const MARKET = [[37.7946, -122.3949], [37.7627, -122.4351]];
-  function city(grp, colGrid, excl) {
+  function* city(grp, colGrid, excl) {
     const W = RJ.world, g = W.sfGeo, Z = W.gen.sfZone, Q = QL();
     const lonX = (lon) => Z.x + (lon - g.lon) * g.mE, latZ = (lat) => Z.z - (lat - g.lat) * g.mN;
     const fidi = geo(37.7915, -122.4005), soma = geo(37.7870, -122.3960);
@@ -516,7 +516,7 @@
           return h > 2 && h < 215 && !presidio && !park; } },
       { lat0: 37.755, lat1: 37.885, lon0: -122.335, lon1: -122.23, bw: 160, bd: 110, rows: 1, segs: Q >= 1 ? 3 : 2, test: (lat, lon, h) => h > 2 && h < 85 }
     ];
-    for (const A of areas) {
+    for (const A of areas) { yield;
       const x0 = lonX(A.lon0), x1 = lonX(A.lon1), z0 = latZ(A.lat1), z1 = latZ(A.lat0);
       for (let x = x0; x < x1; x += A.bw) for (let z = z0; z < z1; z += A.bd) {
         const lat = g.lat + (Z.z - z) / g.mN, lon = g.lon + (x - Z.x) / g.mE;
@@ -587,7 +587,7 @@
 
   /* ======================= landmarks ======================= */
   /** Individually modelled skyline landmarks. Returns exclusion circles [x, z, r] for the procedural city. */
-  function skyline(grp, L3, colGrid, solids) {
+  function* skyline(grp, L3, colGrid, solids) {
     const WH = [], GL = [], RD = [], DKG = [], GLD = [], LIT = [], CROWN = [], EC = [], DGRN = [];
     const excl = [];
     const site = (lat, lon, r) => { const [x, z] = geo(lat, lon); excl.push([x, z, r]); return [x, z, G(x, z)]; };
@@ -602,9 +602,9 @@
     // Salesforce Tower (326 m): a rounded, gently tapering obelisk with white piers, and the lit lattice crown
     { const [x, z, g] = site(37.7897, -122.3972, 60);
       at(GL, new THREE.CylinderGeometry(26, 28.4, 300, 32, 1), x, g + 150, z);
-      for (let k = 0; k < 16; k++) { const a = (k / 16) * TAU; at(WH, box(1.0, 296, 1.6), x + Math.cos(a) * 27.3, g + 148, z + Math.sin(a) * 27.2, -a); }
+      for (let k = 0; k < 16; k++) { yield; const a = (k / 16) * TAU; at(WH, box(1.0, 296, 1.6), x + Math.cos(a) * 27.3, g + 148, z + Math.sin(a) * 27.2, -a); }
       at(CROWN, new THREE.CylinderGeometry(21, 23.4, 24, 28, 1, true), x, g + 312, z);          // LED screen inside the crown
-      for (let k = 0; k < 28; k++) { const a = (k / 28) * TAU; at(WH, box(1.2, 26, 1.2), x + Math.cos(a) * 24.3, g + 312, z + Math.sin(a) * 24.3); }
+      for (let k = 0; k < 28; k++) { yield; const a = (k / 28) * TAU; at(WH, box(1.2, 26, 1.2), x + Math.cos(a) * 24.3, g + 312, z + Math.sin(a) * 24.3); }
       at(WH, new THREE.CylinderGeometry(24.4, 24.4, 1.2, 28), x, g + 324.5, z);
       L3.red.push(V3(x, g + 327, z)); colGrid.put(x, z, 60, 60, g + 326); }
     // 555 California (237 m): dark carnelian granite with its saw-tooth bay-window walls
@@ -626,12 +626,12 @@
     // Coit Tower on Telegraph Hill (64 m fluted column, arched observation gallery) in Pioneer Park
     { const [x, z, g] = site(37.8024, -122.4058, 40);
       at(LIT, new THREE.CylinderGeometry(5.6, 6.1, 58, 24), x, g + 29, z); at(LIT, new THREE.CylinderGeometry(6.4, 5.8, 6, 24), x, g + 61, z);
-      for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; at(DKG, box(1.0, 3.0, 0.4), x + Math.cos(a) * 6.3, g + 61.5, z + Math.sin(a) * 6.3, -a + Math.PI / 2); }
+      for (let k = 0; k < 12; k++) { yield; const a = (k / 12) * TAU; at(DKG, box(1.0, 3.0, 0.4), x + Math.cos(a) * 6.3, g + 61.5, z + Math.sin(a) * 6.3, -a + Math.PI / 2); }
       at(LIT, box(22, 7, 22), x, g + 2.5, z); colGrid.put(x, z, 24, 24, g + 64);
-      for (let k = 0; k < 26; k++) { const a = k * 2.4, rr = 30 + (k % 5) * 14, tx = x + Math.cos(a) * rr, tz = z + Math.sin(a) * rr, s = 4 + (k % 3) * 1.5; at(DGRN, tint(new THREE.IcosahedronGeometry(s, 0), k % 4 ? 0x3d5a2e : 0x4c6b34), tx, G(tx, tz) + s, tz); } }
+      for (let k = 0; k < 26; k++) { yield; const a = k * 2.4, rr = 30 + (k % 5) * 14, tx = x + Math.cos(a) * rr, tz = z + Math.sin(a) * rr, s = 4 + (k % 3) * 1.5; at(DGRN, tint(new THREE.IcosahedronGeometry(s, 0), k % 4 ? 0x3d5a2e : 0x4c6b34), tx, G(tx, tz) + s, tz); } }
     // Sutro Tower (298 m, red and white) on Mount Sutro: three legs, cross-arms, three masts
     { const [x, z] = geo(37.7552, -122.4528), g = G(x, z);
-      for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU;
+      for (let k = 0; k < 3; k++) { yield; const a = (k / 3) * TAU;
         for (let s = 0; s < 6; s++) { const y0 = (s / 6) * 230, mid = (s + 0.5) / 6, rr = 26 * (1 - mid * 0.8); at(s % 2 ? WH : RD, new THREE.CylinderGeometry(1.4, 1.6, 230 / 6, 6), x + Math.cos(a) * rr, g + y0 + 230 / 12, z + Math.sin(a) * rr); }
         at(RD, new THREE.CylinderGeometry(0.8, 0.8, 70, 5), x + Math.cos(a) * 9, g + 265, z + Math.sin(a) * 9);
         L3.red.push(V3(x + Math.cos(a) * 9, g + 300, z + Math.sin(a) * 9), V3(x + Math.cos(a) * 18, g + 160, z + Math.sin(a) * 18)); }
@@ -639,17 +639,17 @@
       colGrid.put(x, z, 60, 60, g + 298); }
     // Palace of Fine Arts: the ochre rotunda with its colonnade arc around the lagoon
     { const [x, z, g0] = site(37.8029, -122.4484, 10), g = Math.max(1, g0), PF = [];
-      for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU; at(PF, cyl(1.4, 1.6, 22, 8), x + Math.cos(a) * 18, g + 11, z + Math.sin(a) * 18); }
+      for (let k = 0; k < 8; k++) { yield; const a = (k / 8) * TAU; at(PF, cyl(1.4, 1.6, 22, 8), x + Math.cos(a) * 18, g + 11, z + Math.sin(a) * 18); }
       at(PF, cyl(18.5, 18.5, 4, 16), x, g + 24, z); at(PF, cyl(15, 16, 8, 16), x, g + 30, z);
       at(PF, new THREE.SphereGeometry(15.2, 16, 8, 0, TAU, 0, Math.PI / 2), x, g + 34, z);
-      for (let k = 0; k < 34; k++) { const a = -0.2 + Math.PI * 0.95 * (k / 33) + Math.PI * 0.55, rr = 95, cx = x + Math.cos(a) * rr, cz = z + Math.sin(a) * rr, cg = Math.max(1, G(cx, cz)); at(PF, cyl(1.1, 1.2, 14, 6), cx, cg + 7, cz); if (k % 3 === 0) at(PF, box(4.5, 3, 6), cx, cg + 15, cz, -a); }
+      for (let k = 0; k < 34; k++) { yield; const a = -0.2 + Math.PI * 0.95 * (k / 33) + Math.PI * 0.55, rr = 95, cx = x + Math.cos(a) * rr, cz = z + Math.sin(a) * rr, cg = Math.max(1, G(cx, cz)); at(PF, cyl(1.1, 1.2, 14, 6), cx, cg + 7, cz); if (k % 3 === 0) at(PF, box(4.5, 3, 6), cx, cg + 15, cz, -a); }
       excl.push([x, z, 120]); colGrid.put(x, z, 40, 40, g + 50);
       mesh(grp, PF, std(0xd0a27c, 0.85)); }
     // Lombard Street: eight brick hairpins between hedges and flower beds, Hyde St → Leavenworth St
     { const [x0, z0] = geo(37.80215, -122.41935), [x1, z1] = geo(37.80200, -122.41760), LB = [], BED = [];
       const n = 8, pts = [];
-      for (let k = 0; k <= n; k++) { const t = k / n, cx = RJ.lerp(x0, x1, t), cz = RJ.lerp(z0, z1, t); pts.push([cx, cz + (k % 2 ? 9 : -9)]); }
-      for (let k = 0; k < n; k++) {
+      for (let k = 0; k <= n; k++) { yield; const t = k / n, cx = RJ.lerp(x0, x1, t), cz = RJ.lerp(z0, z1, t); pts.push([cx, cz + (k % 2 ? 9 : -9)]); }
+      for (let k = 0; k < n; k++) { yield;
         const [ax, az] = pts[k], [bx, bz] = pts[k + 1], len = Math.hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az);
         for (let q = 0; q < 3; q++) { const t = (q + 0.5) / 3, sx = RJ.lerp(ax, bx, t), sz = RJ.lerp(az, bz, t); at(LB, box(6, 0.8, len / 3 + 1.5), sx, G(sx, sz) + 0.1, sz, ry); }
         const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2], off = k % 2 ? -1 : 1;
@@ -660,7 +660,7 @@
       mesh(grp, LB, std(0x8a3f33, 0.9), false); const bm = std(0xffffff, 0.9); bm.vertexColors = true; mesh(grp, BED, bm, false); }
     // the Painted Ladies (Steiner St, facing Alamo Square): seven Queen Anne houses with gables and bay windows
     { const [x, z] = geo(37.77625, -122.43275), PL = [], PW = [], cols = [0xa7c4d4, 0xe8c4c4, 0xf2dc9b, 0xb8d3b4, 0xc9b9d9, 0xf0c8a4, 0x9fb6cf];
-      for (let k = 0; k < 7; k++) {
+      for (let k = 0; k < 7; k++) { yield;
         const hz = z + (k - 3) * 7.9, g = footMinAxis(x, hz, 16, 7.4) - 1, gt = G(x - 8, hz), c = cols[k];
         at(PL, tint(box(16, 11 + (gt - g), 7.4), c), x, g + (11 + gt - g) / 2, hz);
         const roof = U().prism(7.4, 5, 16); roof.rotateY(Math.PI / 2); at(PL, tint(roof, 0x6c5e5a), x, gt + 11, hz);
@@ -675,7 +675,7 @@
       excl.push([x, z, 34]); const pm = std(0xffffff, 0.8); pm.vertexColors = true; mesh(grp, PL, pm); mesh(grp, PW, std(0x1d2226, 0.2, 0.4), false);
       // Alamo Square's trees
       const [ax, az] = geo(37.7764, -122.4346);
-      for (let k = 0; k < 30; k++) { const a = k * 2.39996, rr = 25 + (k % 7) * 15, tx = ax + Math.cos(a) * rr, tz = az + Math.sin(a) * rr * 0.8, s = 3.5 + (k % 3) * 1.4; at(DGRN, tint(new THREE.IcosahedronGeometry(s, 0), k % 3 ? 0x3d5a2e : 0x55703a), tx, G(tx, tz) + s, tz); } }
+      for (let k = 0; k < 30; k++) { yield; const a = k * 2.39996, rr = 25 + (k % 7) * 15, tx = ax + Math.cos(a) * rr, tz = az + Math.sin(a) * rr * 0.8, s = 3.5 + (k % 3) * 1.4; at(DGRN, tint(new THREE.IcosahedronGeometry(s, 0), k % 3 ? 0x3d5a2e : 0x55703a), tx, G(tx, tz) + s, tz); } }
     const whM = facade({ color: 0xece8de, rough: 0.6, wx: 2.6, wy: 3.6, ww: 0.55, wh: 0.5, streak: 0.05 });
     mesh(grp, WH, whM);
     mesh(grp, GL, facade({ color: 0xb8c3c8, rough: 0.25, metal: 0.5, wx: 2, wy: 4, ww: 0.85, wh: 0.75, glass: "0.16, 0.2, 0.23", lit: 0.4 }));
@@ -700,14 +700,14 @@
     const L = Math.hypot(sx, sz); return L ? [sx / L, sz / L] : null;
   }
   /** The Ferry Building, the Embarcadero's finger piers and Pier 39. */
-  function waterfront(grp, L3, colGrid, solids) {
+  function* waterfront(grp, L3, colGrid, solids) {
     const PIER = [], SHED = [], WH = [], LIT = [], DK = [], RF = [];
     const excl = [];
     // walk the Embarcadero (south beach → Fisherman's Wharf), dropping a pier wherever the shore is clear
     const line = [[37.7795, -122.3880], [37.7850, -122.3870], [37.7905, -122.3890], [37.7945, -122.3925], [37.7985, -122.3962], [37.8025, -122.4005], [37.8060, -122.4045], [37.8082, -122.4090], [37.8085, -122.4130]];
     const [fbx, fbz] = geo(37.7955, -122.3937);
     let made = 0;
-    for (let i = 0; i < line.length - 1; i++) {
+    for (let i = 0; i < line.length - 1; i++) { yield;
       const [ax, az] = geo(...line[i]), [bx, bz] = geo(...line[i + 1]), L = Math.hypot(bx - ax, bz - az);
       for (let s = 0; s < L; s += 125) {
         const x = RJ.lerp(ax, bx, s / L), z = RJ.lerp(az, bz, s / L);
@@ -735,7 +735,7 @@
       for (const [w, y0, h] of T) at(LIT, box(w, h, w), fbx, g + y0 + h / 2, fbz, ry);
       at(LIT, new THREE.ConeGeometry(6, 7, 4), fbx, g + 71.5, fbz, ry + Math.PI / 4);
       at(WH, box(0.3, 6, 0.3), fbx, g + 78, fbz);
-      for (let k = 0; k < 4; k++) { const a = ry + (k * Math.PI) / 2, cx = fbx + Math.sin(a) * 7.1, cz = fbz + Math.cos(a) * 7.1; at(LIT, new THREE.CylinderGeometry(3, 3, 0.4, 20).rotateX(Math.PI / 2).rotateY(a), cx, g + 44, cz); }
+      for (let k = 0; k < 4; k++) { yield; const a = ry + (k * Math.PI) / 2, cx = fbx + Math.sin(a) * 7.1, cz = fbz + Math.cos(a) * 7.1; at(LIT, new THREE.CylinderGeometry(3, 3, 0.4, 20).rotateX(Math.PI / 2).rotateY(a), cx, g + 44, cz); }
       L3.warm.push(V3(fbx, g + 44, fbz)); colGrid.put(fbx, fbz, 40, 40, g + 78); solids.push({ x: fbx, z: fbz, hw: 8, hd: 8, top: g + 78, ry });
       excl.push([fbx, fbz, 120]); }
     // Pier 39: the long pier of wooden two-storey shops at Fisherman's Wharf
@@ -743,7 +743,7 @@
       if (n) { const ry = Math.atan2(n[0], n[1]); let e = 0; while (e < 300 && G(x + n[0] * e, z + n[1] * e) > 0.5) e += 8;
         const ex = x + n[0] * e, ez = z + n[1] * e;
         at(PIER, box(60, 4, 330), ex + n[0] * 165, 1.5, ez + n[1] * 165, ry);
-        for (let k = 0; k < 12; k++) { const s = 20 + k * 26, sd = k % 2 ? 1 : -1; at(SHED, box(18, 8, 20), ex + n[0] * s - n[1] * sd * 16, 7.5, ez + n[1] * s + n[0] * sd * 16, ry); const pr = U().prism(18, 4, 20); at(RF, pr, ex + n[0] * s - n[1] * sd * 16, 11.5, ez + n[1] * s + n[0] * sd * 16, ry + Math.PI / 2); }
+        for (let k = 0; k < 12; k++) { yield; const s = 20 + k * 26, sd = k % 2 ? 1 : -1; at(SHED, box(18, 8, 20), ex + n[0] * s - n[1] * sd * 16, 7.5, ez + n[1] * s + n[0] * sd * 16, ry); const pr = U().prism(18, 4, 20); at(RF, pr, ex + n[0] * s - n[1] * sd * 16, 11.5, ez + n[1] * s + n[0] * sd * 16, ry + Math.PI / 2); }
         for (let k = 0; k < 6; k++) at(PIER, box(8, 1, 70), ex + n[0] * (60 + k * 40) + n[1] * 60, 0.6, ez + n[1] * (60 + k * 40) - n[0] * 60, ry + Math.PI / 2);   // marina docks
         colGrid.put(ex + n[0] * 165, ez + n[1] * 165, 60, 60, 12); } }
     mesh(grp, PIER, std(0x8b857a, 0.95), false);
@@ -784,49 +784,53 @@
     pts.forEach((p, i) => { _m4.makeTranslation(p.x, p.y, p.z); im.setMatrixAt(i, _m4); });
     grp.add(bound(im, 60)); return m;
   }
-  SF.ensure = function () {
-    if (SF.ready || !SF.available()) return;
-    SF.ready = true;
+  function* build() {
     const W = RJ.world, grp = new THREE.Group(); grp.name = "sf";
     const L3 = { warm: [], white: [], red: [] }, solids = [], colGrid = makeColGrid();
     FLOOD.length = 0;
     const t0 = performance.now();
     try {
-      const alc = alcatraz(grp, L3, solids);
+      yield; const alc = alcatraz(grp, L3, solids);
       // Golden Gate: International Orange; the towers are floodlit at night
       const ggMat = flood(0xc0362c, 0xff7a3c, 0.12, 0.55, 0.25), ggTower = flood(0xc0362c, 0xff8a4a, 0.4, 0.55, 0.25);
       const n0 = grp.children.length;
-      const gg = suspension(grp, { A: geo(37.8105, -122.4769), T1: geo(37.8158, -122.4779), T2: geo(37.8273, -122.4793), B: geo(37.8326, -122.4800), width: 27.4, deck: 67, towerH: 227, cable: 1.1, struts: [0.5, 0.66, 0.82, 0.97], mat: ggMat, towerMat: ggTower, dark: 0x5a221b }, L3);
+      yield; const gg = suspension(grp, { A: geo(37.8105, -122.4769), T1: geo(37.8158, -122.4779), T2: geo(37.8273, -122.4793), B: geo(37.8326, -122.4800), width: 27.4, deck: 67, towerH: 227, cable: 1.1, struts: [0.5, 0.66, 0.82, 0.97], mat: ggMat, towerMat: ggTower, dark: 0x5a221b }, L3);
       { // the downloaded bridge (its towers are drawn taller than the real proportions, so height and length are fitted separately)
         const [t1x, t1z] = geo(37.8158, -122.4779), [t2x, t2z] = geo(37.8273, -122.4793), dx = t2x - t1x, dz = t2z - t1z, span = Math.hypot(dx, dz);
         model("goldengate", grp, [(t1x + t2x) / 2, 0, (t1z + t2z) / 2], Math.atan2(-dz, dx), { span, towerH: 227, across: 190 }, grp.children.slice(n0), [(t1x + t2x) / 2, (t1z + t2z) / 2], { near: 14000 }); }
-      approach(grp, gg.A[0], gg.A[1], -gg.ux, -gg.uz, gg.dy, 27.4, 700, ggMat, std(0x9c968c, 0.9), L3);
-      approach(grp, gg.B[0], gg.B[1], gg.ux, gg.uz, gg.dy, 27.4, 500, ggMat, std(0x9c968c, 0.9), L3);
-      fortPoint(grp);
+      yield; approach(grp, gg.A[0], gg.A[1], -gg.ux, -gg.uz, gg.dy, 27.4, 700, ggMat, std(0x9c968c, 0.9), L3);
+      yield; approach(grp, gg.B[0], gg.B[1], gg.ux, gg.uz, gg.dy, 27.4, 500, ggMat, std(0x9c968c, 0.9), L3);
+      yield; fortPoint(grp);
       // Bay Bridge west spans: silver, X-braced towers, double deck, cable lights and the Bay Lights
-      const bayMat = std(0x9aa1a6, 0.55, 0.4);
+      yield; const bayMat = std(0x9aa1a6, 0.55, 0.4);
       const bo = { width: 22, deck: 58, towerH: 150, cable: 0.9, struts: [0.55, 0.8, 0.97], mat: bayMat, xb: true, girder: 10, lower: true, cableLights: true, bayLights: true, dark: 0x3a3d40, legW: 8, legD: 10, lanes: 6 };
-      const bb1 = suspension(grp, Object.assign({ A: geo(37.7874, -122.3870), T1: geo(37.7900, -122.3840), T2: geo(37.7943, -122.3790), B: geo(37.7970, -122.3758) }, bo), L3);
-      const bb2 = suspension(grp, Object.assign({ A: geo(37.7970, -122.3758), T1: geo(37.7997, -122.3727), T2: geo(37.8040, -122.3677), B: geo(37.8075, -122.3640) }, bo), L3);
-      approach(grp, bb1.A[0], bb1.A[1], -bb1.ux, -bb1.uz, bb1.dy, 22, 450, bayMat, std(0x9c968c, 0.9), L3);
+      yield; const bb1 = suspension(grp, Object.assign({ A: geo(37.7874, -122.3870), T1: geo(37.7900, -122.3840), T2: geo(37.7943, -122.3790), B: geo(37.7970, -122.3758) }, bo), L3);
+      yield; const bb2 = suspension(grp, Object.assign({ A: geo(37.7970, -122.3758), T1: geo(37.7997, -122.3727), T2: geo(37.8040, -122.3677), B: geo(37.8075, -122.3640) }, bo), L3);
+      yield; approach(grp, bb1.A[0], bb1.A[1], -bb1.ux, -bb1.uz, bb1.dy, 22, 450, bayMat, std(0x9c968c, 0.9), L3);
       SF.bridges = [gg.solid, bb1.solid, bb2.solid];
-      try { SF.east = eastSpan(grp, L3, solids); } catch (e) { console.warn("SF east span failed", e); }
-      const excl = skyline(grp, L3, colGrid, solids);
-      excl.push(...waterfront(grp, L3, colGrid, solids));
-      const C = city(grp, colGrid, excl);
-      SF.tiles = C.tiles; SF.fb = C;
+      yield; try { SF.east = eastSpan(grp, L3, solids); } catch (e) { console.warn("SF east span failed", e); }
+      const excl = yield* skyline(grp, L3, colGrid, solids);
+      excl.push(...(yield* waterfront(grp, L3, colGrid, solids)));
+      const C = yield* city(grp, colGrid, excl);
+      yield; SF.tiles = C.tiles; SF.fb = C;
       if (C.osmOn) RJ.osm.load("sf").then((data) => osmAttach(data, grp, excl)).catch(() => {});
-      L3.red.push(...C.tallest);
-      const lampMat = lampMesh(grp, L3.warm, 1.6), whiteMat = lampMesh(grp, L3.white, 1.1), redMat = lampMesh(grp, L3.red, 2.2);
+      yield; L3.red.push(...C.tallest);
+      yield; const lampMat = lampMesh(grp, L3.warm, 1.6), whiteMat = lampMesh(grp, L3.white, 1.1), redMat = lampMesh(grp, L3.red, 2.2);
       // the lighthouse beam: a long soft cone that sweeps at night, and the lamp glow
       const beam = new THREE.Mesh(new THREE.ConeGeometry(28, 900, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff1c8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
       beam.geometry.translate(0, -450, 0); beam.geometry.rotateZ(Math.PI / 2);
       const pivot = new THREE.Group(); pivot.position.copy(alc.beaconPos); pivot.add(beam); beam.layers.set(RJ.LATE); grp.add(pivot);
       Object.assign(SF, { grp, lampMat, whiteMat, redMat, beam, pivot, alc, solids, colGrid, t: 0, mistT: 0, hornT: 8 });
-      W.scene.add(grp);
+      RJ.facade.join(grp, SF.now);
       SF.buildMs = Math.round(performance.now() - t0);
     } catch (e) { console.warn("San Francisco failed to build", e); }
-  };
+    SF.ready = true;
+  }
+
+  // all at once behind a loading screen (ensure), or a few milliseconds per frame on the way there (step)
+  let gen = null, busy = false;
+  SF.ensure = function () { if (SF.ready || busy || !SF.available()) return; busy = SF.now = true; RJ.facade.run(gen || (gen = build())); gen = null; busy = false; };
+  SF.step = function (ms) { if (SF.ready || busy) return; busy = true; SF.now = false; if (RJ.facade.slice(gen || (gen = build()), ms)) gen = null; busy = false; };
 
   SF.update = function (dt, cam) {
     if (!SF.ready || !SF.grp) return;
@@ -896,6 +900,7 @@
   }
   SF.solidAt = function (p) {
     if (!SF.ready || !SF.bridges) return false;
+    if (SF.osm && SF.osm.solidAt(p.x, p.y, p.z)) return true; // bridges between towers
     for (const b of SF.bridges) {
       const dx = p.x - b.ax, dz = p.z - b.az, s = dx * b.ux + dz * b.uz, q = -dx * b.uz + dz * b.ux;
       if (s < -40 || s > b.L + 40 || Math.abs(q) > b.hw + 30) continue;
@@ -921,7 +926,7 @@
     if (!SF.available()) return;
     const [ax, az] = geo(37.8267, -122.4230), [gx, gz] = geo(37.8199, -122.4786), [cx, cz] = geo(37.7915, -122.4005);
     add("alcatraz", { group: null, cx: ax, cz: az, marker: V3(ax, 180, az), heightAt: SF.heightAt, solidAt: SF.solidAt,
-      update: (dt, cam) => { const Z = RJ.world.gen.sfZone; if (!SF.ready) { if (Math.hypot(cam.position.x - Z.x, cam.position.z - Z.z) < 45000) SF.ensure(); else return; } SF.update(dt, cam); } });
+      update: (dt, cam) => { const Z = RJ.world.gen.sfZone; if (!SF.ready) { if (Math.hypot(cam.position.x - Z.x, cam.position.z - Z.z) < 48000) SF.step(3.5); if (!SF.ready) return; } SF.update(dt, cam); } });
     add("goldengate", { group: null, cx: gx, cz: gz, marker: V3(gx, 320, gz) });
     add("sanfrancisco", { group: null, cx, cz, marker: V3(cx, 500, cz) });
   };
@@ -935,9 +940,9 @@
     return G.map(([la, lo, y], i) => { const [x, z] = geo(la, lo); const v = RJ.V3(x, y, z); v.keep = true; v.tight = i === 0 || i === G.length - 1; return v; });
   };
   /** Free Flight start: low over the bay east of Alcatraz, heading for the Golden Gate. */
-  SF.spawn = function () {
+  SF.spawn = function (where) {
     if (!SF.available()) return null;
-    if (RJ.atlas && RJ.atlas.built) SF.ensure();
+    if (!where && RJ.atlas && RJ.atlas.built) SF.ensure();
     const [x, z] = geo(37.8290, -122.3880), [tx, tz] = geo(37.8230, -122.4780);
     return { x, z, yaw: Math.atan2(-(tx - x), -(tz - z)), alt: 260 };
   };

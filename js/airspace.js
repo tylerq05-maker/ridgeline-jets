@@ -581,7 +581,7 @@
     // the two big airports; everything else is en-route traffic between gateways beyond the map and airway fixes
     // across it, so away from the cities flights are at cruise levels, not on approach to every small region
     // each city has several airports around it (arrivals and departures spread out instead of converging on one point)
-    const reg = (id, ap) => { const r = RJ.world.findRegion(id); if (r) for (const [dx, dz, w] of ap) out.push({ id, x: r.x + dx, z: r.z + dz, w, air: true, e: H(r.x + dx, r.z + dz), city: true }); };
+    const reg = (id, ap) => { const r = RJ.cities.where(id) || RJ.world.findRegion(id); if (r) for (const [dx, dz, w] of ap) out.push({ id, x: r.x + dx, z: r.z + dz, w, air: true, e: H(r.x + dx, r.z + dz), city: true }); };
     reg("nyc", [[14000, 9000, 2.6], [-15000, 4000, 2.2], [3000, -13000, 1.8]]); reg("sf", [[6000, 14000, 2.8], [-12000, -6000, 2]]);
     for (const id of ["tokyo", "dubai", "rio", "hk", "chicago", "tampa"]) if (RJ.cities && RJ.cities.sites[id] && !LA.some((ap) => ap.city === id)) reg(id, [[8000, 6000, 2.2]]);
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + 0.2; out.push({ id: "gw" + i, x: -25000 + Math.cos(a) * 260000, z: 45000 + Math.sin(a) * 260000, w: 2.2, air: false, e: 0 }); }

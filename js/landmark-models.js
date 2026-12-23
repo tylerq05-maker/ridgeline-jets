@@ -87,12 +87,13 @@
   function load(e) {
     e.state = 1;
     if (!RJ.models || !RJ.models.load) { e.state = 3; return; }
-    RJ.models.load(e.url).then((scene) => {
+    RJ.models.load(e.url).then(async (scene) => {
       const m = fit(scene, e);
       if (ALB[e.key]) trim(m, ALB[e.key]);
       m.name = "lmodel:" + e.key; m.userData.lmodel = e.key;
       if (e.pos) m.position.set(e.pos[0], e.pos[1], e.pos[2]);
       if (e.rotY) m.rotation.y = e.rotY;
+      if (RJ.facade) await RJ.facade.warm(m); // no freeze when it takes the place of the built-in one
       e.parent.add(m); e.model = m;
       for (const h of e.hide) if (h) h.visible = false;
       e.state = 2;

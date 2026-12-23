@@ -217,7 +217,7 @@
     for (const [x, z] of [[x0, z0], [x0 + TS, z0], [x0, z0 + TS], [x0 + TS, z0 + TS]]) { const [e, n] = L.toLocalXZ(x, z); const [a, c] = L.toGrid(g, e, n); a0 = Math.min(a0, a); a1 = Math.max(a1, a); c0 = Math.min(c0, c); c1 = Math.max(c1, c); }
     const LA = L.lines(g, "A", a0, a1), LC = L.lines(g, "C", c0, c1);
     const inTile = (x, z) => x >= x0 && x < x0 + TS && z >= z0 && z < z0 + TS;
-    const okAt = (al, ac) => { const [e, n] = L.fromGrid(g, al, ac); if (L.gridAt(e, n) !== g || L.sdfLocal(e, n) < 14) return null; const [x, z] = L.toWorld(e, n); if (!inTile(x, z)) return null; if (L.inParkAt(e, n)) return null; if (L.osm && L.osmCovered(e, n) && L.osm.inside(x, z, 0)) return null; return [x - ox, z - oz, e, n]; };
+    const okAt = (al, ac) => { const [e, n] = L.fromGrid(g, al, ac); if (L.gridAt(e, n) !== g || L.sdfLocal(e, n) < 14) return null; const [x, z] = L.toWorld(e, n); if (!inTile(x, z)) return null; if (L.inParkAt(e, n)) return null; if (L.osm && L.osmCovered(e, n)) return null; return [x - ox, z - oz, e, n]; };
     const pole = (x, z, h, armDir, armLen) => {
       B.add(T0.cyl5, x, G0 + h / 2, z, 0.24, h, 0.24, 0, C.pole);
       const ax = x + Math.cos(armDir) * armLen / 2, az = z - Math.sin(armDir) * armLen / 2;
@@ -314,7 +314,7 @@
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
   function spawnCar(c, cam, r) {
     const [ce, cn] = L.toLocalXZ(cam.position.x + (r() - 0.5) * 1200, cam.position.z + (r() - 0.5) * 1200);
-    const g = L.gridAt(ce, cn); if (!g) return false;
+    const g = L.gridAt(ce, cn); if (!g || L.osm && L.osmCovered(ce, cn)) return false;
     const [ca, cc] = L.toGrid(g, ce, cn);
     const avenue = r() < (g === 1 ? 0.62 : 0.45);
     const lns = L.lines(g, avenue ? "C" : "A", (avenue ? cc : ca) - 600, (avenue ? cc : ca) + 600);
@@ -343,7 +343,7 @@
       if (c.stop > 0) c.stop -= dt; else { c.pos += c.dir * c.v * dt; if (r() < dt * 0.05) c.stop = 2 + r() * 18; }
       const al = c.avenue ? c.pos : c.fixed, ac = c.avenue ? c.fixed : c.pos;
       const [e, n] = L.fromGrid(c.g, al, ac), [x, z] = L.toWorld(e, n);
-      if ((x - cam.position.x) ** 2 + (z - cam.position.z) ** 2 > 1400 * 1400 || L.gridAt(e, n) !== c.g || L.sdfLocal(e, n) < 10 || L.inParkAt(e, n)) { c.live = false; _m.makeScale(0, 0, 0); T.im.setMatrixAt(i, _m); continue; }
+      if ((x - cam.position.x) ** 2 + (z - cam.position.z) ** 2 > 1400 * 1400 || L.gridAt(e, n) !== c.g || L.sdfLocal(e, n) < 10 || L.inParkAt(e, n) || L.osm && L.osmCovered(e, n)) { c.live = false; _m.makeScale(0, 0, 0); T.im.setMatrixAt(i, _m); continue; }
       const G = L.GR[c.g];
       const dx = c.avenue ? G.Ae * c.dir : G.Ce * c.dir, dn = c.avenue ? G.An * c.dir : G.Cn * c.dir; // local east/north heading
       const yaw = Math.atan2(-dx, dn);

@@ -32,7 +32,7 @@
     WET.value += (wet - WET.value) * Math.min(1, dt * (wet > WET.value ? 0.25 : 0.03));
   };
   const FACADE = [
-    "varying vec4 vWin; varying vec3 vCW; varying vec3 vCN; varying vec2 vSpan; varying vec2 vUv2; varying vec3 vScl; varying float vBase; varying float vShp; varying float vFW;",
+    "flat varying vec4 vWin; varying vec3 vCW; varying vec3 vCN; flat varying vec2 vSpan; varying vec2 vUv2; flat varying vec3 vScl; flat varying float vBase; flat varying float vShp; flat varying float vFW;",
     "uniform float rjNight; uniform float rjWet; uniform float rjGlass; uniform vec3 rjRoof; uniform vec3 rjRoof2; uniform vec3 rjWarm; uniform vec3 rjCool; uniform vec3 rjCrown;",
     "float kh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }",
     "float kn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(kh(i), kh(i + vec2(1.0, 0.0)), f.x), mix(kh(i + vec2(0.0, 1.0)), kh(i + vec2(1.0, 1.0)), f.x), f.y); }",
@@ -207,7 +207,7 @@
       sh.uniforms.rjCool = { value: new THREE.Color(P.cool) };
       sh.uniforms.rjCrown = { value: new THREE.Color(P.crown) };
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec4 aWin; attribute float aBase; attribute float aShp; varying vec4 vWin; varying vec3 vCW; varying vec3 vCN; varying vec2 vSpan; varying vec2 vUv2; varying vec3 vScl; varying float vBase; varying float vShp; varying float vFW;")
+        .replace("#include <common>", "#include <common>\nattribute vec4 aWin; attribute float aBase; attribute float aShp; flat varying vec4 vWin; varying vec3 vCW; varying vec3 vCN; flat varying vec2 vSpan; varying vec2 vUv2; flat varying vec3 vScl; flat varying float vBase; flat varying float vShp; flat varying float vFW;")
         .replace("#include <begin_vertex>", [
           "#include <begin_vertex>",
           "vec4 rjWp = vec4(transformed, 1.0); vec3 rjNo = objectNormal;",
@@ -389,7 +389,7 @@
   K.roofGarden = roofGarden;
 
   /** Turn a batch into instanced meshes (one per shape and material class). */
-  K.meshes = function (B, grp, P) {
+  K.meshesSteps = function* (B, grp, P) {
     shapes();
     const mats = { G: facadeMat(true, P), S: facadeMat(false, P) }, out = [];
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), Y = V3(0, 1, 0), p = V3(), s = V3();
@@ -399,7 +399,7 @@
     //   towers                                                         4 km tiles, shown within 24 km (the far skyline twin takes over)
     const TIERS = [{ T: 1500, far: 3500, shadow: false }, { T: 3000, far: 10000, shadow: true }, { T: 4000, far: 24000, shadow: true }], tiles = {};
     const tierOf = (L, i) => { const st = L[i + 8], h = L[i + 4]; if (st > 9.5 || h < 3 || (st > 8.5 && st < 9.5 && h < 9 && L[i + 3] < 8)) return 0; return h + L[i + 1] - L[i + 12] < 22 ? 1 : 2; };
-    for (const k in B.L) {
+    for (const k in B.L) { yield;
       const L = B.L[k];
       for (let i = 0; i < L.length; i += 13) {
         const tr = tierOf(L, i), TI = TIERS[tr].T;
@@ -408,7 +408,7 @@
         for (let j = 0; j < 13; j++) t.L.push(L[i + j]);
       }
     }
-    for (const key in tiles) {
+    for (const key in tiles) { yield;
       const T = tiles[key], k = T.k, L = T.L, n = L.length / 13, geo = SHAPES[k.slice(0, -1)].clone();
       const win = new Float32Array(n * 4), bas = new Float32Array(n);
       const im = new THREE.InstancedMesh(geo, mats[k.slice(-1)], n);
@@ -457,10 +457,10 @@
   };
 
   /** The skyline on the horizon: the tall towers as one hazed mesh on the far layer. */
-  K.farSkyline = function (B, scene, layer) {
+  K.farSkylineSteps = function* (B, scene, layer) {
     const T = B.tall, n = T.length / 6; if (!n) return null;
     const pos = [], idx = [];
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n; i++) { yield;
       const x = T[i * 6], z = T[i * 6 + 1], r = T[i * 6 + 2], y = T[i * 6 + 3], h = T[i * 6 + 4], b = pos.length / 3;
       for (const [dx, dz] of [[-r, -r], [r, -r], [r, r], [-r, r]]) { pos.push(x + dx, y, z + dz); pos.push(x + dx, y + h, z + dz); }
       for (let k = 0; k < 4; k++) { const a = b + k * 2, c = b + ((k + 1) % 4) * 2; idx.push(a, c, a + 1, a + 1, c, c + 1); }
@@ -658,7 +658,7 @@
    *   · at grade (o.grade): follows the smoothed ground, bridges water and valleys on piers, tunnels through ridges
    *  Deck, girder, barriers, edge and centre lines, piers, lamp posts and tunnel portals go into one merged mesh
    *  (plus a lamp mesh). Returns oriented solids, the sampled profile and traffic paths. */
-  K.highway = function (grp, pts, o) {
+  K.highwaySteps = function* (grp, pts, o) {
     const W = o.width || 22, ramp = o.ramp || 320, solids = [], paths = [], STEP = o.step || 30;
     const pos = [], nor = [], col = [], lamp = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), cc = new THREE.Color();
     const box = (out, x, y, z, sx, sy, sz, yaw, pitch, hex) => {
@@ -670,7 +670,7 @@
     const D = { p: pos, n: nor, c: col }, Lm = { p: lamp, n: [], c: [] };
     // sample the polyline every STEP metres
     const S = []; let tot = 0;
-    for (let i = 0; i < pts.length - 1; i++) {
+    for (let i = 0; i < pts.length - 1; i++) { yield;
       const a = pts[i], b = pts[i + 1], L = Math.hypot(b.x - a.x, b.z - a.z);
       for (let t = 0; t < L; t += STEP) S.push({ x: a.x + (b.x - a.x) * t / L, z: a.z + (b.z - a.z) * t / L, d: tot + t });
       tot += L;
@@ -683,18 +683,18 @@
     else {
       const win = Math.max(1, Math.round((o.grade ? 260 : 360) / STEP));
       const base = S.map((p) => o.grade ? Math.max(p.g, o.sea != null ? o.sea : 9) : Math.max(p.g, 2));
-      for (let i = 0; i < S.length; i++) { let sum = 0, n = 0; for (let k = -win; k <= win; k++) { const j = i + k; if (j < 0 || j >= S.length) continue; sum += base[j]; n++; } S[i].y = sum / n; }
+      for (let i = 0; i < S.length; i++) { yield; let sum = 0, n = 0; for (let k = -win; k <= win; k++) { const j = i + k; if (j < 0 || j >= S.length) continue; sum += base[j]; n++; } S[i].y = sum / n; }
       // grade limit (6 %) both ways, then the clearance
       for (let i = 1; i < S.length; i++) S[i].y = Math.max(S[i].y, S[i - 1].y - STEP * 0.06);
       for (let i = S.length - 2; i >= 0; i--) S[i].y = Math.max(S[i].y, S[i + 1].y - STEP * 0.06);
       const cl = o.grade ? 0.8 : (o.clear || 20);
       for (const p of S) p.y += cl;
-      if (!o.grade) for (const p of S) { const k = RJ.smooth(0, ramp, p.d) * RJ.smooth(tot, tot - ramp, p.d); p.y = p.g + 0.4 + (p.y - p.g - 0.4) * k; }
+      if (!o.grade) for (const p of S) { yield; const k = RJ.smooth(0, ramp, p.d) * RJ.smooth(tot, tot - ramp, p.d); p.y = p.g + 0.4 + (p.y - p.g - 0.4) * k; }
     }
     for (const p of S) p.tun = p.g - p.y > 7; // under a ridge: in a tunnel
     const hex = o.color || 0x3a3c40, pier = o.pier || 0x9a9c9e;
     let lastTun = S[0].tun;
-    for (let i = 0; i < S.length - 1; i++) {
+    for (let i = 0; i < S.length - 1; i++) { yield;
       const A = S[i], B = S[i + 1], l = B.d - A.d; if (l < 0.5) continue;
       const ux = (B.x - A.x) / l, uz = (B.z - A.z) / l, yaw = Math.atan2(ux, uz), pitch = -Math.atan2(B.y - A.y, l);
       const x = (A.x + B.x) / 2, z = (A.z + B.z) / 2, ym = (A.y + B.y) / 2, sl = Math.hypot(l, B.y - A.y) + 0.3, gm = (A.g + B.g) / 2;
@@ -728,7 +728,7 @@
     // split the mesh into ~3 km pieces so far stretches can be culled
     const meshes = [], CH = 108 * 3 * 100; // vertices per box = 36 → ~3 km of road
     const mat = o.mat || (K._roadMat || (K._roadMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.05 })));
-    for (let i0 = 0; i0 < pos.length; i0 += CH) {
+    for (let i0 = 0; i0 < pos.length; i0 += CH) { yield;
       const i1 = Math.min(pos.length, i0 + CH);
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(pos.slice(i0, i1), 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor.slice(i0, i1), 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col.slice(i0, i1), 3));
@@ -745,12 +745,12 @@
   /** Double-track railway along pts: viaduct (o.clear above the smoothed ground) or at grade, ballast, rails,
    *  catenary masts, tunnels through ridges, stations every o.stationEvery metres (platforms, canopies, a lit hall).
    *  Returns the profile (same sampler as K.highway) and the station distances. */
-  K.rail = function (grp, pts, o) {
-    const hw = K.highway(grp, pts, Object.assign({ width: 11, noLamps: true, color: 0x55524c, pier: 0x8e9094, ramp: 1 }, o));
+  K.railSteps = function* (grp, pts, o) {
+    const hw = yield* K.highwaySteps(grp, pts, Object.assign({ width: 11, noLamps: true, color: 0x55524c, pier: 0x8e9094, ramp: 1 }, o));
     const P = hw.paths[0], pos = [], nor = [], col = [], cc = new THREE.Color(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), out = {};
     const box = (x, y, z, sx, sy, sz, yaw, pitch, hex) => { const g = new THREE.BoxGeometry(sx, sy, sz).toNonIndexed(); e.set(pitch, yaw, 0, "YXZ"); m4.compose(V3(x, y, z), q.setFromEuler(e), V3(1, 1, 1)); g.applyMatrix4(m4); const A = g.attributes.position.array, N = g.attributes.normal.array; cc.setHex(hex); for (let i = 0; i < A.length; i++) { pos.push(A[i]); nor.push(N[i]); } for (let i = 0; i < A.length / 3; i++) col.push(cc.r, cc.g, cc.b); g.dispose(); };
     const L = hw.len, step = 30, pr = hw.prof;
-    for (let i = 0; i < pr.length - 1; i++) {
+    for (let i = 0; i < pr.length - 1; i++) { yield;
       const A = pr[i], Bp = pr[i + 1], l = Bp.d - A.d; if (l < 0.5 || (A.tun && Bp.tun)) continue;
       const ux = (Bp.x - A.x) / l, uz = (Bp.z - A.z) / l, yaw = Math.atan2(ux, uz), pitch = -Math.atan2(Bp.y - A.y, l), x = (A.x + Bp.x) / 2, z = (A.z + Bp.z) / 2, y = (A.y + Bp.y) / 2, sl = Math.hypot(l, Bp.y - A.y) + 0.2;
       for (const tr of [-2.3, 2.3]) {
@@ -761,7 +761,7 @@
     }
     // stations: two side platforms with canopies and a glazed hall over the line
     const stations = [], every = o.stationEvery || 1500;
-    for (let d = Math.min(600, L * 0.2); d < L - 300; d += every) {
+    for (let d = Math.min(600, L * 0.2); d < L - 300; d += every) { yield;
       P.sample(d, 0, out); if (out.tun) continue;
       stations.push(d);
       const ux = Math.sin(out.yaw), uz = Math.cos(out.yaw);
@@ -935,4 +935,6 @@
     }
     return pts;
   };
+  // the big pieces are generators, so a city can go up a few milliseconds per frame (cities.js); these do them in one go
+  for (const k of ["meshes", "farSkyline", "highway", "rail"]) K[k] = (...a) => RJ.facade.run(K[k + "Steps"](...a));
 })(window.RJ);

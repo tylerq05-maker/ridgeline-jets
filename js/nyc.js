@@ -226,7 +226,7 @@
     return r() < 0.6 ? S.PREWAR : r() < 0.5 ? S.TENE : S.OFFICE;
   }
   // floor height and bay width (m) per style
-  const FLOOR = [4.0, 3.1, 3.4, 3.9, 3.6, 4.6, 3.0, 4.4], BAY = [1.5, 3.0, 2.2, 1.5, 2.6, 3.4, 2.4, 3.2];
+  const FLOOR = RJ.facade.FLOOR, BAY = RJ.facade.BAY;
 
   /* ======================= generation ======================= */
   const BLD = []; // every building: {x, z, ang, tiers, h, style, seed, tile, g, row}
@@ -299,7 +299,8 @@
   const osmCovered = (e, n) => OSMBOX.some((q) => e > q[0] && e < q[2] && n > q[1] && n < q[3]);
   NYC.osmCovered = (e, n) => osmCovered(e, n);
   /** mode: "all" (no OSM), "skip" (leave the OSM-covered lots empty) or "only" (just those: the fallback). */
-  function generate(mode) {
+  const run = (g) => RJ.facade.run(g);
+  function* generate(mode) {
     mode = mode || "all";
     const t0 = performance.now();
     // how much of the outer boroughs to build follows the graphics quality (memory and build time)
@@ -309,6 +310,7 @@
       if (!ext) continue;
       const LA = lines(g, "A", ext[0], ext[1]), LC = lines(g, "C", ext[2], ext[3]), G = GR[g];
       for (let i = 0; i + 1 < LA.length; i++) for (let j = 0; j + 1 < LC.length; j++) {
+        if ((j & 7) === 0) yield;
         const sw = g === 1 ? G.sw : G.sw;
         const A0 = LA[i].p + LA[i].w / 2 + sw, A1 = LA[i + 1].p - LA[i + 1].w / 2 - sw;
         const C0 = LC[j].p + LC[j].w / 2 + sw, C1 = LC[j + 1].p - LC[j + 1].w / 2 - sw;
@@ -357,209 +359,7 @@
   }
 
   /* ======================= facade material ======================= */
-  const FACADE_GLSL = [
-    "uniform float uNight; uniform float uTime; uniform float uWet;",
-    "varying vec4 vF; varying vec2 vB; varying vec3 vWP; varying vec3 vWN; varying vec4 vC;",
-    "float fh2(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }",
-    "float fh1(float x){ return fh2(vec2(x, x * 0.6180339 + 17.17)); }",
-    "float fvn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
-    "  return mix(mix(fh2(i), fh2(i + vec2(1.0, 0.0)), f.x), mix(fh2(i + vec2(0.0, 1.0)), fh2(i + vec2(1.0, 1.0)), f.x), f.y); }",
-    "float fbox(vec2 p, vec2 a, vec2 b, vec2 w){ vec2 s = smoothstep(a - w, a + w, p) * (1.0 - smoothstep(b - w, b + w, p)); return s.x * s.y; }",
-    "vec3 pal5(float t, vec3 a, vec3 b, vec3 c, vec3 d, vec3 e){ return t < 0.2 ? a : t < 0.4 ? b : t < 0.6 ? c : t < 0.8 ? d : e; }",
-    "vec3 fCol; float fRough; float fMetal; vec3 fEmis; vec3 fNW; float fGlass;",
-    "uniform samplerCube uProbe; uniform float uProbeK;",
-    "void rjFacade(){",
-    "  float seed = vB.x, code = vB.y;",
-    "  float style = floor(code / 10000.0 + 0.001);",
-    "  float fhgt = mod(floor(code / 100.0 + 0.001), 100.0) / 10.0;",
-    "  float bay = mod(code, 100.0) / 10.0;",
-    "  float hs = fh1(seed), hs2 = fh1(seed + 17.3), hs3 = fh1(seed + 41.9);",
-    "  fNW = vec3(0.0); fEmis = vec3(0.0); fGlass = 0.0;",
-    "  vec3 N = normalize(vWN);",
-    // style 9: plain coloured surfaces (pitched roofs, rooftop plant, parapet caps) in their own colour
-    "  if (style > 8.5) { float gn = fvn(vF.xy * 0.7) * 0.06; fCol = vC.rgb * (0.94 + gn); fRough = 0.82; fMetal = 0.0; if (uNight > 0.01 && N.y < 0.5 && style > 9.5) fEmis = vec3(1.0, 0.25, 0.15) * step(0.5, fract(uTime * 0.5 + seed)) * uNight; return; }",
-    // ---------- roofs: tar, white membrane, gravel, the odd green roof ----------
-    "  if (N.y > 0.6) {",
-    "    float rf = smoothstep(0.3, 1.2, fwidth(vF.x));",                       // fade fine gravel noise with distance
-    "    float g = mix(fvn(vF.xy * 0.9), 0.5, rf) * 0.5 + mix(fvn(vF.xy * 0.13), 0.5, smoothstep(2.0, 8.0, fwidth(vF.x))) * 0.5;",
-    "    vec3 tar = vec3(0.2, 0.2, 0.21) + g * 0.05;",
-    "    vec3 mem = vec3(0.5, 0.5, 0.49) - g * 0.06;",
-    "    vec3 grv = vec3(0.36, 0.33, 0.3) + g * 0.05;",
-    "    vec3 grn = vec3(0.24, 0.33, 0.16) + g * 0.06;",
-    "    fCol = hs < 0.16 ? mem : hs < 0.2 ? grn : hs < 0.5 ? grv : tar * (0.9 + hs2 * 0.25);",
-    "    fRough = 0.9; fMetal = 0.0; return;",
-    "  }",
-    "  vec3 T = normalize(vec3(-N.z, 0.0, N.x));",
-    "  float u = vF.x, v = vF.y, fw = max(vF.z, 1.0), top = vF.w;",
-    "  float nb = max(1.0, floor(fw / bay + 0.5)), bw = fw / nb;",
-    "  bool lowShop = style != 0.0 && style != 7.0;",
-    "  float gH = lowShop ? 4.6 : 0.0;",
-    "  float cu = u / bw, bi = floor(cu), fx = fract(cu);",
-    "  float cv = (v - gH) / fhgt, fl = floor(cv), fy = fract(cv);",
-    // anti-aliasing: how many bays/floors fall in one pixel
-    "  float pu = fwidth(cu), pv = fwidth(cv);",
-    "  vec2 aa = vec2(pu, pv) * 0.75 + 0.004;",
-    "  float far = smoothstep(0.28, 0.75, max(pu, pv));",
-    "  float lot = bi;",
-    "  vec3 wall; vec3 glass = vec3(0.045, 0.06, 0.075); float win = 0.0, wx0 = 0.25, wx1 = 0.75, wy0 = 0.22, wy1 = 0.8;",
-    "  float gRough = 0.08, gMetal = 0.62, wRough = 0.85, wMetal = 0.0, glassFrac = 0.25;",
-    "  float floorK = fh1(fl * 7.13 + seed * 0.37);",
-    "  if (style == 0.0) {",                                                       // glass curtain wall
-    "    vec3 tint = pal5(hs, vec3(0.19, 0.31, 0.36), vec3(0.24, 0.29, 0.34), vec3(0.34, 0.28, 0.2), vec3(0.11, 0.13, 0.15), vec3(0.32, 0.4, 0.46));",
-    "    glass = tint * 0.75 + 0.03; wall = mix(vec3(0.2, 0.21, 0.23), vec3(0.62, 0.63, 0.64), hs2);",
-    "    wx0 = 0.035; wx1 = 0.965; wy0 = 0.12; wy1 = 0.985; gMetal = 0.72; gRough = 0.06 + hs3 * 0.08; glassFrac = 0.86;",
-    "    wRough = 0.35; wMetal = 0.7;",
-    "  } else if (style == 1.0) {",                                                // pre-war masonry
-    "    wall = pal5(hs, vec3(0.62, 0.55, 0.45), vec3(0.55, 0.36, 0.27), vec3(0.47, 0.3, 0.23), vec3(0.58, 0.56, 0.52), vec3(0.7, 0.64, 0.55));",
-    "    if (v < 4.6 + fhgt * 2.0) wall = mix(wall, vec3(0.7, 0.67, 0.6), 0.6);",   // limestone base
-    "    wx0 = 0.27; wx1 = 0.73; wy0 = 0.2; wy1 = 0.82;",
-    "  } else if (style == 2.0) {",                                                // brownstone row: every 3 bays is its own house
-    "    lot = floor(bi / 3.0); float lh = fh1(lot * 3.71 + seed);",
-    "    wall = pal5(lh, vec3(0.34, 0.22, 0.17), vec3(0.46, 0.21, 0.15), vec3(0.62, 0.55, 0.43), vec3(0.4, 0.17, 0.12), vec3(0.3, 0.2, 0.16));",
-    "    wx0 = 0.3; wx1 = 0.7; wy0 = fl < 0.5 ? 0.08 : 0.17; wy1 = fl < 0.5 ? 0.9 : 0.84;",
-    "    fx = fract(cu);",
-    "  } else if (style == 3.0) {",                                                // modern office, ribbon windows
-    "    wall = pal5(hs, vec3(0.78, 0.77, 0.73), vec3(0.42, 0.43, 0.45), vec3(0.24, 0.2, 0.16), vec3(0.12, 0.12, 0.13), vec3(0.6, 0.62, 0.64));",
-    "    wx0 = 0.02; wx1 = 0.98; wy0 = 0.36 + hs3 * 0.08; wy1 = 0.95; gMetal = 0.75; gRough = 0.07; glassFrac = 0.55;",
-    "    glass = mix(vec3(0.05, 0.07, 0.09), vec3(0.12, 0.16, 0.18), hs2);",
-    "  } else if (style == 4.0) {",                                                // art deco: piers and dark spandrels
-    "    wall = pal5(hs, vec3(0.7, 0.65, 0.56), vec3(0.6, 0.52, 0.42), vec3(0.74, 0.7, 0.62), vec3(0.55, 0.45, 0.36), vec3(0.64, 0.6, 0.55));",
-    "    wx0 = 0.33; wx1 = 0.67; wy0 = 0.1; wy1 = 0.9; glassFrac = 0.3;",
-    "  } else if (style == 5.0) {",                                                // cast iron (SoHo)
-    "    wall = pal5(hs, vec3(0.86, 0.84, 0.78), vec3(0.72, 0.74, 0.7), vec3(0.62, 0.66, 0.6), vec3(0.8, 0.76, 0.66), vec3(0.55, 0.58, 0.6));",
-    "    wx0 = 0.14; wx1 = 0.86; wy0 = 0.1; wy1 = 0.9; glassFrac = 0.55;",
-    "  } else if (style == 6.0) {",                                                // tenement brick
-    "    wall = pal5(hs, vec3(0.45, 0.24, 0.18), vec3(0.52, 0.32, 0.24), vec3(0.38, 0.22, 0.17), vec3(0.6, 0.5, 0.4), vec3(0.42, 0.33, 0.28));",
-    "    wx0 = 0.3; wx1 = 0.7; wy0 = 0.24; wy1 = 0.8;",
-    "  } else {",                                                                  // concrete grid (432 Park style)
-    "    wall = vec3(0.86, 0.85, 0.82); wx0 = 0.11; wx1 = 0.89; wy0 = 0.1; wy1 = 0.9; glassFrac = 0.62; gMetal = 0.7; gRough = 0.05;",
-    "  }",
-    // OpenStreetMap buildings (osmcity.js) can carry their real wall colour (aC: rgb, 1 - strength in a)
-    "  if (vC.a < 0.99) wall = mix(wall, vC.rgb, 1.0 - vC.a);",
-    // brick/stone texture and grime streaks below the sills
-    "  float pw = fwidth(u);",
-    "  float tex = mix(fvn(vec2(u, v) * vec2(2.2, 5.0)), 0.5, smoothstep(0.08, 0.3, pw)) * 0.4 + mix(fvn(vec2(u, v) * 0.35), 0.5, smoothstep(1.0, 4.0, pw)) * 0.6;",
-    "  if (style != 0.0) wall *= 0.9 + tex * 0.18;",
-    "  float edge = min(u, fw - u);",
-    "  bool inPier = style != 0.0 && style != 3.0 && edge < 0.6;",
-    "  win = inPier ? 0.0 : fbox(vec2(fx, fy), vec2(wx0, wy0), vec2(wx1, wy1), aa);",
-    "  if (style == 5.0 && fy > 0.7) { vec2 q = vec2((fx - 0.5) / 0.36, (fy - 0.7) / 0.2); win *= 1.0 - smoothstep(0.92, 1.08, length(q)); }",
-    "  if (v < gH) {",                                                             // storefronts
-    "    float sb = max(1.0, floor(fw / 5.5 + 0.5)), su = fract(u / (fw / sb)), si = floor(u / (fw / sb));",
-    "    win = fbox(vec2(su, v), vec2(0.06, 0.25), vec2(0.94, 3.55), vec2(aa.x, 0.05));",
-    "    float sh = fh1(si * 5.3 + seed);",
-    "    vec3 signC = pal5(sh, vec3(0.55, 0.1, 0.08), vec3(0.1, 0.22, 0.4), vec3(0.12, 0.3, 0.16), vec3(0.75, 0.6, 0.15), vec3(0.15, 0.15, 0.15));",
-    "    wall = (v > 3.7 && v < 4.45) ? signC : wall * 0.8;",
-    "    glass = vec3(0.07, 0.08, 0.085);",
-    "  }",
-    // per-window variety: blinds, curtains, air conditioners
-    "  float wh = fh2(vec2(bi, fl) + seed * 0.013);",
-    "  vec3 gl = glass;",
-    "  if (style != 0.0 && v >= gH) { if (wh < 0.28) gl = mix(glass, vec3(0.3, 0.27, 0.22), 0.45); else if (wh > 0.93) gl = mix(glass, vec3(0.42, 0.42, 0.4), 0.3); }",
-    "  float ac = (style == 1.0 || style == 6.0) && v >= gH && wh > 0.55 && wh < 0.66 ? fbox(vec2(fx, fy), vec2(0.4, wy0 + 0.01), vec2(0.6, wy0 + 0.13), aa) : 0.0;",
-    // the parapet band at each tier top and a cornice line
-    "  float band = style != 0.0 && v > top - 1.1 ? 1.0 : 0.0;",
-    "  win *= 1.0 - band;",
-    "  vec3 col = mix(wall, gl, win);",
-    "  col = mix(col, vec3(0.62, 0.62, 0.6), ac);",
-    "  if (style == 4.0 && fx > wx0 && fx < wx1 && (fy < wy0 || fy > wy1)) col = mix(col, vec3(0.2, 0.17, 0.14), 0.8 * (1.0 - win));", // spandrels
-    "  if (band > 0.5) col = wall * 0.78;",
-    // masonry: pale stone lintels and sills frame every window of the brick walk-ups and pre-war blocks,
-    // with a stone belt course every few floors on the pre-war buildings
-    "  if ((style == 1.0 || style == 6.0 || style == 2.0) && v >= gH && band < 0.5) {",
-    "    float ls = fbox(vec2(fx, fy), vec2(wx0 - 0.05, wy1), vec2(wx1 + 0.05, wy1 + 0.075), aa) + fbox(vec2(fx, fy), vec2(wx0 - 0.03, wy0 - 0.05), vec2(wx1 + 0.03, wy0), aa);",
-    "    vec3 stoneC = style == 1.0 && hs3 < 0.5 ? wall * 1.18 + 0.04 : vec3(0.7, 0.66, 0.58);",
-    "    col = mix(col, stoneC, clamp(ls, 0.0, 1.0) * (1.0 - far) * 0.85);",
-    "    if (style == 1.0 && hs2 > 0.35 && mod(fl, 4.0 + floor(hs3 * 3.0)) < 0.5 && fy > 0.9) col = mix(col, stoneC, 1.0 - far);",
-    "  }",
-    "  if (style == 0.0) { col = mix(wall, gl, win); if (fy < wy0) col = mix(gl, wall, 0.35); }",
-    // glass towers: some carry vertical fins/mullion caps that read as pinstripes from afar
-    "  if (style == 0.0 && hs3 > 0.55) { float fin = 1.0 - smoothstep(0.0, 0.06 + aa.x, min(fx, 1.0 - fx)); col = mix(col, wall * 0.9, fin * 0.8); }",
-    // far away: the pattern melts into its average so nothing shimmers
-    "  vec3 avg = mix(wall, glass, glassFrac);",
-    "  col = mix(col, avg, far);",
-    "  float wk = mix(win, glassFrac, far);",
-    "  fRough = mix(wRough, gRough, wk); fMetal = mix(wMetal, gMetal, wk);",
-    "  fGlass = wk * (style == 0.0 ? 1.0 : style == 3.0 || style == 7.0 ? 0.8 : 0.55);",
-    "  if (style == 0.0) { float pj = fh2(vec2(bi, fl) * 1.7 + seed); fRough += (pj - 0.5) * 0.04 * (1.0 - far); fNW += (T * (pj - 0.5) * 0.05 + vec3(0.0, fh2(vec2(fl, bi)) - 0.5, 0.0) * 0.04) * (1.0 - far); }",
-    // window reveals catch the light: tilt the normal at the window edges
-    "  if (style != 0.0 && far < 0.9) {",
-    "    float l = smoothstep(wx0 - aa.x, wx0 + 0.04, fx) - smoothstep(wx1 - 0.04, wx1 + aa.x, fx);",
-    "    float dl = (1.0 - smoothstep(0.0, 0.05, abs(fx - wx0))) - (1.0 - smoothstep(0.0, 0.05, abs(fx - wx1)));",
-    "    float db = (1.0 - smoothstep(0.0, 0.06, abs(fy - wy0))) * 0.9 - (1.0 - smoothstep(0.0, 0.05, abs(fy - wy1))) * 0.5;",
-    "    fNW += (T * dl * 0.45 + vec3(0.0, db * 0.5, 0.0)) * (1.0 - far) * step(0.5, 1.0 - band);",
-    "    col *= 1.0 - (1.0 - smoothstep(0.0, 0.045, abs(fy - wy1))) * 0.35 * l * (1.0 - far);",  // lintel shadow
-    "  }",
-    // ground-contact darkening (street canyons)
-    "  col *= mix(0.62, 1.0, smoothstep(0.0, 16.0, v));",
-    "  fCol = col;",
-    // ---------- night: lit rooms (offices by floor, homes by window), bright shopfronts ----------
-    // Every building keeps its own habits: some office towers burn on every floor, others have gone dark but for
-    // the cleaners working a floor or two; homes light window by window in warm tungsten, cooler LED and the odd
-    // flickering TV, and over the minutes lights go on and off here and there.
-    "  if (uNight > 0.01) {",
-    "    bool office = style == 0.0 || style == 3.0 || style == 7.0;",
-    "    float occ = fh1(seed + 3.71);",                                         // how busy this building is tonight
-    "    float litP = office ? mix(0.04, 0.62, occ * occ) : mix(0.12, 0.5, occ);",
-    "    float slot = floor(uTime / 45.0 + fh2(vec2(bi, fl) + seed * 0.3) * 9.0);", // lights switch now and then
-    "    float flip = step(0.93, fh2(vec2(bi * 0.71 + slot, fl * 1.37) + seed * 0.11));",
-    "    float rh = office ? fh2(vec2(fl, floor(bi / 6.0)) + seed * 0.07) : wh;",
-    "    float lit = step(rh, litP * uNight);",
-    "    if (!office) lit = abs(lit - flip);",
-    "    if (office && fh2(vec2(fl * 0.37, seed)) > 0.96) lit = 1.0;",           // the late shift: a whole floor on
-    "    float warm = fh2(vec2(bi * 1.3, fl * 0.7) + seed);",
-    "    vec3 lc;",
-    "    if (office) {",                                                            // fluorescent / LED office white, a tint per building
-    "      vec3 tint = pal5(hs2, vec3(0.82, 0.9, 1.0), vec3(0.95, 0.95, 0.92), vec3(1.0, 0.9, 0.72), vec3(0.78, 0.88, 1.0), vec3(0.9, 0.95, 1.0));",
-    "      lc = tint * (0.85 + warm * 0.3);",
-    "    } else {",
-    "      lc = warm < 0.66 ? vec3(1.0, 0.68, 0.36) : warm < 0.86 ? vec3(1.0, 0.84, 0.6) : warm < 0.96 ? vec3(0.84, 0.88, 1.0) : vec3(0.4, 0.55, 1.0) * (0.75 + 0.5 * fh1(floor(uTime * 3.0) + bi));",
-    "      lc *= 0.7 + 0.5 * fh2(vec2(bi, fl) * 0.9 + seed);",                       // lamps, curtains, shades
-    "    }",
-    "    float room = 0.7 + 0.5 * smoothstep(0.2, 0.95, fy);",                      // ceiling glow at the top of the window
-    "    float shop = fh1(floor(u / 5.5) + seed) < 0.75 ? 1.5 : 0.0;",
-    "    float k = v < gH ? shop : lit * (0.75 + warm * 0.6) * mix(room, 1.0, far);",
-    "    vec3 shopC = mix(vec3(1.0, 0.82, 0.6), vec3(0.85, 0.92, 1.0), step(0.6, fh1(floor(u / 5.5) + seed * 1.3)));",
-    "    fEmis = (v < gH ? shopC : lc) * k * mix(win, glassFrac * litP * 0.9, far) * uNight;",
-    // tall glass towers: some wash their crowns in light (white, blue or gold), the way Midtown's tops glow
-    "    if (top > 150.0 && v > top - 12.0 && hs3 > 0.55) {",
-    "      vec3 cc = pal5(fh1(seed + 9.1), vec3(1.0, 0.95, 0.85), vec3(0.55, 0.75, 1.0), vec3(1.0, 0.78, 0.45), vec3(0.85, 0.9, 1.0), vec3(0.7, 0.6, 1.0));",
-    "      fEmis += cc * (0.35 + 0.65 * smoothstep(top - 12.0, top - 1.5, v)) * 0.9 * uNight;",
-    "    }",
-    "  }",
-    "}"
-  ].join("\n");
-  function facadeMaterial() {
-    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.0, envMapIntensity: 1.0 });
-    m.extensions = { derivatives: true };
-    m.userData.u = { uNight: { value: 0 }, uTime: { value: 0 }, uWet: RJ.cityKit ? RJ.cityKit.WET : { value: 0 }, uProbe: { value: null }, uProbeK: { value: 0 }, uBlast: RJ.blastU || (RJ.blastU = { value: new THREE.Vector4(0, 0, 0, 0) }) };
-    m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, m.userData.u);
-      sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec4 aF; attribute vec2 aB; attribute vec4 aC; varying vec4 vF; varying vec2 vB; varying vec3 vWP; varying vec3 vWN; varying vec4 vC; uniform vec4 uBlast; varying float vBurn;")
-        // atomic blast (nuke.js): blocks inside the passing shock front collapse to rubble and burn
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBurn = 0.0; if (uBlast.w > 0.0) { vec3 bw = (modelMatrix * vec4(transformed, 1.0)).xyz; float bd = distance(bw.xz, uBlast.xy); vBurn = step(bd, uBlast.z) * (1.0 - smoothstep(uBlast.w * 0.55, uBlast.w, bd)); float hh = fract(sin(dot(floor(bw.xz / 9.0), vec2(12.99, 78.23))) * 43758.5); transformed.y = mix(transformed.y, 4.0 + max(transformed.y - 4.0, 0.0) * (0.04 + 0.22 * hh), vBurn * step(4.5, transformed.y)); }")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvF = aF; vB = aB; vC = aC; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);");
-      sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vBurn;\n" + FACADE_GLSL)
-        .replace("#include <color_fragment>", "#include <color_fragment>\nrjFacade(); diffuseColor.rgb = mix(fCol, vec3(0.05, 0.045, 0.04), vBurn * 0.9);")
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(fRough * (1.0 - 0.45 * uWet), 0.04, 1.0); diffuseColor.rgb *= 1.0 - 0.18 * uWet * (1.0 - fGlass);")
-        .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = fMetal;")
-        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(fNW, 0.0)).xyz);")
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis * (1.0 - vBurn) + vec3(1.0, 0.32, 0.08) * vBurn * 2.5 * step(0.9, fract(sin(dot(floor(vWP.xz / 5.0) + floor(vWP.y / 7.0), vec2(12.9, 78.2))) * 43758.5));")
-        // glass mirrors the real surroundings from the city probe (Fresnel-weighted, darker at normal incidence)
-        .replace(RJ.OUT_CHUNK, [
-          "if (uProbeK > 0.5 && fGlass > 0.01) {",
-          "  vec3 Nw = normalize((vec4(normal, 0.0) * viewMatrix).xyz); vec3 Vw = normalize(vWP - cameraPosition);",
-          "  vec3 Rw = reflect(Vw, Nw); float F = 0.12 + 0.88 * pow(1.0 - max(dot(-Vw, Nw), 0.0), 5.0);",
-          "  vec3 pr = textureCube(uProbe, Rw).rgb;",
-          "  outgoingLight = mix(outgoingLight, pr * 0.9, clamp(fGlass * (0.25 + F * 0.7), 0.0, 0.85) * (1.0 - fRough));",
-          "}",
-          RJ.OUT_CHUNK].join("\n"));
-      if (RJ.world.addCloudShadows) RJ.world.addCloudShadows(sh, "vWP");
-    };
-    return m;
-  }
+  const facadeMaterial = () => RJ.facade.material(); // windows, shops, stone and glass: js/facade.js
 
   /* ======================= massing geometry (merged per 1 km tile) ======================= */
   const TILE = 1000;
@@ -617,9 +417,10 @@
   NYC.codeOf = codeOf;
   /** Landmarks add their own facade boxes through this. */
   NYC.massExtra = [];
-  function buildMass(group, from) {
+  function* buildMass(group, from) {
     const tiles = new Map();
     for (let bi = from || 0; bi < BLD.length; bi++) {
+      if ((bi & 127) === 0) yield;
       const b = BLD[bi];
       const [x, z] = NYC.toWorld(b.e, b.n);
       const low = b.h < 36; // low buildings: their own meshes, hidden from far away and not mirrored in the water
@@ -642,11 +443,12 @@
     let verts = 0;
     for (const T of tiles.values()) {
       if (!T.buf.v) continue;
-      const m = new THREE.Mesh(T.buf.geometry(), NYC.massMat);
+      yield;
+      const m = new THREE.Mesh(T.buf.geometry(), NYC.massMat); T.buf.p = T.buf.n = T.buf.f = T.buf.b = T.buf.i = null;
       m.position.set(T.ox, 0, T.oz); m.castShadow = true; m.receiveShadow = true;
       m.matrixAutoUpdate = false; m.updateMatrix();
       if (T.low) { m.layers.set(NEAR); LOWM.push(m); }
-      group.add(m); verts += T.buf.v;
+      group.add(m); if (NYC.hold) RJ.facade.hold(m); verts += T.buf.v;
     }
     NYC.stats.massVerts = (from ? NYC.stats.massVerts : 0) + verts; NYC.stats.massTiles = (from ? NYC.stats.massTiles : 0) + tiles.size;
   }
@@ -670,13 +472,14 @@
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3)); g.computeVertexNormals();
     return g;
   }
-  function buildTanks(group, from) {
+  function* buildTanks(group, from) {
     const q = RJ.settings.quality;
     if (q === "low") return;
     const PW = (s) => s === S.PREWAR || s === S.BROWN || s === S.DECO || s === S.CAST || s === S.TENE;
     const tiles = new Map(), WOOD = [[0.42, 0.31, 0.21], [0.5, 0.44, 0.37], [0.36, 0.27, 0.19], [0.55, 0.5, 0.45], [0.3, 0.24, 0.18]];
     let count = 0;
     for (let bj = from || 0; bj < BLD.length; bj++) {
+      if ((bj & 1023) === 0) yield;
       const b = BLD[bj];
       if (!PW(b.style) || b.h < 20 || b.row) continue;
       const t = b.tiers[b.tiers.length - 1], W = t.c1 - t.c0, D = t.a1 - t.a0;
@@ -696,11 +499,11 @@
     const geo = tankGeometry(), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0 });
     const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
     for (const [key, list] of tiles) {
-      const [i, j] = key.split(",").map(Number), ox = i * TILE + TILE / 2, oz = j * TILE + TILE / 2;
+      yield; const [i, j] = key.split(",").map(Number), ox = i * TILE + TILE / 2, oz = j * TILE + TILE / 2;
       const im = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((t, k) => { m4.compose(p.set(t[0] - ox, t[1], t[2] - oz), qq.setFromAxisAngle(up, t[5]), s.set(t[3], t[4], t[3])); im.setMatrixAt(k, m4); im.setColorAt(k, c.setRGB(t[6][0], t[6][1], t[6][2])); });
       im.position.set(ox, 0, oz); im.castShadow = q === "high" || q === "ultra"; im.receiveShadow = true; im.layers.set(NEAR);
-      group.add(im); TANKM.push(im);
+      group.add(im); TANKM.push(im); if (NYC.hold) RJ.facade.hold(im);
     }
     // the instanced bounding sphere is the template's: use a whole-tile sphere so frustum culling stays correct
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), TILE * 0.9);
@@ -710,8 +513,9 @@
 
   /* ======================= collision: spatial hash of tiers ======================= */
   const CELL = 60, HASH = new Map();
-  function indexBuildings(from) {
+  function* indexBuildings(from) {
     for (let bi = from || 0; bi < BLD.length; bi++) {
+      if ((bi & 1023) === 0) yield;
       const b = BLD[bi], L = b.lot;
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       for (const [a, c] of [[L.a0, L.c0], [L.a0, L.c1], [L.a1, L.c0], [L.a1, L.c1]]) { const [e, n] = fromGrid(b.g, a, c); const x = NY.ex + e, z = NY.ez - n; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -738,7 +542,7 @@
   };
   NYC.solids = []; // landmark collision functions (x, z) → top y
   NYC.deckSolids = []; // bridge decks (x, y, z) → inside: slabs you can fly under
-  NYC.solidAtY = (p) => { for (const f of NYC.deckSolids) if (f(p.x, p.y, p.z)) return true; return false; };
+  NYC.solidAtY = (p) => { for (const f of NYC.deckSolids) if (f(p.x, p.y, p.z)) return true; return !!NYC.osm && NYC.osm.solidAt(p.x, p.y, p.z); };
 
   /* ======================= streets: ground shader ======================= */
   function districtTexture() {
@@ -782,7 +586,7 @@
       "  float gid = floor(D.r * 255.0 / 30.0 + 0.5);",
       "  float px = fwidth(vWP.x);",
       "  float n1 = mix(svn(L * 0.35), 0.5, smoothstep(1.0, 4.0, px)), n2 = svn(L * 0.045), n3 = mix(svn(L * 3.1), 0.5, smoothstep(0.1, 0.4, px));",
-      "  vec3 concrete = vec3(0.56, 0.55, 0.52) * (0.86 + n1 * 0.18);",
+      "  vec3 concrete = vec3(0.4, 0.39, 0.365) * (0.86 + n1 * 0.18);",
       "  vec3 grass = mix(vec3(0.17, 0.25, 0.11), vec3(0.24, 0.31, 0.14), n2) * (0.85 + n1 * 0.25);",
       "  sRough = 0.92; sMetal = 0.0; sEmis = vec3(0.0);",
       "  if (gid < 0.5) { sCol = mix(concrete, grass, 0.6 + 0.3 * n2); return; }",
@@ -805,7 +609,7 @@
       // waterfront: promenade and railings along the bulkheads
       // waterfront: a concrete esplanade with its railing line, then a planted strip
       "  if (sdf < 26.0 && !road) { sCol = sdf < 1.2 ? vec3(0.22) : sdf < 11.0 ? concrete * (1.0 - 0.1 * step(0.94, fract(sdf / 1.6))) : mix(grass, concrete, smoothstep(0.55, 0.6, svn(L * 0.06)) * 0.6); return; }",
-      "  if (park && !road) { rjPark(al, ac, grass, concrete); return; }",
+      "  if (park && !road) { rjPk = al > " + ((59 - 34) * ST).toFixed(1) + " && al < " + ((110 - 34) * ST).toFixed(1) + " && ac < 0.0; rjPark(al, ac, grass, concrete); return; }",
       "  if (road) {",
       "    float pch = smoothstep(0.55, 0.7, svn(L * 0.08)) * 0.05;",
       "    vec3 asph = vec3(0.17, 0.17, 0.175) * (0.88 + n1 * 0.2 + n3 * 0.06) + pch;",
@@ -840,7 +644,7 @@
       "  if (uNight > 0.01 && (road || walk)) {",
       "    float along = roadA || (walk && aC < wA * 0.5 + sw) ? al : ac;",
       "    float edgeD = roadA || (walk && aC < wA * 0.5 + sw) ? abs(aC - wA * 0.5) : abs(aA - wS * 0.5);",
-      "    float pool = exp(-pow((fract(along / 30.0) - 0.5) * 30.0 / 7.5, 2.0)) * exp(-edgeD * 0.12);",
+      "    float pool = mix(exp(-pow((fract(along / 30.0) - 0.5) * 30.0 / 7.5, 2.0)), 0.44, smoothstep(5.0, 14.0, px)) * exp(-edgeD * 0.12);",
       "    sEmis = vec3(1.0, 0.74, 0.45) * (pool * 0.9 + 0.1 + (roadA ? 0.08 : 0.0)) * uNight * (road ? 1.0 : 0.75);",
       // Times Square: the bow-tie floods the pavement with screen light
       "    if (gi == 0) { vec2 tq = vec2((al - " + ((45.3 - 34) * ST).toFixed(1) + ") / 300.0, (ac + 560.0) / 120.0); float ts = 1.0 - smoothstep(0.3, 1.0, length(tq));",
@@ -894,11 +698,11 @@
         .replace("#include <common>", "#include <common>\nvarying vec3 vWP;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\n" + glsl.replace("varying vec3 vWP;", "varying vec3 vWP;\nvec3 sCol0;"))
+        .replace("#include <common>", "#include <common>\n" + glsl.replace("varying vec3 vWP;", "varying vec3 vWP;\nbool rjPk = false;"))
         .replace("#include <color_fragment>", "#include <color_fragment>\nrjStreet();\n" +
           // inside the OpenStreetMap cores the real streets and parks are drawn by osmcity.js: plain paving here
-          "if (uOsmK > 0.5) { for (int i = 0; i < 3; i++) { vec4 q = uOsm[i]; if (vWP.x > q.x && vWP.x < q.z && vWP.z > q.y && vWP.z < q.w) { sCol = vec3(0.31, 0.3, 0.29) * (0.9 + 0.14 * svn(vWP.xz * 0.21)); sRough = 0.92; sMetal = 0.0; sEmis = vec3(0.0); } } }\n" +
-          "diffuseColor.rgb = sCol;" + (RJ.sat ? "\ndiffuseColor.rgb = mix(sCol, rjSat(sCol, vWP.xz), smoothstep(1500.0, 6000.0, length(vWP - cameraPosition)) * 0.8);" : ""))
+          "if (uOsmK > 0.5 && !rjPk) { for (int i = 0; i < 3; i++) { vec4 q = uOsm[i]; if (vWP.x > q.x && vWP.x < q.z && vWP.z > q.y && vWP.z < q.w) { float pxo = length(fwidth(vWP.xz)); vec2 jo = abs(fract(vWP.xz / 1.6) - 0.5); sCol = vec3(0.34, 0.33, 0.31) * (0.86 + 0.2 * svn(vWP.xz * 0.21)) * (1.0 - 0.22 * step(0.485, max(jo.x, jo.y)) * (1.0 - smoothstep(0.05, 0.3, pxo))); sRough = 0.92; sMetal = 0.0; sEmis = vec3(1.0, 0.74, 0.45) * 0.028 * uNight; } } }\n" +
+          "diffuseColor.rgb = sCol;" + (RJ.sat ? "\ndiffuseColor.rgb = mix(sCol, rjSat(sCol, vWP.xz) * vec3(0.72, 0.73, 0.71), smoothstep(1500.0, 6000.0, length(vWP - cameraPosition)) * 0.8);" : ""))
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = sRough;")
         .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = sMetal;")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += sEmis;");
@@ -934,7 +738,7 @@
   /* ======================= far skyline (long-range backdrop layer) ======================= */
   // Every building over 30 m as a plain shaded box on the far-horizon layer, drawn only beyond the detailed
   // view range, so Manhattan's skyline stands on the horizon from 50+ km away.
-  function buildFarSkyline() {
+  function* buildFarSkyline() {
     const W = RJ.world, pos = [], nor = [], col = [], idx = [];
     const box = (g, t, c) => {
       const cs = [[t.a0, t.c0], [t.a0, t.c1], [t.a1, t.c1], [t.a1, t.c0]].map(([a, cc]) => { const [e, n] = fromGrid(g, a, cc); return NYC.toWorld(e, n); });
@@ -953,7 +757,7 @@
       idx.push(v, v + 2, v + 1, v, v + 3, v + 2, v, v + 1, v + 2, v, v + 2, v + 3);
     };
     const COLS = [[0.34, 0.42, 0.48], [0.58, 0.52, 0.44], [0.5, 0.36, 0.3], [0.52, 0.53, 0.54], [0.62, 0.58, 0.5], [0.66, 0.64, 0.6], [0.48, 0.34, 0.28], [0.8, 0.79, 0.76]];
-    for (const b of BLD) { if (b.h < 30) continue; const c = COLS[b.style]; for (const t of b.tiers) box(b.g, t, c); }
+    let nb = 0; for (const b of BLD) { if ((++nb & 511) === 0) yield; if (b.h < 30) continue; const c = COLS[b.style]; for (const t of b.tiers) box(b.g, t, c); }
     for (const t of NYC.farExtra || []) box(1, t, t.col || [0.55, 0.55, 0.55]);
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
@@ -970,7 +774,7 @@
   NYC.zoneName = (e, n) => { const g = gridAt(e, n); if (!g) return ""; const [a, c] = toGrid(g, e, n); return zoneFor(g, e, n, a, c).name; };
   NYC.sdfLocal = (e, n) => NY.sdfLocal(e, n);
   NYC.gridExtent = (g) => gridExtent(g); // for the night-life layer (nyc-life.js)
-  NYC.build = function () {
+  function* build() {
     const gen = RJ.world.gen; NY = gen.nyc; RAS = NY.raster();
     RAS.names.forEach((nm, i) => (OWN[nm] = i + 1));
     initGrids(); initParks(); initZones();
@@ -980,17 +784,17 @@
       OSMBOX = RJ.osm.DEF.nyc.bboxes.map(([s, w, n2, e2]) => { const a = local(s, w), b = local(n2, e2); return [a[0], a[1], b[0], b[1]]; });
       RJ.osm.load("nyc").catch(() => {});
     }
-    generate(useOsm ? "skip" : "all");
+    yield; yield* generate(useOsm ? "skip" : "all"); yield;
     const grp = new THREE.Group(); grp.name = "nyc";
     const t0 = performance.now();
-    buildMass(grp);
-    try { buildTanks(grp); } catch (e) { console.warn("NYC water towers", e); }
-    buildGround(grp);
-    indexBuildings();
+    yield* buildMass(grp);
+    try { yield* buildTanks(grp); } catch (e) { console.warn("NYC water towers", e); }
+    yield; buildGround(grp); yield;
+    yield* indexBuildings();
     NYC.group = grp;
-    if (NYC.buildLandmarks) NYC.buildLandmarks(grp);
-    if (NYC.initDetail) NYC.initDetail(grp);
-    try { buildFarSkyline(); } catch (e) { console.warn("NYC far skyline", e); }
+    if (NYC.buildLandmarks) yield* NYC.buildLandmarks(grp); yield;
+    if (NYC.initDetail) NYC.initDetail(grp); yield;
+    try { yield* buildFarSkyline(); } catch (e) { console.warn("NYC far skyline", e); }
     NYC.stats.buildings = BLD.length; NYC.stats.genMs = Math.round(NYC.genMs); NYC.stats.buildMs = Math.round(performance.now() - t0);
     NYC.ready = true;
     if (useOsm) RJ.osm.load("nyc").then((data) => osmAttach(data, grp)).catch((e) => { console.warn("NYC: OpenStreetMap buildings unavailable, procedural fallback", e); osmFallback(grp); });
@@ -1010,7 +814,7 @@
     const t0 = performance.now();
     NYC.osm = RJ.osm.city("nyc", data, {
       toWorld: (e, n) => [NY.ex + e, NY.ez - n], toLocal: (x, z) => [x - NY.ex, NY.ez - z],
-      ground: () => GROUND, flat: true, water: (x, z) => NY.sdfLocal(x - NY.ex, NY.ez - z) < -2, group: grp, mat: NYC.massMat, nearLayer: NEAR, look: "nyc",
+      ground: () => GROUND, flat: true, water: (x, z) => NY.sdfLocal(x - NY.ex, NY.ez - z) < -2, group: grp, mat: NYC.massMat, nearLayer: NEAR, look: "nyc", skipArea: (x, z) => { const q = PARKS_M[0], [a, c] = toGrid(1, x - NY.ex, NY.ez - z); return a > q[0] && a < q[1] && c > q[2] && c < q[3]; }, /* Central Park has its own lakes, lawns and drives */ zone: (b) => NYC.zoneName(b.cx - NY.ex, NY.ez - b.cz),
       // landmarks (their own models) and bridge approaches keep their ground; nothing on open water
       drop: (b) => {
         const e = b.cx - NY.ex, n = NY.ez - b.cz;
@@ -1031,10 +835,10 @@
     if (NYC.osm || NYC.osmFell) return;
     NYC.osmFell = true;
     const k0 = BLD.length;
-    generate("only");
-    buildMass(grp, k0);
-    try { buildTanks(grp, k0); } catch (e) { console.warn("NYC water towers", e); }
-    indexBuildings(k0);
+    run(generate("only"));
+    run(buildMass(grp, k0));
+    try { run(buildTanks(grp, k0)); } catch (e) { console.warn("NYC water towers", e); }
+    run(indexBuildings(k0));
     OSMBOX = [];
   }
   NYC.osmCity = () => NYC.osm || null;
@@ -1074,8 +878,7 @@
     const W = RJ.world, night = RJ.clamp(1 - RJ.smooth(-4, 6, W.sunElev), 0, 1);
     const dusk = RJ.clamp(1 - RJ.smooth(2, 14, W.sunElev), 0, 1) * 0.35;
     NYC.night = Math.max(night, dusk * 0.6);
-    NYC.massMat.userData.u.uNight.value = NYC.night;
-    NYC.massMat.userData.u.uTime.value = (NYC.massMat.userData.u.uTime.value + dt) % 7200;
+    RJ.facade.update(dt);
     if (RJ.cityKit) RJ.cityKit.wetTick(dt);
     NYC.groundMat.userData.u.uNight.value = night; NYC.groundMat.userData.u.uTime.value = (NYC.groundMat.userData.u.uTime.value + dt) % 1000;
     const d = Math.hypot(cam.position.x - NY.cx, cam.position.z - NY.cz);
@@ -1085,18 +888,28 @@
     for (const m of LOWM) m.visible = (m.position.x - cp.x) ** 2 + (m.position.z - cp.z) ** 2 < far2;
     const tk2 = (3200 + Math.max(0, cp.y - 300)) ** 2;
     for (const m of TANKM) m.visible = (m.position.x - cp.x) ** 2 + (m.position.z - cp.z) ** 2 < tk2;
+    if (NYC.hold) RJ.facade.release(cam);
     if (NYC.osm) { try { NYC.osm.update(cam); } catch (e) { console.warn("NYC OSM", e); } }
     if (NYC.updateDetail) NYC.updateDetail(dt, cam);
     if (NYC.updateLandmarks) NYC.updateLandmarks(dt, cam);
     if (NYC.life) { try { NYC.life.update(dt, cam); } catch (e) { console.warn("NYC life", e); NYC.life.update = () => {}; } }
   };
-  /** Build on demand (when the player starts in or approaches the city), not at every game start. */
+  /** Build on demand, not at every game start: all at once behind the loading screen (ensure), or a few
+   *  milliseconds per frame while the player approaches (step). */
+  let gen = null;
+  const finish = (now) => { gen = null; NYC.building = false; if (NYC.ready) RJ.facade.join(NYC.group, now); };
   NYC.ensure = function () {
-    if (NYC.ready || NYC.building) return NYC.group;
-    NYC.building = true;
-    try { NYC.build(); RJ.world.scene.add(NYC.group); } catch (e) { console.error("New York failed", e); }
-    NYC.building = false;
+    if (NYC.ready || NYC.inEnsure) return NYC.group;
+    NYC.inEnsure = NYC.building = true; NYC.hold = false;
+    try { run(gen || (gen = build())); } catch (e) { console.error("New York failed", e); }
+    NYC.inEnsure = false; finish(true);
     return NYC.group;
+  };
+  NYC.step = function (ms) {
+    if (NYC.ready || NYC.failed) return true;
+    NYC.building = true; NYC.hold = true;
+    try { if (!RJ.facade.slice(gen || (gen = build()), ms)) return false; } catch (e) { console.error("New York failed", e); NYC.failed = true; }
+    finish(); return true;
   };
   NYC.within = (x, z, pad) => { if (!NY) return false; const d = Math.hypot(x - NY.cx, z - NY.cz); return d < NY.R + (pad || 0); };
   NYC.esbWorld = () => { const n = RJ.world.gen.nyc; return [n.ex, n.ez]; };
@@ -1117,9 +930,9 @@
     if (NYC.osm) NYC.route.lifted = NYC.osm.clearPoints(all.filter((v) => !v.tight), 12, 22);
     return all;
   };
-  NYC.spawn = function () {
+  NYC.spawn = function (where) {
     NY = NY || RJ.world.gen.nyc;
-    if (RJ.atlas && RJ.atlas.built) NYC.ensure();
+    if (!where && RJ.atlas && RJ.atlas.built) NYC.ensure();
     const p = local(40.6720, -74.0330), tgt = local(40.7060, -74.0110);
     const [x, z] = NYC.toWorld(p[0], p[1]), [tx, tz] = NYC.toWorld(tgt[0], tgt[1]);
     return { x, z, yaw: Math.atan2(-(tx - x), -(tz - z)), alt: 420 };

@@ -492,7 +492,7 @@
       // New York builds lazily: the first time the camera comes within 45 km (or a flight starts there)
       const [cx, cz] = RJ.nyc.esbWorld();
       add("nyc", { group: null, cx, cz, marker: V3(cx, 600, cz), heightAt: RJ.nyc.heightAt, solidAt: (p) => RJ.nyc.ready && RJ.nyc.solidAtY(p),
-        update: (dt, cam) => { if (!RJ.nyc.ready) { if (Math.hypot(cam.position.x - cx, cam.position.z - cz) < 45000) RJ.nyc.ensure(); else return; } RJ.nyc.update(dt, cam); } });
+        update: (dt, cam) => { if (!RJ.nyc.ready) { if (Math.hypot(cam.position.x - cx, cam.position.z - cz) < 48000 && !RJ.nyc.step(4)) return; if (!RJ.nyc.ready) return; } RJ.nyc.update(dt, cam); } });
     }
     A.built = true;
     if (RJ.living) try { RJ.living.plan(); } catch (e) { console.warn("Living world failed", e); }

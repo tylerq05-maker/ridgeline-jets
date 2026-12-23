@@ -29,7 +29,7 @@ Columns: **Look** (models, ground, light) · **Life** (people, vehicles, animals
 ## Wave 2: cities
 | Location | Look | Life | Event | Sound | Speed |
 |---|---|---|---|---|---|
-| New York | [ ] | [ ] | [ ] | [ ] | [ ] |
+| New York (docs/transform/nyc) | [x] | [x] | [x] | [x] | [x] |
 | San Francisco Bay | [ ] | [ ] | [ ] | [ ] | [ ] |
 | Tokyo | [ ] | [ ] | [ ] | [ ] | [ ] |
 | Dubai | [ ] | [ ] | [ ] | [ ] | [ ] |

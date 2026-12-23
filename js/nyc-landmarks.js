@@ -35,7 +35,7 @@
   /** Facade-shaded tiers for a tower: list of [dA (N–S depth), dC (E–W width), top height, offA, offC]. */
   function tower(buf, k, ac, tiers, style, seed, ox, oz, y0) {
     let yb = y0 != null ? y0 : G0 - 1.5;
-    const a = al(k);
+    const a = al(k); ac = L.remapAc(ac); // the same street address the spires, signs and details use
     for (const t of tiers) {
       const [dA, dC, h, oA, oC] = t;
       const tier = { a0: a + (oA || 0) - dA / 2, a1: a + (oA || 0) + dA / 2, c0: ac + (oC || 0) - dC / 2, c1: ac + (oC || 0) + dC / 2, h };
@@ -73,7 +73,7 @@
   }
   /** Collision box in Manhattan grid coordinates (top y absolute). */
   const BOXES = [];
-  function solidBox(g, a0, a1, c0, c1, top) { BOXES.push({ g, a0, a1, c0, c1, top }); }
+  function solidBox(g, a0, a1, c0, c1, top, raw) { if (!raw) { const m = (c0 + c1) / 2, d = L.remapAc(m) - m; c0 += d; c1 += d; } BOXES.push({ g, a0, a1, c0, c1, top }); }
   const CYL = []; // world cylinders {x, z, r, top}
   function solidCyl(x, z, r, top) { CYL.push({ x, z, r, top }); }
 
@@ -157,7 +157,7 @@
       // the eagle gargoyles on the 61st-floor setback
       for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const eg = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 4.5), steel); eg.position.set(sx * 15.5, 222, sz * 15.5); eg.rotation.y = Math.atan2(sx, sz); f.add(eg); }
       grp.add(f); solidBox(1, al(42.5) - 31, al(42.5) + 31, 420 - 31, 420 + 31, G0 + 60); solidBox(1, al(42.5) - 14, al(42.5) + 14, 420 - 14, 420 + 14, G0 + 276); solidCyl(x, z, 2, G0 + 319);
-      LM.chrysler = { x, z };
+      LM.chrysler = { x, z }; RJ.facade.fuse(f); // 180 little pieces of the crown in one draw
       model("chrysler", grp, [x, G0 - 1.5, z], f.rotation.y, { h: 320.5 }, [mass, f], [x, z]);
     }
     // ---------- One Vanderbilt (427 m) ----------
@@ -218,7 +218,7 @@
       const a0 = al(22) + 9, a1 = al(22.85), [x, z] = addrW(22.4, 30), buf = new L.MassBuf();
       const pts = [[a0, 16], [a0, 43], [a1, 18], [a1 + 1.5, 16.5]];
       poly(buf, pts, G0 - 1.5, G0 + 87, 23, L.codeOf(S().PREWAR), x, z);
-      massMesh(grp, buf, x, z); solidBox(1, a0, a1, 16, 43, G0 + 87);
+      massMesh(grp, buf, x, z); solidBox(1, a0, a1, 16, 43, G0 + 87, true);
     }
     // ---------- Madison Square Garden ----------
     {
@@ -644,29 +644,30 @@
       if (Math.abs(Math.min(ia, ic) - 75) < 8) continue;
       pts.push([kk, cc]);
     }
-    const im = new THREE.InstancedMesh(tG, mat, pts.length), c = new THREE.Color();
-    const greens = [0x2f5222, 0x3a5f26, 0x284a1d, 0x45682b, 0x233f18, 0x52702f];
-    pts.forEach(([k, ac], i) => {
-      const [x, z] = addrW(k, ac), s = 0.75 + r() * 0.7;
-      _m4.compose(_p.set(x, G0, z), _q.setFromEuler(_e.set(0, r() * TAU, 0)), _s.set(s, s * (0.85 + r() * 0.4), s)); im.setMatrixAt(i, _m4);
-      im.setColorAt(i, c.setHex(greens[i % greens.length]).multiplyScalar(0.85 + r() * 0.3));
-    });
-    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.layers.set(L.NEAR);
-    grp.add(im);
+    // in pieces along the park, so what is behind the camera is not drawn; only the nearest ones throw shadows (LM.parkTick)
+    const c = new THREE.Color(), greens = [0x2f5222, 0x3a5f26, 0x284a1d, 0x45682b, 0x233f18, 0x52702f], NP = 12, bins = Array.from({ length: NP }, () => []); LM.park = [];
+    pts.forEach((q) => { const k = Math.min(NP / 2 - 1, Math.floor((q[0] - 59) / 51 * NP / 2)); bins[k * 2 + (q[1] < -420 ? 1 : 0)].push(q); });
+    for (const B of bins) {
+      if (!B.length) continue; let cx = 0, cz = 0, R = 0; const at = B.map(([k, ac]) => { const w = addrW(k, ac); cx += w[0] / B.length; cz += w[1] / B.length; return w; }); for (const w of at) R = Math.max(R, Math.hypot(w[0] - cx, w[1] - cz));
+      const g = new THREE.BufferGeometry(); for (const a in tG.attributes) g.setAttribute(a, tG.attributes[a]); const im = new THREE.InstancedMesh(g, mat, B.length);
+      at.forEach(([x, z], i) => { const s = 0.75 + r() * 0.7; _m4.compose(_p.set(x - cx, 0, z - cz), _q.setFromEuler(_e.set(0, r() * TAU, 0)), _s.set(s, s * (0.85 + r() * 0.4), s)); im.setMatrixAt(i, _m4); im.setColorAt(i, c.setHex(greens[Math.floor(r() * greens.length)]).multiplyScalar(0.85 + r() * 0.3)); });
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R + 14); im.boundingSphere = g.boundingSphere.clone(); im.position.set(cx, G0, cz); im.receiveShadow = true; im.layers.set(L.NEAR); im.userData.R = R; grp.add(im); LM.park.push(im);
+    }
+    LM.parkTick = (cam) => { for (const m of LM.park) { const d = Math.hypot(m.position.x - cam.position.x, m.position.z - cam.position.z, cam.position.y) - m.userData.R; m.castShadow = d < 260; m.visible = d < 9000; } };
     LM.parkTrees = pts.length;
   }
 
   /* ======================= build + per-frame ======================= */
-  L.buildLandmarks = function (grp) {
+  L.buildLandmarks = function* (grp) {
     NY = RJ.world.gen.nyc; G0 = L.GROUND;
     const t0 = performance.now();
     const tryB = (nm, fn) => { try { fn(); } catch (e) { console.error("NYC landmark failed: " + nm, e); } };
-    tryB("towers", () => buildTowers(grp));
-    tryB("liberty", () => buildLiberty(grp));
-    for (const B of BRIDGES) tryB(B.name, () => buildBridge(grp, B));
-    tryB("queensboro", () => buildQueensboro(grp));
-    tryB("times", () => buildTimesSquare(grp));
-    tryB("trees", () => buildParkTrees(grp));
+    tryB("towers", () => buildTowers(grp)); yield;
+    tryB("liberty", () => buildLiberty(grp)); yield;
+    for (const B of BRIDGES) { tryB(B.name, () => buildBridge(grp, B)); yield; }
+    tryB("queensboro", () => buildQueensboro(grp)); yield;
+    tryB("times", () => buildTimesSquare(grp)); yield;
+    tryB("trees", () => buildParkTrees(grp)); yield;
     // collision for the landmark boxes
     L.solids.push((x, z) => {
       let h = -Infinity; const [e, n] = L.toLocalXZ(x, z);
@@ -682,6 +683,7 @@
       if (l.kind === "emissive") l.mat.emissive.copy(l.base).multiplyScalar(0.25 + night);
       else l.mat.color.copy(l.base).multiplyScalar(l.kind === "esb" ? night * 1.2 : night);
     }
+    if (LM.parkTick) LM.parkTick(cam);
     if (LM.times) LM.times.mat.uniforms.uTime.value += dt;
   };
   L.BRIDGES = BRIDGES;
