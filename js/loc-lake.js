@@ -78,7 +78,7 @@
 
   LK.start((plan, atlas) => {
     const s = plan.lake, lm = atlas.byId.lake; if (!s || !lm || !s.works) return;
-    LK.site({ id: "lake", name: "ALPINE LAKE", x: s.x, y: s.level, z: s.z, r: 1000, load: 6500, show(S, on) { lm.group.visible = !on; }, build });
+    LK.site({ id: "lake", name: "ALPINE LAKE", x: s.x, y: s.level, z: s.z, r: 1000, load: 6500, cells: 260, show(S, on) { lm.group.visible = !on; }, build });
   });
   async function build(S) {
     const L = LK.L, P = LK.people, M = LK.moves, X = LK.fx, N = LK.sound, rest = () => LK.breathe(), D = [200, 1300, 1e5], lod = (f, x, y, z, r, d) => Object.assign(LK.lod(S, (b) => { b.S = S; f(b); }, { r, dist: d || D }), { x, y, z });

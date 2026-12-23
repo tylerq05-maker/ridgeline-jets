@@ -116,6 +116,11 @@
         const h = G(gx, gz) + clear;
         if (gy < h) b.y += (h - gy) / s;
       }
+      // narrow ridges between those samples: lift both ends of the leg
+      for (let s = 0.02; s < 0.99; s += 0.02) {
+        const d = G(a.x + (b.x - a.x) * s, a.z + (b.z - a.z) * s) + 15 - (a.y + (b.y - a.y) * s);
+        if (d > 0) { if (i) { a.y += d; b.y += d; } else b.y += d / Math.max(s, 0.3); }
+      }
     }
     return pts;
   }
