@@ -246,7 +246,7 @@
     im.castShadow = true; im.layers.set(5); grp.add(im);
     // bounding sphere over all the instances (culling and the distance test)
     let cx = 0, cz = 0; for (const l of list) { cx += l[0]; cz += l[3]; } cx /= list.length; cz /= list.length;
-    let r = 0; for (const l of list) r = Math.max(r, Math.hypot(l[0] - cx, l[3] - cz)); g.boundingSphere = new THREE.Sphere(V3(cx, 0, cz), r + 200);
+    let r = 0; for (const l of list) r = Math.max(r, Math.hypot(l[0] - cx, l[3] - cz)); g.boundingSphere = new THREE.Sphere(V3(cx, 0, cz), r + 200); im.boundingSphere = g.boundingSphere.clone();
     return im;
   }
 

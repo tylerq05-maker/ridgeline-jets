@@ -425,6 +425,7 @@
       // bounding sphere for culling: the tile's footprint and its tallest piece
       let top = 0; for (let i = 0; i < n; i++) top = Math.max(top, L[i * 13 + 1] + L[i * 13 + 4]);
       geo.boundingSphere = new THREE.Sphere(V3(T.x, top / 2, T.z), Math.hypot(T.TI * 0.75, top / 2) + 120);
+      im.boundingSphere = geo.boundingSphere.clone(); // newer three.js culls by the mesh's own sphere: without it, tiles in view vanish and tiles behind you are drawn
       im.userData.tile = T;
       grp.add(im); out.push(im);
     }

@@ -43,16 +43,16 @@
 
   /* ======================= materials ======================= */
   const night = { value: 0 }, uTime = { value: 0 };
-  SF.night = night;
+  SF.night = night; SF.time = uTime;
   const WETU = () => (RJ.cityKit ? RJ.cityKit.WET : { value: 0 });
   const HASH = "float fcH(vec2 p){ p = mod(p, 619.0); return fract(sin(dot(p, vec2(41.7, 289.3))) * 23758.5453); }";
-  const VSH = (sh, extra) => sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vFP; varying vec3 vFN; varying float vSeed; varying float vH;")
+  const VSH = (sh, extra) => sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vFP; varying vec3 vFN; flat varying float vSeed; flat varying float vH; flat varying float vHalf;")
     .replace("#include <begin_vertex>", [
       "#include <begin_vertex>",
       "#ifdef USE_INSTANCING",
-      "  vec3 rjSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vFP = position * rjSc; vH = rjSc.y; vSeed = instanceMatrix[3].x * 0.013 + instanceMatrix[3].z * 0.007;",
+      "  vec3 rjSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vFP = position * rjSc; vH = rjSc.y; vHalf = rjSc.x * 0.5; vSeed = instanceMatrix[3].x * 0.013 + instanceMatrix[3].z * 0.007;",
       "#else",
-      "  vFP = position; vH = 10.0; vSeed = 0.0;",
+      "  vFP = position; vH = 10.0; vHalf = 0.0; vSeed = 0.0;",
       "#endif",
       "vFN = normal;" + (extra || "")
     ].join("\n"));
@@ -63,7 +63,7 @@
     m.onBeforeCompile = (sh) => {
       sh.uniforms.rjNight = night; sh.uniforms.rjWet = WETU();
       sh.vertexShader = VSH(sh);
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float rjNight; uniform float rjWet; varying vec3 vFP; varying vec3 vFN; varying float vSeed; varying float vH;\n" + HASH)
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float rjNight; uniform float rjWet; varying vec3 vFP; varying vec3 vFN; flat varying float vSeed; flat varying float vH; flat varying float vHalf;\n" + HASH)
         .replace("#include <color_fragment>", [
           "#include <color_fragment>",
           "vec3 fan = abs(normalize(vFN)); float rjWin = 0.0, rjFar = 0.0; vec2 rjCell = vec2(0.0);",
@@ -86,7 +86,7 @@
           "}"
         ].join("\n"))
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.15, rjWin) * (1.0 - 0.45 * rjWet); diffuseColor.rgb *= 1.0 - 0.15 * rjWet * (1.0 - rjWin);")
-        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n{ float rjLit = ${o.lit == null ? "0.55" : o.lit.toFixed(2)}; totalEmissiveRadiance += mix(vec3(1.0, 0.78, 0.48), vec3(0.85, 0.9, 1.0), step(0.8, fcH(rjCell * 0.7 + 3.0))) * ((0.8 + 0.4 * fcH(rjCell + 9.0)) * rjWin * step(rjLit, fcH(rjCell + vSeed * 31.0)) + rjFar * step(0.6, vFP.y) * ${(o.ww * o.wh).toFixed(3)} * (1.0 - rjLit) * 0.9) * rjNight * 1.6; }`);
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n{ float rjLit = ${o.lit == null ? "0.55" : o.lit.toFixed(2)}; totalEmissiveRadiance += mix(vec3(1.0, 0.78, 0.48), vec3(0.85, 0.9, 1.0), step(0.8, fcH(rjCell * 0.7 + 3.0))) * ((0.8 + 0.4 * fcH(rjCell + 9.0)) * rjWin * step(rjLit, fcH(rjCell + vSeed * 31.0)) + rjFar * step(0.6, vFP.y) * ${(o.ww * o.wh).toFixed(3)} * (0.06 + 0.62 * step(0.35 + 0.65 * rjLit, fcH(floor(rjCell / vec2(6.0, 2.0)) + vSeed * 31.0)))) * rjNight * 1.6; }`);
     };
     m.customProgramCacheKey = () => key;
     return m;
@@ -101,24 +101,20 @@
       sh.vertexShader = VSH(sh);
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", [
         "#include <common>",
-        "uniform float rjNight; uniform float rjWet; varying vec3 vFP; varying vec3 vFN; varying float vSeed; varying float vH;", HASH,
-        "vec3 rjPal(float h) {",
-        "  if (h < 0.10) return vec3(0.95, 0.91, 0.80); if (h < 0.19) return vec3(0.96, 0.86, 0.58); if (h < 0.28) return vec3(0.64, 0.78, 0.89);",
-        "  if (h < 0.36) return vec3(0.70, 0.85, 0.72); if (h < 0.44) return vec3(0.94, 0.74, 0.76); if (h < 0.51) return vec3(0.78, 0.72, 0.88);",
-        "  if (h < 0.59) return vec3(0.97, 0.78, 0.61); if (h < 0.66) return vec3(0.69, 0.75, 0.59); if (h < 0.79) return vec3(0.96, 0.96, 0.94);",
-        "  if (h < 0.86) return vec3(0.52, 0.62, 0.74); if (h < 0.92) return vec3(0.83, 0.57, 0.47); return vec3(0.80, 0.80, 0.78); }"
+        "uniform float rjNight; uniform float rjWet; varying vec3 vFP; varying vec3 vFN; flat varying float vSeed; flat varying float vH; flat varying float vHalf;", HASH,
+        RJ.sfHomes.PAL
       ].join("\n"))
         .replace("#include <color_fragment>", [
           "#include <color_fragment>",
           "vec3 fan = abs(normalize(vFN)); float rjWin = 0.0, rjD = 1.0; vec2 rjCell = vec2(0.0);",
           "float fw = length(fwidth(vFP)); rjD = 1.0 - smoothstep(0.7, 2.6, fw);",
-          "if (fan.y > 0.7) { diffuseColor.rgb = vec3(0.47, 0.46, 0.45) * (0.75 + 0.35 * fcH(floor(vFP.xz * 0.14) + vSeed)); }",
+          "if (fan.y > 0.7) { float ri = floor((vFP.x + vHalf) / 7.6), rh = fcH(vec2(ri, 4.0 + vSeed)); vec2 rq = vec2(fract((vFP.x + vHalf) / 7.6) * 7.6, vFP.z); vec3 rc = rh < 0.86 ? mix(vec3(0.13, 0.13, 0.135), vec3(0.46, 0.45, 0.42), rh * rh * 1.35) : rh < 0.94 ? vec3(0.30, 0.13, 0.09) : vec3(0.17, 0.21, 0.19); float wl = 1.0 - smoothstep(0.1, 0.35, min(rq.x, 7.6 - rq.x)); rc = mix(rc, rc * 1.5 + 0.03, wl * rjD); float sk = step(abs(rq.x - 2.6 - rh * 2.0), 0.6) * step(abs(rq.y - (rh - 0.5) * 9.0), 0.9), lw = step(abs(rq.x - 0.9), 0.7) * step(abs(rq.y - (0.5 - rh) * 6.0), 1.6); rc = mix(rc, vec3(0.09, 0.13, 0.16), sk * rjD); rc = mix(rc, vec3(0.02), lw * rjD * 0.8); diffuseColor.rgb = rc * (0.86 + 0.2 * fcH(floor(vFP.xz * 0.7) + vSeed)); }",
           "else {",
-          "  float fu = (fan.x > fan.z ? vFP.z : vFP.x) + vSeed * 53.0;",
+          "  float fu = fan.x > fan.z ? vFP.z + 200.0 : vFP.x + vHalf;",
           "  float hi = floor(fu / 7.6), u = fract(fu / 7.6), hh = fcH(vec2(hi, 3.0 + vSeed));",
-          "  vec3 col = mix(rjPal(hh), diffuseColor.rgb, 0.22);",
+          "  vec3 col = rjPal(hh);",
           "  float y = vFP.y, fl = floor(y / 3.3), fy = fract(y / 3.3), up = step(1.0, fl);",
-          "  vec3 trim = fcH(vec2(hi, 9.0)) < 0.3 ? col * 0.55 : vec3(0.94, 0.93, 0.89);",
+          "  vec3 trim = fcH(vec2(hi, 9.0)) < 0.3 ? col * 0.55 : vec3(0.82, 0.80, 0.75);",
           "  float top = step(vH - 1.1, y), dent = step(vH - 1.6, y) * (1.0 - top);",
           "  float bay = step(0.07, u) * step(u, 0.6), pane = abs(fract((u - 0.07) / 0.1767) - 0.5);",
           "  float bayE = step(abs(u - 0.07), 0.018) + step(abs(u - 0.6), 0.018);",
@@ -132,7 +128,7 @@
           "  col *= 1.0 - 0.22 * bayE;",
           "  col = mix(col, trim, min(1.0, top + frame * 0.8 + up * step(fy, 0.04) * 0.6) * rjD);",
           "  col = mix(col, trim * 0.72, dent * rjD);",
-          "  col = mix(col, vec3(0.86, 0.86, 0.84), gar * rjD);",
+          "  col = mix(col, fcH(vec2(hi, 6.0)) < 0.5 ? vec3(0.70, 0.69, 0.66) : vec3(0.28, 0.22, 0.17), gar * rjD);",
           "  col = mix(col, vec3(0.3, 0.2, 0.14), door * rjD);",
           "  col *= mix(1.0, 0.6, step(u, 0.012) * rjD);",
           "  vec3 gl = vec3(0.1, 0.12, 0.14); float rb = fcH(rjCell * 1.37 + vSeed * 17.0); if (rb < 0.25) gl = vec3(0.42, 0.38, 0.32);",
@@ -209,7 +205,8 @@
   /** three r128 culls an InstancedMesh by its geometry's sphere at the mesh origin: give each one its real bounds. */
   function bound(im, pad = 20) {
     const b = new THREE.Box3(); for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, _m4); b.expandByPoint(_p.setFromMatrixPosition(_m4)); }
-    const g = im.geometry.clone(); g.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += pad; im.geometry = g; return im;
+    const g = im.geometry.clone(); g.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += pad; im.geometry = g;
+    im.boundingSphere = g.boundingSphere.clone(); return im; // newer three.js culls instanced meshes by their own sphere and would move this one again
   }
   function signTex(lines, w, h, bg, fg) {
     const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
@@ -514,15 +511,16 @@
       { lat0: 37.705, lat1: 37.812, lon0: -122.514, lon1: -122.356, bw: 147, bd: 97, rows: 2, segs: Q >= 2 ? 4 : Q === 1 ? 3 : 2, test: (lat, lon, h) => {
           const presidio = lat > 37.787 && lon > -122.485 && lon < -122.447, park = lat > 37.764 && lat < 37.774 && lon > -122.511 && lon < -122.453;
           return h > 2 && h < 215 && !presidio && !park; } },
-      { lat0: 37.755, lat1: 37.885, lon0: -122.335, lon1: -122.23, bw: 160, bd: 110, rows: 1, segs: Q >= 1 ? 3 : 2, test: (lat, lon, h) => h > 2 && h < 85 }
+      { lat0: 37.755, lat1: 37.885, lon0: -122.335, lon1: -122.23, bw: 160, bd: 110, rows: 2, east: true, segs: Q >= 1 ? 3 : 2, test: (lat, lon, h) => h > 2 && h < 85 }
     ];
+    const blocks = [], FLATS = [0xa8987c, 0x8f9aa0, 0xb0a488, 0x94705c, 0xa07e5c, 0x7d8a80];
     for (const A of areas) { yield;
       const x0 = lonX(A.lon0), x1 = lonX(A.lon1), z0 = latZ(A.lat1), z1 = latZ(A.lat0);
       for (let x = x0; x < x1; x += A.bw) for (let z = z0; z < z1; z += A.bd) {
         const lat = g.lat + (Z.z - z) / g.mN, lon = g.lon + (x - Z.x) / g.mE;
         const h0 = G(x, z); if (!A.test(lat, lon, h0)) continue;
         const df = Math.hypot(x - fidi[0], z - fidi[1]), ds = Math.hypot(x - soma[0], z - soma[1]);
-        const core = A.rows === 2 ? Math.max(Math.exp(-df / 600), Math.exp(-ds / 700) * 0.7) : 0;
+        const core = !A.east ? Math.max(Math.exp(-df / 600), Math.exp(-ds / 700) * 0.7) : 0;
         if (core > 0.2) {
           // downtown: towers on the block, tallest at the heart of the Financial District, all well under Salesforce
           const nT = 3 + Math.floor(r() * 3);
@@ -534,35 +532,38 @@
           }
           continue;
         }
-        if (core > 0.07 || (A.rows === 2 && r() < 0.04)) {
+        if (core > 0.07 || (!A.east && r() < 0.04)) {
           // the inner ring (Nob Hill, the Tenderloin, SoMa, North Beach's edge): perimeter blocks of 5–12-storey apartments
           for (let row = 0; row < 2; row++) {
-            const zz = z + (row ? 1 : -1) * A.bd * 0.25;
+            const zz = z + (row ? 1 : -1) * (A.bd / 2 - 18);
             for (let sgi = 0; sgi < 3; sgi++) {
-              const L = A.bw / 3 - 3, xx = x - A.bw / 2 + (sgi + 0.5) * (A.bw / 3);
+              const L = (A.bw - 16) / 3 - 0.6, xx = x - (A.bw - 16) / 2 + (sgi + 0.5) * ((A.bw - 16) / 3);
               if (G(xx, zz) < 1.5 || blocked(xx, zz, L * 0.5)) continue;
               const h = 16 + r() * (14 + core * 120);
-              add(1, xx, zz, L, A.bd * 0.42, h, 0, pick(STONE), footMinAxis(xx, zz, L, A.bd * 0.42) - 2);
+              add(1, xx, zz, L, 20, h, 0, pick(FLATS), footMinAxis(xx, zz, L, 20) - 2);
             }
           }
+          if (!covered(x, z)) blocks.push({ x, z, bw: A.bw, bd: A.bd, i: Math.round((x - x0) / A.bw), j: Math.round((z - z0) / A.bd) });
           continue;
         }
         // neighbourhoods: terraces of row houses along the block faces, broken into segments of varied height (the
         // shader paints each 7.6 m lot as its own house); on the steep hills more, shorter segments step down the slope
         const steep = Math.abs(G(x + 60, z) - G(x - 60, z)) / 120 > 0.12;
-        const segs = A.segs + (steep && Q >= 1 ? 2 : 0);
-        for (let row = 0; row < A.rows; row++) {
-          const zz = z + (A.rows === 1 ? 0 : (row ? 1 : -1) * A.bd * 0.26);
+        const HO = RJ.sfHomes, segs = A.segs + (steep && Q >= 1 ? 1 : 0), lots = Math.floor((A.bw - 2 * HO.WALK) / HO.LOT); let some = 0;
+        for (let row = 0; row < 2; row++) {
+          const zz = z + (row ? 1 : -1) * (A.bd / 2 - HO.WALK - HO.DEPTH / 2);
           for (let sgi = 0; sgi < segs; sgi++) {
-            const L = A.bw / segs - 2.5, xx = x - A.bw / 2 + (sgi + 0.5) * (A.bw / segs);
+            const l0 = Math.floor(lots * sgi / segs), k = Math.floor(lots * (sgi + 1) / segs) - l0, L = k * HO.LOT, xx = x + (l0 + k / 2 - lots / 2) * HO.LOT;
             const hb = G(xx, zz); if (hb < 1.5 || blocked(xx, zz, L * 0.5)) continue;
-            const fl = A.rows === 1 ? 2 + Math.floor(r() * 2) : 2 + Math.floor(r() * 2.6);
-            if (r() < 0.05) { add(1, xx, zz, L, A.bd * 0.4, 14 + r() * 14, 0, pick(STONE), footMinAxis(xx, zz, L, A.bd * 0.4) - 2); continue; }
-            add(0, xx, zz, L, A.bd * 0.38, fl * 3.3 + 3.2, 0, 0xffffff, footMinAxis(xx, zz, L, A.bd * 0.38) - 2);
+            const fl = A.east ? 2 + Math.floor(r() * 1.6) : 2 + Math.floor(r() * 2.4), b = footMinAxis(xx, zz, L, HO.DEPTH) - 1.5; some++;
+            if (r() < 0.05) { add(1, xx, zz, L - 0.6, HO.DEPTH + 2, 13 + r() * 12 + hb - b, 0, pick(FLATS), b); continue; }
+            const h = fl * 3.3 + 1.6 + Math.max(0, hb - b - 1.5) * 0.9; add(0, xx, zz, L, HO.DEPTH, h, 0, 0xffffff, b); if (!covered(xx, zz)) HO.terrace(xx, b, zz, h + 2, k, row ? 1 : -1);
           }
         }
+        if (some && !covered(x, z)) blocks.push({ x, z, bw: A.bw, bd: A.bd, i: Math.round((x - x0) / A.bw), j: Math.round((z - z0) / A.bd) });
       }
     }
+    if (blocks.length) { yield* RJ.sfHomes.ground(grp, blocks, G); yield* RJ.sfHomes.trees(grp, blocks, G); RJ.sfHomes.fronts(grp); }
     const geoBox = new THREE.BoxGeometry(1, 1, 1); geoBox.translate(0, 0.5, 0);
     const MATS = [rowFacade(),
       facade({ color: 0xffffff, rough: 0.85, wx: 3.2, wy: 3.5, ww: 0.5, wh: 0.58, streak: 0.14 }),
@@ -588,7 +589,7 @@
   /* ======================= landmarks ======================= */
   /** Individually modelled skyline landmarks. Returns exclusion circles [x, z, r] for the procedural city. */
   function* skyline(grp, L3, colGrid, solids) {
-    const WH = [], GL = [], RD = [], DKG = [], GLD = [], LIT = [], CROWN = [], EC = [], DGRN = [];
+    const WH = [], GL = [], RD = [], DKG = [], GLD = [], LIT = [], CROWN = [], DGRN = [];
     const excl = [];
     const site = (lat, lon, r) => { const [x, z] = geo(lat, lon); excl.push([x, z, r]); return [x, z, G(x, z)]; };
     const TA = { wh: [], lit: [], dk: [] };   // kept apart so the downloaded pyramid can replace it
@@ -607,22 +608,8 @@
       for (let k = 0; k < 28; k++) { yield; const a = (k / 28) * TAU; at(WH, box(1.2, 26, 1.2), x + Math.cos(a) * 24.3, g + 312, z + Math.sin(a) * 24.3); }
       at(WH, new THREE.CylinderGeometry(24.4, 24.4, 1.2, 28), x, g + 324.5, z);
       L3.red.push(V3(x, g + 327, z)); colGrid.put(x, z, 60, 60, g + 326); }
-    // 555 California (237 m): dark carnelian granite with its saw-tooth bay-window walls
-    { const [x, z, g] = site(37.7920, -122.4036, 50);
-      for (let k = -3; k <= 3; k++) at(DKG, box(6, 237 - Math.abs(k) * 4, 46), x + k * 6.2, g + (237 - Math.abs(k) * 4) / 2, z, 0, 0, 0);
-      L3.red.push(V3(x, g + 238, z)); colGrid.put(x, z, 46, 46, g + 237); }
-    // 345 California (212 m) twin-spired, 101 California (183 m) glass cylinder, Millennium Tower, 181 Fremont,
-    // One Rincon Hill and the four Embarcadero Center slabs (outlined in white lights at night)
-    { const [x, z, g] = site(37.7927, -122.4005, 32); at(WH, box(32, 170, 28), x, g + 85, z); for (const s of [-1, 1]) at(WH, box(8, 40, 8), x + s * 10, g + 190, z); colGrid.put(x, z, 32, 28, g + 212); }
-    { const [x, z, g] = site(37.7929, -122.3981, 36); at(GL, new THREE.CylinderGeometry(19, 19, 183, 24), x, g + 91, z); at(WH, new THREE.CylinderGeometry(19.2, 19.2, 3, 24), x, g + 183, z); colGrid.put(x, z, 40, 40, g + 184); }
-    { const [x, z, g] = site(37.7905, -122.3960, 30); at(GL, new THREE.CylinderGeometry(17, 18, 197, 8), x, g + 98, z, 0.3); colGrid.put(x, z, 36, 36, g + 197); }
-    { const [x, z, g] = site(37.7898, -122.3953, 28); at(GL, box(30, 190, 30), x, g + 95, z); at(GL, new THREE.CylinderGeometry(0.6, 21, 26, 4), x, g + 203, z, Math.PI / 4); at(WH, box(1, 50, 1), x, g + 226, z); L3.red.push(V3(x, g + 251, z)); colGrid.put(x, z, 32, 32, g + 245); }
-    { const [x, z, g] = site(37.7860, -122.3925, 30); at(GL, box(28, 188, 28), x, g + 94, z, 0.1); colGrid.put(x, z, 32, 32, g + 188); }
-    { const H = [173, 126, 126, 174]; [-122.4004, -122.3989, -122.3974, -122.3958].forEach((lon, i) => {
-        const [x, z, g] = site(37.7949, lon, 34), h = H[i];
-        for (const [w, d, hh] of [[20, 56, h], [26, 44, h - 18], [32, 34, h - 40]]) at(EC, box(w, hh, d), x, g + hh / 2, z);
-        for (const sd of [-1, 1]) L3.white.push(V3(x + sd * 10, g + h, z - 28), V3(x + sd * 10, g + h, z + 28), V3(x + sd * 10, g + h * 0.5, z - 28), V3(x + sd * 10, g + h * 0.5, z + 28));
-        colGrid.put(x, z, 32, 56, g + h); }); }
+    // 555 California, 345 and 101 California, the Millennium Tower, 181 Fremont, One Rincon Hill and Embarcadero Center stand on
+    // their real footprints, with their real setbacks, in the street-map city (js/osmcity.js)
     // Coit Tower on Telegraph Hill (64 m fluted column, arched observation gallery) in Pioneer Park
     { const [x, z, g] = site(37.8024, -122.4058, 40);
       at(LIT, new THREE.CylinderGeometry(5.6, 6.1, 58, 24), x, g + 29, z); at(LIT, new THREE.CylinderGeometry(6.4, 5.8, 6, 24), x, g + 61, z);
@@ -676,12 +663,11 @@
       // Alamo Square's trees
       const [ax, az] = geo(37.7764, -122.4346);
       for (let k = 0; k < 30; k++) { yield; const a = k * 2.39996, rr = 25 + (k % 7) * 15, tx = ax + Math.cos(a) * rr, tz = az + Math.sin(a) * rr * 0.8, s = 3.5 + (k % 3) * 1.4; at(DGRN, tint(new THREE.IcosahedronGeometry(s, 0), k % 3 ? 0x3d5a2e : 0x55703a), tx, G(tx, tz) + s, tz); } }
-    const whM = facade({ color: 0xece8de, rough: 0.6, wx: 2.6, wy: 3.6, ww: 0.55, wh: 0.5, streak: 0.05 });
+    const whM = facade({ color: 0xc9c8c2, rough: 0.6, wx: 2.6, wy: 3.6, ww: 0.55, wh: 0.5, streak: 0.05 });
     mesh(grp, WH, whM);
-    mesh(grp, GL, facade({ color: 0xb8c3c8, rough: 0.25, metal: 0.5, wx: 2, wy: 4, ww: 0.85, wh: 0.75, glass: "0.16, 0.2, 0.23", lit: 0.4 }));
+    mesh(grp, GL, facade({ color: 0xb8c3c8, rough: 0.25, metal: 0.5, wx: 2, wy: 4, ww: 0.85, wh: 0.75, glass: "0.16, 0.2, 0.23", lit: 0.55 }));
     const dkM = facade({ color: 0x4e3e3a, rough: 0.4, metal: 0.25, wx: 1.6, wy: 3.8, ww: 0.6, wh: 0.8, glass: "0.06, 0.07, 0.08", lit: 0.5 });
     mesh(grp, DKG, dkM);
-    mesh(grp, EC, facade({ color: 0xe4e0d4, rough: 0.7, wx: 1.8, wy: 3.6, ww: 0.55, wh: 0.7, streak: 0.04, lit: 0.45 }));
     mesh(grp, RD, std(0xb33a2a, 0.6)); mesh(grp, GLD, std(0xc9a24a, 0.4, 0.8));
     const litM = flood(0xf0eadb, 0xffd9a0, 0.55, 0.7);
     mesh(grp, LIT, litM);
@@ -701,7 +687,7 @@
   }
   /** The Ferry Building, the Embarcadero's finger piers and Pier 39. */
   function* waterfront(grp, L3, colGrid, solids) {
-    const PIER = [], SHED = [], WH = [], LIT = [], DK = [], RF = [];
+    const PIER = [], SHED = [], WH = [], LIT = [], DK = [], RF = [], PAINT = [0x8f9a94, 0xa39a86, 0x7f8d96, 0xa8907a, 0x9aa08c, 0x8a8478], FRONT = [0xc9bda2, 0xb7c0b4, 0xc4b49a, 0xa9b6bd, 0xc7b0a0];
     const excl = [];
     // walk the Embarcadero (south beach → Fisherman's Wharf), dropping a pier wherever the shore is clear
     const line = [[37.7795, -122.3880], [37.7850, -122.3870], [37.7905, -122.3890], [37.7945, -122.3925], [37.7985, -122.3962], [37.8025, -122.4005], [37.8060, -122.4045], [37.8082, -122.4090], [37.8085, -122.4130]];
@@ -719,22 +705,22 @@
         const len = 140 + ((made * 37) % 5) * 30, w = 28 + ((made * 13) % 3) * 8, cx = ex + n[0] * len / 2, cz = ez + n[1] * len / 2;
         if (G(cx, cz) > -1 || G(ex + n[0] * len, ez + n[1] * len) > -1) continue;
         at(PIER, box(w + 6, 4, len), cx, 1.5, cz, ry);                                                // deck on piles
-        at(SHED, box(w, 11, len - 22), cx + n[0] * 8, 3.5 + 5.5, cz + n[1] * 8, ry);                     // the cargo shed
+        at(SHED, tint(box(w, 11, len - 22), PAINT[made % 6]), cx + n[0] * 8, 3.5 + 5.5, cz + n[1] * 8, ry);                     // the cargo shed
         at(RF, box(w * 0.5, 2.2, len - 26), cx + n[0] * 8, 15.2, cz + n[1] * 8, ry);                      // clerestory
-        at(WH, box(w + 4, 16, 8), ex + n[0] * 5, 1.5 + 8, ez + n[1] * 5, ry);                             // the bulkhead facade on the Embarcadero
-        at(WH, box(w * 0.36, 4, 8.6), ex + n[0] * 5, 1.5 + 18, ez + n[1] * 5, ry);                       // pediment
+        at(WH, tint(box(w + 4, 16, 8), FRONT[made % 5]), ex + n[0] * 5, 1.5 + 8, ez + n[1] * 5, ry);                             // the bulkhead facade on the Embarcadero
+        at(WH, tint(box(w * 0.36, 4, 8.6), FRONT[made % 5]), ex + n[0] * 5, 1.5 + 18, ez + n[1] * 5, ry);                       // pediment
         colGrid.put(cx, cz, w, w, 17); made++;
         if (made % 2 === 0) L3.warm.push(V3(ex + n[0] * 3, 14, ez + n[1] * 3));
       }
     }
     // the Ferry Building (1898): 200 m arcaded hall along the Embarcadero, and its 75 m clock tower
     { const n = seaward(fbx, fbz) || [0.6, -0.8]; const ry = Math.atan2(n[0], n[1]), g = Math.max(2.5, G(fbx, fbz)), tx = -n[1], tz = n[0];
-      at(WH, box(200, 15, 34), fbx, g + 7.5, fbz, ry); at(RF, box(196, 3, 22), fbx, g + 16, fbz, ry);
+      at(WH, tint(box(200, 15, 34), 0xc6baa0), fbx, g + 7.5, fbz, ry); at(RF, box(196, 3, 22), fbx, g + 16, fbz, ry);
       for (let k = -9; k <= 9; k++) at(DK, box(4.4, 6, 0.5), fbx + tx * k * 10 - n[0] * 17.2, g + 4, fbz + tz * k * 10 - n[1] * 17.2, ry);   // arcade arches on the street side
       const T = [[14, 0, 48], [12, 48, 6], [10.5, 54, 8], [8.5, 62, 6]];
       for (const [w, y0, h] of T) at(LIT, box(w, h, w), fbx, g + y0 + h / 2, fbz, ry);
       at(LIT, new THREE.ConeGeometry(6, 7, 4), fbx, g + 71.5, fbz, ry + Math.PI / 4);
-      at(WH, box(0.3, 6, 0.3), fbx, g + 78, fbz);
+      at(WH, tint(box(0.3, 6, 0.3), 0xc6baa0), fbx, g + 78, fbz);
       for (let k = 0; k < 4; k++) { yield; const a = ry + (k * Math.PI) / 2, cx = fbx + Math.sin(a) * 7.1, cz = fbz + Math.cos(a) * 7.1; at(LIT, new THREE.CylinderGeometry(3, 3, 0.4, 20).rotateX(Math.PI / 2).rotateY(a), cx, g + 44, cz); }
       L3.warm.push(V3(fbx, g + 44, fbz)); colGrid.put(fbx, fbz, 40, 40, g + 78); solids.push({ x: fbx, z: fbz, hw: 8, hd: 8, top: g + 78, ry });
       excl.push([fbx, fbz, 120]); }
@@ -743,14 +729,14 @@
       if (n) { const ry = Math.atan2(n[0], n[1]); let e = 0; while (e < 300 && G(x + n[0] * e, z + n[1] * e) > 0.5) e += 8;
         const ex = x + n[0] * e, ez = z + n[1] * e;
         at(PIER, box(60, 4, 330), ex + n[0] * 165, 1.5, ez + n[1] * 165, ry);
-        for (let k = 0; k < 12; k++) { yield; const s = 20 + k * 26, sd = k % 2 ? 1 : -1; at(SHED, box(18, 8, 20), ex + n[0] * s - n[1] * sd * 16, 7.5, ez + n[1] * s + n[0] * sd * 16, ry); const pr = U().prism(18, 4, 20); at(RF, pr, ex + n[0] * s - n[1] * sd * 16, 11.5, ez + n[1] * s + n[0] * sd * 16, ry + Math.PI / 2); }
+        for (let k = 0; k < 12; k++) { yield; const s = 20 + k * 26, sd = k % 2 ? 1 : -1; at(SHED, tint(box(18, 8, 20), PAINT[k % 6]), ex + n[0] * s - n[1] * sd * 16, 7.5, ez + n[1] * s + n[0] * sd * 16, ry); const pr = U().prism(18, 4, 20); at(RF, pr, ex + n[0] * s - n[1] * sd * 16, 11.5, ez + n[1] * s + n[0] * sd * 16, ry + Math.PI / 2); }
         for (let k = 0; k < 6; k++) at(PIER, box(8, 1, 70), ex + n[0] * (60 + k * 40) + n[1] * 60, 0.6, ez + n[1] * (60 + k * 40) - n[0] * 60, ry + Math.PI / 2);   // marina docks
         colGrid.put(ex + n[0] * 165, ez + n[1] * 165, 60, 60, 12); } }
     mesh(grp, PIER, std(0x8b857a, 0.95), false);
-    mesh(grp, SHED, facade({ color: 0xd9d4c6, rough: 0.9, wx: 6, wy: 6, ww: 0.6, wh: 0.4, streak: 0.2, lit: 0.85 }));
-    mesh(grp, WH, facade({ color: 0xe6dfcd, rough: 0.8, wx: 4.4, wy: 5, ww: 0.55, wh: 0.6, streak: 0.12, lit: 0.6 }));
+    mesh(grp, SHED, facade({ color: 0xffffff, vcol: true, rough: 0.9, wx: 6, wy: 6, ww: 0.6, wh: 0.4, streak: 0.2, lit: 0.85 }));
+    mesh(grp, WH, facade({ color: 0xffffff, vcol: true, rough: 0.8, wx: 4.4, wy: 5, ww: 0.55, wh: 0.6, streak: 0.12, lit: 0.6 }));
     mesh(grp, RF, std(0x7b7d7c, 0.8)); mesh(grp, DK, std(0x2c2a28, 0.8), false);
-    mesh(grp, LIT, flood(0xeae2cf, 0xffe2b0, 0.6, 0.75));
+    mesh(grp, LIT, flood(0xcfc5ae, 0xffe2b0, 0.4, 0.75));
     return excl;
   }
 
@@ -848,6 +834,7 @@
     SF.beam.material.opacity = 0.03 + nk * 0.22;
     // distant districts switch off (the terrain's own city colouring takes over)
     for (const im of SF.tiles) { const t = im.userData.tile; im.visible = Math.hypot(cam.position.x - t.x, cam.position.z - t.z) < 10000 + cam.position.y * 1.5; }
+    RJ.sfHomes.update(cam, G);
     if (SF.osm) { try { SF.osm.update(cam); } catch (e) { console.warn("SF OSM", e); } }
     // sea mist through the Golden Gate and around the island, low over the water
     if (cam.position.y < 3000 && d < 16000) {

@@ -7,6 +7,7 @@ const fs = require("fs"), path = require("path"), { boot } = require("./lib.js")
 const route = process.env.R128 ? async (p) => {
   await p.route((u) => /\/(index\.html)?$/.test(u.pathname), async (r) => { const res = await r.fetch(); let t = await res.text();
     t = t.replace(/<script type="importmap">[\s\S]*?<\/script>/, "").replace(/<script type="module"[^>]*><\/script>/, '<script src="/__r128.js"></script><script src="js/vendor/RGBELoader.js"></script>'); await r.fulfill({ response: res, body: t }); });
+  await p.route("https://cdnjs.cloudflare.com/**/three.min.js", (r) => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(process.env.R128, "utf8") })); // the Claude app's page
   await p.route("**/__r128.js", (r) => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(process.env.R128, "utf8") })); } : null;
 /** in the page: helpers shared by every mode */
 const PAGE = () => {
