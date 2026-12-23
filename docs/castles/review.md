@@ -3,7 +3,7 @@
 The giant castles were downloaded Sketchfab models blown up to 650 m – 1.1 km. They were reviewed from an
 approaching jet in headless Chromium (SwiftShader, three.js r170, afternoon light): about 3 km out, a fly-by, and up
 close. All of them were then rebuilt or upgraded in code. Contact sheets:
-[before](before.jpg) · [after](after.jpg) · [after, at night](after-night.jpg).
+[before](before.jpg) · [after](after.jpg) · [after on three r128 (Claude app)](after-r128.jpg).
 
 ## Verdicts on the old castles
 
@@ -64,3 +64,54 @@ town) rather than any castle from a film, game, book or park.
   fires and birds are InstancedMeshes; materials and the texture are shared by all castles; shader programs are
   compiled while the flight loads (a hidden sample of every material).
 - No downloads: the 18 castle GLB files (27.7 MB) are gone.
+
+## Speed
+
+Measured with `tools/world/castles.js` (frozen frame, headless Chromium with SwiftShader, 960x540, medium quality,
+afternoon): before = current main with the downloaded models, after = this branch. Software GL is slow and noisy, so
+read the numbers as rough; the frame includes everything in view, not just the castle.
+
+| Castle | View | Frame ms before → after | Draw calls | Triangles (whole frame) |
+| --- | --- | --- | --- | --- |
+| Highkeep | flyby | 888 → 867 | 322 → 354 | 1.37M → 1.40M |
+| Highkeep | close | 1036 → 838 | 305 → 318 | 1.44M → 1.65M |
+| Emberspire | flyby | 731 → 963 | 320 → 341 | 1.45M → 1.41M |
+| Emberspire | close | 864 → 908 | 289 → 318 | 1.45M → 1.38M |
+| Silverfall | flyby | 669 → 789 | 253 → 287 | 1.28M → 1.38M |
+| Silverfall | close | 765 → 902 | 261 → 287 | 1.45M → 1.45M |
+| Stormspire | flyby | 659 → 846 | 289 → 307 | 1.59M → 1.36M |
+| Stormspire | close | 1027 → 943 | 268 → 293 | 1.56M → 1.37M |
+| Ironmoat | flyby | 811 → 1116 | 379 → 498 | 2.01M → 2.29M |
+| Ironmoat | close | 924 → 1048 | 329 → 418 | 2.10M → 2.18M |
+| Hearthfire | flyby | 855 → 1011 | 352 → 350 | 1.87M → 3.51M |
+| Hearthfire | close | 793 → 1397 | 286 → 318 | 1.80M → 3.64M |
+| Tidewatch | flyby | 850 → 909 | 282 → 337 | 1.47M → 1.39M |
+| Tidewatch | close | 1135 → 732 | 253 → 298 | 1.46M → 1.34M |
+| Sunring | flyby | 1373 → 1047 | 281 → 321 | 1.61M → 1.42M |
+| Sunring | close | 779 → 1004 | 249 → 327 | 1.59M → 1.51M |
+| Crane Peak | flyby | 864 → 698 | 318 → 325 | 1.54M → 1.48M |
+| Crane Peak | close | 804 → 791 | 306 → 312 | 1.58M → 1.46M |
+
+Notes: Hearthfire's site moved a little (its footprint grew), onto forest: the extra 1.7M triangles there are 3,390
+instanced trees, not the castle. Ironmoat's +120 draw calls and +0.2–0.3M triangles are its city (houses, windows)
+in view. Elsewhere the two are within noise of each other.
+
+Castle's own geometry (after): near model 11k–169k triangles (Ironmoat the most) in 17–126 meshes plus 770–10,800
+instanced parts; silhouette model 2.4k–34k triangles in 4–6 draw calls. Build time on this container: 0–160 ms per
+castle in total, spread over frames at 3 ms per frame (the largest single-frame slice measured: 23–55 ms under
+software GL). The old models were 50k–120k triangles each plus a far copy, and arrived as 0.3–5 MB downloads whose
+collision field was rasterised in one go: on the old Ironmoat approach that was a 7.1 s frame against a 1.8 s median
+(software GL), at ~24 km.
+
+## Verified / not verified
+
+Verified (headless, three r170 and r128): all eight castles and Highkeep build without errors and render the same on
+both; every gate counted as a gate is open with a solid lintel (collision probe); jets flew through Emberspire,
+Ironmoat and Sunring gates and survived, and crashed into an Ironmoat wall; the floating island is solid but open
+underneath; pads are level (no floating, no burying); Highkeep's gate line is clear exactly as on main; the Castle
+Courtyard Landing and Defend Highkeep start and run; every castle's life builds (39–45 people, animals or ships
+where set) and its event starts and runs through its phases; Atlas entries keep their ids.
+
+Not verified: the Castle Gate Run flown end to end (my scripted start inside the hills killed the jet on main as
+well, so that test says nothing either way); the events' look at night and their sounds (not listened to); real-GPU
+frame times; the "close" still of Silverfall is taken from inside its crag (a harness viewpoint, not a game bug).
