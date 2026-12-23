@@ -83,7 +83,7 @@
 
   LK.start((plan, atlas) => {
     const s = plan.lighthouse, lm = atlas.byId.lighthouse; if (!s || !lm || !s.works) return;
-    LK.site({ id: "lighthouse", name: "SEA CLIFF HARBOUR", x: s.x, y: 0, z: s.z, r: 900, load: 6500, show(S, on) { lm.group.visible = !on; }, build });
+    LK.site({ id: "lighthouse", name: "SEA CLIFF HARBOUR", x: s.x, y: 0, z: s.z, r: 900, load: 6500, cells: 170, show(S, on) { lm.group.visible = !on; }, build });
   });
   async function build(S) {
     const L = LK.L, P = LK.people, M = LK.moves, X = LK.fx, N = LK.sound, rest = () => LK.breathe(), lod = (f, x, y, z, r, d, sh) => Object.assign(LK.lod(S, (b) => { b.S = S; f(b); }, { r, dist: d || D, shadow: sh !== false }), { x, y, z }), D = [200, 1300, 1e5];
