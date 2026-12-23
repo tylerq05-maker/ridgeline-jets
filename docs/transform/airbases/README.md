@@ -34,6 +34,13 @@ Code: js/loc-airbase.js. Pictures: [before and after](home-before-after.jpg), [c
 Level from the cockpit on Medium. In the middle of the flight line the new base costs about 10 % on Low (a third before this pass) and between 6 and 20 % on Medium.
 A complete take-off, 200 s, every frame timed: typical frame 314, slowest 5 % 447, longest 648, frames over twice the typical time 1 (the old base: 330, 478, 931 and 7). No shader had to be prepared during the flight.
 
+**Third pass: paving and take-off freezes**
+- The wide plain concrete here and at the other bases is broken up by repaired slabs, oil stains and tyre tracks (`aged` in js/airfield-kit.js): only colours in the existing meshes, no new objects, pictures or draw calls.
+- The one long frame about 5 s into every take-off was the reflection map: with the clock running it was redone every 5 s, whether or not the light had changed (js/world.js, an old fault). It is now made on the loading screen for the start height, and after that only when the sun, weather or height has clearly changed.
+- The Claude app also lacked the shader preparation on the loading screen that the website has, so it prepared shaders during the take-off.
+- Complete take-offs of 60 s in turn on the three r128 build of the app, Medium (relative only), frames over twice the typical time: app before this wave 2, 2, 4, 2, app with the new home base 3, 2, 1, 3 (so the base did not add any); a later series: before 2, 2, 3, 2, with both repairs 1, 1, 2, 1 and no long frame at 5 s in any run. The loading screen of the app took about 6 s longer on this slow test machine. Website: old version 0, 1, 1, new version 1, 1, 0.
+- What is left is one frame at a changing moment, often when the model of another jet has just been downloaded (js/models.js). It is in the old version too.
+
 **Scorecard** (own judgement from the pictures, 0 to 3, method in .claude/skills/threejs-aaa-graphics-builder)
 
 | | Old | New | Why |
@@ -76,3 +83,55 @@ Code: js/loc-fields.js. Pictures: [before and after](bases-before-after.jpg).
 | Sandstone runway / ramp | 1008 → 973 / 886 → 846 | 447 → 447 / 318 → 273 |
 | Ironwood runway / ramp | 923 → 895 / 722 → 740 | 424 → 420 / 307 → 258 |
 | Hidden runway / ramp | 1226 → 1102 / 1053 → 865 | 494 → 496 / 372 → 301 |
+
+## The city airports
+
+Code: js/loc-airports.js; ground, lawns and stands of the living-world ones in js/living.js. Pictures: [before and after](airports-before-after.jpg).
+
+- Dubai, Chicago, Hong Kong and Rio, and in the living world Tokyo, Tampa, New York and San Francisco: terminal with piers and jet bridges, control tower, liners at the gates with steps, bag trains, tugs, fuel trucks and buses, car park, cargo, fire station, tyre marks, lit stands and roads at night, about 90 people at each.
+- **Event: Water salute**. Fire engines line up, a liner lands and taxis under two arches of water to its gate, the crowd cheers. It keeps clear of your runway.
+- **Old fault repaired**: a normal landing at the living San Francisco airport counted as a ditching in the sea. It now counts as a landing.
+- Tested: take-off and landing from both ends at all eight airports (San Francisco: both runways); the event starts, can be watched and can be left at all eight, and was followed through every step at Dubai, Hong Kong and Rio; sound at Dubai and Tokyo; r170 everywhere, r128 at Dubai, Chicago, Rio and Tokyo.
+
+| ms per frame before → after (relative only, best of 2 or 3) | Medium | Low |
+|---|---|---|
+| Dubai stands / Chicago stands | 1039 → 987 / 1168 → 812 | 308 → 291 / 277 → 263 |
+| Hong Kong / Rio stands | 1059 → 961 / 1056 → 845 | 307 → 286 / 337 → 317 |
+| Tokyo stands | 1002 → 805 | 319 → 336 (middle 327 → 376) |
+| New York stands | 788 → 843 (middle 898 → 952) | 302 → 330 (middle 318 → 364) |
+
+So level or faster, except New York (about 6 %) and, on Low, Tokyo and New York (5 to 15 % slower).
+**Weak point:** the four living-world airports are much larger than the others; away from the gates their aprons are still wide open concrete.
+
+## Lukla Mountain Strip and Gull Cay
+
+Code: js/loc-strips.js. Pictures: [before and after](strips-before-after.jpg).
+
+- **Lukla**: stone terminal, tower, hangar, 22 lodges, stupa, prayer wheels and flags, market, camp, yaks, trekkers. Event **Mountain rescue**: a helicopter fetches two climbers from a ledge with its winch.
+- **Gull Cay**: palm-roof terminal, striped beacon tower, stilt huts and boardwalks, beach bar, float-plane dock, boats, swimmers, dolphins. Event **Float plane race** round marker buoys.
+- The New York satellite picture used to lie over Gull Cay and made its sand grey; it now leaves the island out.
+- Tested: take-off and landing from both ends of both strips; both events to the end on r170 and r128; sound.
+
+| ms per frame before → after (relative only, best of 2 or 3) | Medium | Low |
+|---|---|---|
+| Lukla from the air / from the ramp | 1315 → 1143 / 1143 → 1214 (middle 1392 → 1220) | 384 → 380 / 387 → 386 (middle 392 → 462) |
+| Gull Cay from the air / from the ramp | 925 → 888 (middle 939 → 1026) / 747 → 763 | 350 → 356 / 259 → 258 |
+
+## The Crashed Bomber
+
+Code: js/loc-wreck.js. Pictures: [before and after](wreck-before-after.jpg).
+
+- **Old fault repaired**: the detailed bomber model arrived after the wreck had been cut, so two whole, shiny bombers stood in each other. The wreck is now really broken in two, sunk into its furrow and painted with faded camouflage and rust.
+- Around it: torn frames, scaffold, floodlights, a recovery camp, parts laid out on canvas, saved engines, a memorial, a visitors' path, engineers, hikers, deer.
+- **Event: The heavy lift**. A big helicopter hooks on engine number five, carries it over the wreck and sets it on the trailer; the crew cheers.
+- Tested: people on solid ground, event to the end, sound, no errors; r170 and r128. The discovery and its XP are unchanged.
+- Speed, ms per frame before → after (relative only, best of 3): from the air Medium 1041 → 1001, Low 315 → 311; close by (best of 2) Medium 1537 → 1489, Low 397 → 408.
+
+## Scorecard for the last six (own judgement from the pictures, 0 to 3, old → new)
+
+| | City airports | Living-world airports | Lukla | Gull Cay | Crashed Bomber |
+|---|---|---|---|---|---|
+| Models and shapes | 0.5 → 2 | 1 → 1.5 | 0.5 → 2 | 0.5 → 2 | 1 → 2 |
+| Surfaces | 1 → 2 | 0.5 → 1.5 | 1 → 2 | 0.5 → 2 | 1 → 2 |
+| Life and event | 0 → 2.5 | 1 → 2 | 0 → 2.5 | 0 → 2.5 | 0 → 2.5 |
+| Light and night | 1 → 2 | 1 → 2 | 1 → 2 | 0.5 → 2 | 1 → 2 |

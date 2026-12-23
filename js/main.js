@@ -890,6 +890,7 @@
     }
     if (mode.player && RJ.sonic.airflow) { try { RJ.sonic.airflow(mode.player, 0); } catch (e) { /* made on the first frame instead */ } } // condensation and shock effects exist before the warm-up below
     // shader warm-up on the loading screen: the flight's materials compile here instead of stalling the first frames
+    if (mode.player && RJ.world.updateEnv) RJ.world.updateEnv(mode.player.pos.y); // reflections for the start height now, not five seconds into the take-off
     if (mode.player) { try { renderer.compile(scene, camera); } catch (e) { /* compiles on first use instead */ } }
     RJ.ui.hideAll();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();

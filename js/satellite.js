@@ -27,19 +27,19 @@
   // shared uniforms (the same objects are handed to every material that shows the imagery)
   SAT.U = {
     satTex: { value: null }, satU: { value: new THREE.Vector3() }, satV: { value: new THREE.Vector3() },
-    satC: { value: new THREE.Vector4(0, 0, 1, 2) }, satOn: { value: 0 },
+    satC: { value: new THREE.Vector4(0, 0, 1, 2) }, satOn: { value: 0 }, satX: { value: new THREE.Vector4(-3634, 78916, 1100, 1700) }, // satX: a place inside a city's circle that keeps its own ground (Gull Cay: x, z, inner and outer radius)
     // x gain, y saturation, z close-range detail keep, w water fallback
     satTone: { value: new THREE.Vector4(0.97, 0.85, 0.0, 1.0) }
   };
   SAT.attach = function (uniforms) { if (!SAT.U.satTex.value) SAT.U.satTex.value = blankTex(); return Object.assign(uniforms, SAT.U); };
 
   SAT.GLSL = [
-    "uniform sampler2D satTex; uniform vec3 satU; uniform vec3 satV; uniform vec4 satC; uniform float satOn; uniform vec4 satTone;",
+    "uniform sampler2D satTex; uniform vec3 satU; uniform vec3 satV; uniform vec4 satC; uniform float satOn; uniform vec4 satTone; uniform vec4 satX;",
     "vec3 rjSat(vec3 base, vec2 xz) {",
     "  if (satOn < 0.002) return base;",
     "  vec2 uv = vec2(dot(satU, vec3(xz, 1.0)), dot(satV, vec3(xz, 1.0)));",
     "  vec2 eg = min(uv, 1.0 - uv);",
-    "  float w = satOn * smoothstep(0.0, 0.04, min(eg.x, eg.y)) * (1.0 - smoothstep(satC.z, satC.w, length(xz - satC.xy)));",
+    "  float w = satOn * smoothstep(0.0, 0.04, min(eg.x, eg.y)) * (1.0 - smoothstep(satC.z, satC.w, length(xz - satC.xy))) * smoothstep(satX.z, satX.w, length(xz - satX.xy));",
     "  if (w < 0.002) return base;",
     "  vec3 s = texture2D(satTex, uv).rgb;",
     "  float l = dot(s, vec3(0.299, 0.587, 0.114));",

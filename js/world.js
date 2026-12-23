@@ -1288,10 +1288,14 @@
     const envSky = new THREE.Mesh(W.skyGeo, W.skyMat); envSky.scale.setScalar(10); envSky.frustumCulled = false;
     W.envScene.add(envSky);
   }
-  W.updateEnv = function () {
+  /** Has the sky changed enough since the last reflection probe: sun by 1.5 degrees (4 close to the ground: no hitch in a take-off or landing), day/night, weather, or a clearly different height? */
+  const envAt = { dir: new THREE.Vector3(), y: 0, night: false, wx: null, wxAt: "" };
+  function envStale(cam) { const y = cam ? cam.position.y : 500, low = cam && y - W.ground(cam.position.x, cam.position.z) < 400; return envAt.dir.dot(W.sunDir) < (low ? 0.99756 : 0.99966) || envAt.night !== W.night || !!W.wxMix || !!envAt.wx || envAt.wxAt !== (W.env && W.env.weather) || Math.abs(y - envAt.y) > Math.max(500, envAt.y * 0.35); }
+  W.updateEnv = function (y0) {
+    const y = y0 != null ? y0 : W.camera ? W.camera.position.y : 500; envAt.dir.copy(W.sunDir || envAt.dir); envAt.y = y; envAt.night = W.night; envAt.wx = W.wxMix || null; envAt.wxAt = W.env && W.env.weather;
     try {
       if (!W.pmrem) W.pmrem = new THREE.PMREMGenerator(W.renderer);
-      renderSkyLut(W.renderer, W.camera ? W.camera.position.y : 500);
+      renderSkyLut(W.renderer, y);
       W.skyMat.uniforms.envPass.value = 1;
       const rt = W.pmrem.fromScene(W.envScene, 0.02, 0.1, 100);
       W.skyMat.uniforms.envPass.value = 0;
@@ -2176,9 +2180,9 @@
       // direction update every frame, the reflection/ambient environment probe every few seconds
       W.clock.h = (W.clock.h + (dt * W.clock.rate) / 3600) % 24;
       clockSun();
-      envT += dt;
-      applyLighting(envT > 5);
-      if (envT > 5) envT = 0;
+      // the probe is the dearest single step of the clock (it froze the take-off run after 5 s): only redo it when the light has really changed
+      envT += dt; const full = envT > 5 && envStale(cam); if (envT > 5) envT = 0;
+      applyLighting(full);
     }
 
     // dynamic shadow frustum: tight when low for crisp aircraft shadows, wider when high

@@ -385,10 +385,25 @@
           "  col = vec3(0.18, 0.18, 0.19) * (0.9 + 0.15 * n * fine);",
           "  float m = 1.0 - smoothstep(0.22, 0.22 + pw, abs(c)); m += 1.0 - smoothstep(0.18, 0.18 + pw, abs(abs(c) - 11.5));",
           "  col = mix(col, Yc, clamp(m, 0.0, 1.0) * fine);",
+          "} else if (kind > 3.5) {",                                                                                         // car park: dark asphalt with white bays
+          "  float row = abs(mod(c, 17.0) - 8.5), bay = abs(fract(a / 2.7) - 0.5) * 2.7;",
+          "  col = vec3(0.150, 0.150, 0.155) * (0.92 + 0.16 * n * fine); col = mix(col, W, (step(1.27, bay) * step(row, 5.2) + step(abs(row - 0.1), 0.1)) * 0.75 * fine * step(20.0, hl - abs(a)));",
+          "} else if (kind > 2.5) {",                                                                                         // mown grass between the runways
+          "  float s1 = sin(a * 0.013 + sin(c * 0.021) * 2.0) * sin(c * 0.031 + 1.7), s2 = fract(sin(dot(floor(vec2(a, c) * 1.7), vec2(41.3, 17.7))) * 9143.7);",
+          "  col = mix(vec3(0.140, 0.205, 0.075), vec3(0.215, 0.255, 0.105), 0.5 + 0.5 * s1) * (0.94 + 0.10 * step(0.5, fract(c / 24.0))) * (0.97 + 0.05 * s2 * fine);",
           "} else {",
-          "  col = vec3(0.56, 0.55, 0.52) * (0.9 + 0.12 * n * fine);",
+          "  float sl = fract(sin(dot(floor(vec2(a, c) / 7.5), vec2(91.7, 27.3))) * 15731.7), wr = sin(a * 0.05 + sin(c * 0.07) * 2.0) * sin(c * 0.043 + a * 0.011);",
+          "  col = vec3(0.43, 0.425, 0.40) * (0.93 + 0.12 * sl) * (0.95 + 0.07 * wr);",
+          "  vec2 st = vec2(mod(a + 47.5, 95.0) - 47.5, c - 92.0); col *= 1.0 - 0.34 * (1.0 - smoothstep(2.0, 13.0, length(st * vec2(1.0, 0.45)))) * step(c, 150.0) * step(kind, 2.1);", // oil and rubber where the jets stand
+          "  col *= 1.0 - 0.10 * (1.0 - smoothstep(0.6, 3.4, abs(st.x))) * step(-60.0, c) * step(c, 90.0) * step(kind, 2.1);",
+          "  col *= 0.97 + 0.05 * n * fine;",
           "  vec2 j = fract(vec2(a, c) / 7.5); col *= 1.0 - 0.12 * (1.0 - step(0.03, min(min(j.x, 1.0 - j.x), min(j.y, 1.0 - j.y)))) * fine;",
-          "  float lead = (1.0 - smoothstep(0.2, 0.2 + pw, abs(mod(a + 47.5, 95.0) - 47.5))) * step(c, 120.0) * step(-60.0, c);",
+          "  float so = fract(sl * 57.31), sq = fract(sl * 913.7), rowH = fract(sin(floor(c / 7.5) * 47.13) * 4375.5), colH = fract(sin(floor(a / 7.5) * 31.77) * 9187.3);", // repaired slabs, oil stains and tyre tracks
+          "  col *= mix(1.0, sl > 0.95 ? 0.80 : sl < 0.045 ? 1.10 : 1.0, 0.4 + 0.6 * fine);",
+          "  col *= 1.0 - 0.36 * step(0.89, so) * (1.0 - smoothstep(0.05, 0.10 + 0.22 * sq, length(j - vec2(0.36 + 0.28 * sq, 0.62 - 0.24 * sq)) + 0.04 * sin(a * 2.3 + c * 1.7))) * fine;",
+          "  float trk = step(0.84, rowH) * step(0.35, fract(a / 210.0 + rowH * 7.0)) * (1.0 - step(0.022, min(abs(j.y - 0.30), abs(j.y - 0.62)))) + step(0.86, colH) * step(0.4, fract(c / 170.0 + colH * 5.0)) * (1.0 - step(0.022, min(abs(j.x - 0.34), abs(j.x - 0.66))));",
+          "  col *= 1.0 - 0.26 * min(trk, 1.0) * fine;",
+          "  float lead = (1.0 - smoothstep(0.2, 0.2 + pw, abs(mod(a + 47.5, 95.0) - 47.5))) * step(c, 120.0) * step(-60.0, c) * step(kind, 2.1);",
           "  col = mix(col, Yc, lead * fine);",
           "}",
           "diffuseColor.rgb = col * (1.0 - rjWet * 0.25);"
@@ -410,15 +425,22 @@
     build() {
       const E = this.E, G = this.grp, Kk = K();
       // the platform: an island with a sea wall, or a level pad on land
-      const plat = new THREE.Mesh(new THREE.BoxGeometry(LEN + 300, 1, WID + 300), new THREE.MeshStandardMaterial({ color: this.island ? 0x9d9a8f : 0x8f8d84, roughness: 0.95 }));
+      const plat = new THREE.Mesh(new THREE.BoxGeometry(LEN + 300, 1, WID + 300), new THREE.MeshStandardMaterial({ color: this.island ? 0x7c7a70 : 0x74736a, roughness: 0.95 }));
       const bot = this.island ? -32 : this.lo - 4; plat.scale.y = E - bot; plat.position.set(this.x, (E + bot) / 2 - 0.05, this.z); plat.rotation.y = this.yaw - Math.PI / 2; plat.receiveShadow = true; G.add(plat);
       // pavement pieces
       const pos = [], pv = [], idx = [];
-      const rect = (u, v, lu, lv, kind) => { const b = pos.length / 3; for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, z] = this.W(u + a * lu / 2, v + c * lv / 2); pos.push(x, E + 0.06 + kind * 0.01, z); pv.push(a * lu / 2, c * lv / 2, kind, lu / 2); } idx.push(b, b + 2, b + 1, b, b + 3, b + 2); };
+      const rect = (u, v, lu, lv, kind) => { const b = pos.length / 3; for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, z] = this.W(u + a * lu / 2, v + c * lv / 2); pos.push(x, E + 0.06 + Math.min(2, kind) * 0.01, z); pv.push(a * lu / 2, c * lv / 2, kind, lu / 2); } idx.push(b, b + 2, b + 1, b, b + 3, b + 2); };
       rect(0, -430, 3800, 60, 0); rect(0, -680, 3600, 56, 0);                       // runways A (departures) and B (arrivals)
       rect(0, -560, 3800, 24, 1); rect(0, -300, 3800, 24, 1);                       // parallel taxiways
       for (const u of [-1850, -900, 0, 900, 1850]) rect(u, -480, 24, 400, 1);       // connectors and runway crossings
       rect(0, -40, 2600, 420, 2); rect(1600, 40, 700, 280, 2); rect(-1500, 120, 600, 240, 2); // passenger apron, cargo apron, hangar apron
+      const EU = LEN / 2 + 130, us = [-EU, -1850, -900, 0, 900, 1850, EU]; // grass between the runways and taxiways, cut where the connectors cross
+      for (const [v0, v1] of [[-398, -314], [-546, -462], [-650, -574]]) for (let k = 0; k < 6; k++) { const a = us[k] + (k ? 14 : 0), b = us[k + 1] - (k < 5 ? 14 : 0); rect((a + b) / 2, (v0 + v1) / 2, b - a, v1 - v0, 3); }
+      rect(0, (-712 - WID / 2 - 130) / 2, EU * 2, WID / 2 + 130 - 712, 3); for (let k = 1; k < 5; k++) { const a = Math.max(-1296, us[k] + 14), b = Math.min(1296, us[k + 1] - 14); rect((a + b) / 2, -269, b - a, 30, 3); }
+      const box = (a, b, v0, v1, k) => rect((a + b) / 2, (v0 + v1) / 2, b - a, v1 - v0, k), VE = WID / 2 + 130; // the land side: stands, car parks and lawns round the buildings
+      box(-1300, 1300, 170, 285, 2.2); box(-1300, -1100, 285, 375, 2.2); box(1100, 1300, 285, 375, 2.2); box(-1300, 1300, 375, 640, 4); box(-1300, 1300, 640, VE, 3);
+      for (const q of [-1, 1]) { box(Math.min(q * 1300, q * 1836), Math.max(q * 1300, q * 1836), -288, -280, 3); box(Math.min(q * 1864, q * EU), Math.max(q * 1864, q * EU), -288, -280, 3); }
+      box(1300, EU, -280, -100, 3); box(1950, EU, -100, 180, 3); box(1300, EU, 180, VE, 3); box(-EU, -1300, -280, 0, 3); box(-EU, -1800, 0, 240, 3); box(-EU, -1300, 240, VE, 3);
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("aPv", new THREE.Float32BufferAttribute(pv, 4)); g.setIndex(idx); g.computeVertexNormals();
       const pm = new THREE.Mesh(g, pavement()); pm.receiveShadow = true; pm.renderOrder = 1; G.add(pm);
       pm.material.polygonOffset = true; pm.material.polygonOffsetFactor = -2; pm.material.polygonOffsetUnits = -2;
