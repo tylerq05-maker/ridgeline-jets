@@ -407,14 +407,19 @@
       const pts = downhill(Z.x + Math.cos(a) * rr, Z.z + Math.sin(a) * rr, 70, 90);
       groundRibbon(grp, pts, 26 + k * 4, lava, 2);
     }
-    const glow = new THREE.PointLight(0xff5a1a, 4, 6000, 1.6); glow.position.set(Z.x, top + 300, Z.z); grp.add(glow);
+    // the red light over the crater: no lamp of its own, because a lamp that comes and goes with the distance makes every lit
+    // shader in the game build again. It borrows the explosions' lamp (fx.js, always in the scene) while nothing explodes.
+    const FX = RJ.fx; let lent = false;
+    const glow = (d) => { const L = FX.light; if (!L) return; const on = d < 40000 && !(FX.lightLevel > 0);
+      if (on) { L.position.set(Z.x, top + 300, Z.z); L.color.setHex(0xff5a1a); L.distance = 6000; L.decay = 1.6; L.intensity = 3 + Math.sin(performance.now() * 0.002) * 0.8; }
+      else if (lent) { L.distance = 700; L.decay = 2; if (!(FX.lightLevel > 0)) L.intensity = 0; } lent = on; };
     const lm = { group: grp, cx: Z.x, cz: Z.z, s: Z, marker: V3(Z.x, top + 500, Z.z), t: 0 };
     lm.update = (dt, cam) => {
       const d = cull(lm, cam, 40000);
       lava.uniforms.time.value += dt;
       lm.t += dt;
       if (d < 40000 && lm.t > 0.25) { lm.t = 0; RJ.fx.smoke(V3(Z.x + RJ.rand(-200, 200), top + 30, Z.z + RJ.rand(-200, 200)), V3(4, 28 + Math.random() * 10, 2), 90 + Math.random() * 60, 0.18, 24, 0.5); }
-      glow.intensity = 3 + Math.sin(performance.now() * 0.002) * 0.8;
+      glow(d);
     };
     return lm;
   };

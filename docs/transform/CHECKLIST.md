@@ -38,7 +38,7 @@ Notes on the four locations:
 | Tokyo (docs/transform/tokyo) | [x] | [x] | [x] | [x] | [x] |
 | Dubai (docs/transform/dubai) | [x] | [x] | [x] | [x] | [x] |
 | Rio de Janeiro (docs/transform/rio) | [x] | [x] | [x] | [x] | [x] |
-| Hong Kong (docs/transform/hk) | [x] | [x] | [x] | [x] | [ ] faster in every view; one 1.2 s drawing step on the way in (software renderer) |
+| Hong Kong (docs/transform/hk) | [x] | [x] | [x] | [x] | [ ] faster in every view; one drawing step of 1.2 s on the way in, tree shadows (js/trees.js) (software renderer) |
 | Chicago (docs/transform/chicago) | [x] | [x] | [x] | [x] | [ ] faster except 500 m on Low, 8 to 11 % slower |
 | Tampa (docs/transform/tampa) | [x] | [x] | [x] | [x] | [x] |
 

@@ -80,7 +80,11 @@ Measured again after these repairs, in one tour of New York, San Francisco, Duba
 
 Crossing New York at 250 m/s: planning the outskirts of a neighbouring city took up to 115 ms in one step, now under 15. Left: 200 to 350 ms once at 12 km, where an airport paints its runway pictures in one go (js/world.js `runwayEndTex`, the same before). In 6 of 12 runs of the new version one more step of 90 to 170 ms appeared at a changing place, in none of 5 runs of the version before the trees and lots, and in none of 10 with the profiler on; the city's own work was 3 ms of it in the one that was taken apart, and its cause is not known.
 
-First sight of a newly loaded show still costs drawing time once. With the software renderer, flying in to Hong Kong: one frame of 3.1 s right after the test's own jump to 52 km and one of 1.2 s at 38 km (before: 1.4 s at most); across the city 0.7 s at most. This target is missed there, and no real graphics card was available to judge it.
+Drawing, traced draw by draw on a flight over all eight cities (Medium, software renderer; the tracing itself makes frames slower):
+- Hong Kong's step of 1.2 s at 38 km is not the city: the flight passes over a forest there, and 1.0 s of it is the sun shadow of about 390 trees (js/trees.js, shadow map 2048 x 2048). The same trees cause steps of 0.5 to 1.6 s on the way to Chicago and San Francisco. Not changed here.
+- Hong Kong at 7.5 km (1.1 s) and Chicago at 8.6 km (1.2 s) were shaders built a second time. The volcano's lamp (js/realms.js) left the scene with its mountain, and three.js builds every lit shader again when the number of lamps changes. The volcano now borrows the explosions' lamp, which is always there: the number stays the same on all eight flights, and near the volcano there is one lamp less to compute. Those rebuilds are gone; the step at Chicago is now 0.8 s, for other reasons.
+- The atomic blast (js/nuke.js) still adds a lamp of its own and has the same effect while it burns.
+- The game's own work never took more than 0.4 s in a step (at 12 km, where the airport is built).
 
 ## Sound
 `node tools/transform/sound.js <url> city-<id>=street <show>=<show>` on the kit's own channel, in dB (-20 is clearly audible, -100 is silence). It proves which sounds play and how loud; nobody has listened to it.
