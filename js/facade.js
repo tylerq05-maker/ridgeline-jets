@@ -296,12 +296,13 @@
 
   /** Trees: twig pictures cut out along the leaves, lit softly as round crowns. A plain material: many leaves lie over each other on the screen. */
   F.leaves = function () {
-    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, name: "leaves" }); m.extensions = { derivatives: true }; F.signs(); m.customProgramCacheKey = () => "rjLeaves4";
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, name: "leaves" }); m.extensions = { derivatives: true }; F.signs(); m.customProgramCacheKey = () => "rjLeaves5";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uSigns: F.U.uSigns, uNight: F.U.uNight, uDay: F.U.uDay });
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aF; attribute vec2 aB; attribute vec4 aC; varying vec3 vQ; varying vec3 vWP; varying vec3 vWN; varying vec3 vCo; flat varying vec2 vK;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = objectNormal; vCo = aC.rgb; { float cn = mod(floor(aB.y + 0.5), 10.0), cd = step(15.0, mod(floor(aB.y + 0.5), 100.0)); vQ = vec3(cn > 0.5 && cn < 2.5 ? 0.99 : 0.01, cn > 1.5 ? 0.99 : 0.01, 0.0); vK = vec2(cd, mod(floor(aB.x + 0.5), 8.0)); if (aF.w < 4.5) vK.x = 2.0; }");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uSigns; uniform float uNight; uniform float uDay; varying vec3 vQ; varying vec3 vWP; varying vec3 vWN; varying vec3 vCo; flat varying vec2 vK; float lh(vec2 p){ return fract(sin(dot(mod(p, 613.0), vec2(41.7, 289.3))) * 23758.5); }")
+      // (one shadow sample instead of the wide soft filter: between leaves nobody sees the difference, and leaves lie many deep)
+      sh.fragmentShader = ("#undef SHADOWMAP_TYPE_PCF_SOFT\n#undef SHADOWMAP_TYPE_PCF\n" + sh.fragmentShader).replace("#include <common>", "#include <common>\nuniform sampler2D uSigns; uniform float uNight; uniform float uDay; varying vec3 vQ; varying vec3 vWP; varying vec3 vWN; varying vec3 vCo; flat varying vec2 vK; float lh(vec2 p){ return fract(sin(dot(mod(p, 613.0), vec2(41.7, 289.3))) * 23758.5); }")
         .replace("#include <color_fragment>", ["#include <color_fragment>", "{ vec3 c = vCo; float up = 0.86 + 0.3 * vWN.y;",
           "if (vK.x > 0.5 && vK.x < 1.5) { vec4 lf = texture2D(uSigns, vec2((vK.y + vQ.x) * 0.125, 1.0 - 0.25 * vQ.y)); vec3 wx = dFdx(vWP), wy = dFdy(vWP), cn = cross(wx, wy), ve = cameraPosition - vWP; float pl = dot(abs(wx) + abs(wy), vec3(1.0)), ed = dot(cn, ve);", // ed: how flat the card is seen (round trees' cards on edge smear into streaks: they thin out)
           "ed = ed * ed / (dot(cn, cn) * dot(ve, ve) + 1e-12); if (lf.r < 0.5 - 0.24 * clamp(pl * 2.2 - 0.1, 0.0, 1.0) + (vK.y < 3.5 ? 0.6 * clamp(1.0 - ed * 7.0, 0.0, 1.0) : 0.0)) discard; c *= (0.35 + 1.25 * lf.g) * up; c = mix(c, c * vec3(1.4, 1.22, 0.7), smoothstep(0.62, 0.95, lf.g) * 0.5); }",
