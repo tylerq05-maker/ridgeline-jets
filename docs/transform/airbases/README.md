@@ -9,29 +9,48 @@ Code: js/loc-airbase.js. Pictures: [before and after](home-before-after.jpg), [c
 
 **What is there now**
 - Flight line with a long sun roof and parked jets, four hangars with open doors and work going on inside, control tower with turning radar, fire station, wash rack, engine test corner with blast wall.
-- Alert hangars and a last-check pad with four armed jets right beside the start of the runway: the first thing you see from the cockpit.
+- Alert hangars and last-check pads with six armed jets right beside the start of the runway: the first thing you see from the cockpit.
 - Hardened shelters, fuel farm, headquarters with barracks and parade ground, freight ramp with transports and helicopters, passenger terminal, ammunition bunkers, crash rescue post, grandstand, radar domes, fences, signs, floodlights.
-- About 220 people and 98 moving or parked vehicles and aircraft. Two jets taxi round the ramp and never use the runway or its taxiway while you are near.
+- About 250 people and well over 100 moving or parked vehicles and aircraft. Two jets taxi round the ramp and never use the runway or its taxiway while you are near.
 - The runway, its position, length, height and the start position are unchanged.
 
 **Event: Alert scramble** (about 6 minutes with the landing). Press `'` near the base, `\` to watch. Klaxon, crews run, two jets start up, take off from the parallel strip, fly past low, land and taxi into the shelters. They wait whenever you are in the way.
 
 **Also fixed on the way**: a sheet of river water hung over the hillside left of the runway; wild grass grew through new paving because the grass remembered the old ground (js/nearfield.js); the runway lamps could be drawn in full daylight.
 
-**Speed** (software renderer on a test machine: only the comparison counts, these are not real frame rates)
+**Second pass**
+- Six armed jets with crews now stand on both sides of the runway start, close enough to see from the cockpit.
+- The ramps are filled where the player looks: a second row of jets, strapped cargo, loaders, trucks, ladders, tool chests, tyre tracks.
+- Grass could still grow through paving after flying past certain places: grass and boulders shared one memory of the ground with the same keys (js/nearfield.js, an old fault).
+- The pale blurry puffs over the runway and slopes are the world's own valley mist (`W.mist` in js/world.js, `updateMist`): 98 camera-facing sprites placed at random 1.2 to 7.2 km from the camera, 70 to 240 m above the ground. They have a hard edge where they cut the ground or a building, and they are in the old version too. Not changed here, because every place in the world uses them.
 
-| Milliseconds per frame, before → after | Medium | Low |
+**Speed** (software renderer on a test machine: only the comparison counts, these are not real frame rates). Old and new base were switched on and off in turn inside one running game; best and middle reading.
+
+| Milliseconds per frame, old base → new base | Medium | Low |
 |---|---|---|
-| Cockpit at the start of the runway | 1240 → 1247 | 550 → 508 |
-| Start of the runway, looking left | 1264 → 1303 | |
-| Over the apron | 1153 → 1185 | |
-| From the air | 1073 → 957 | |
-| Standing on the flight line (an empty field before) | | 256 → 343 |
+| Cockpit at the start of the runway | 1084 → 1091, 1093 → 1109 | not measured this way |
+| Standing on the flight line (an empty field before) | 906 → 1089, 1025 → 1091 (before the last saving) | 299 → 334, 336 → 366 |
 
-Medium is equal within the noise of the measurement. On Low, standing right in the middle of the parked jets costs a third more than the empty field did.
-A complete take-off, 200 s, every frame timed: typical frame 330 → 318, slowest 5 % 478 → 461, longest frame 931 → 742, frames over twice the typical time 7 → 2. No shader had to be prepared during the flight.
+Level from the cockpit on Medium. In the middle of the flight line the new base costs about 10 % on Low (a third before this pass) and between 6 and 20 % on Medium.
+A complete take-off, 200 s, every frame timed: typical frame 314, slowest 5 % 447, longest 648, frames over twice the typical time 1 (the old base: 330, 478, 931 and 7). No shader had to be prepared during the flight.
 
-**Tested**: take-off and landing in both directions (landing grades GOOD and BUTTER, no damage), the whole scramble (9 phases), sound in quiet times and during the event, everybody standing on solid ground, no errors on three r170 and r128.
+**Scorecard** (own judgement from the pictures, 0 to 3, method in .claude/skills/threejs-aaa-graphics-builder)
+
+| | Old | New | Why |
+|---|---|---|---|
+| Art direction | 1 | 2 | one colour family per area, working air force base instead of plain sheds |
+| Hero (own jet, cockpit) | 2 | 2 | not part of this work |
+| Obstacles (buildings, parked aircraft) | 1 | 2 | hangars, tower and jets with their own shapes and markings |
+| Interactables (runway, event) | 1 | 2 | alert scramble with button, camera and sound; lit runway unchanged |
+| World | 1 | 2 | layered, but the widest concrete is still plain in the foreground |
+| Materials | 1 | 2 | slabs, tyre tracks, painted steel; trucks and containers are simple close up |
+| Lighting | 2 | 2 | day good; night floodlights make the concrete rather even |
+| Effects and motion | 1 | 2 | burners, dust, start smoke, moving crews; valley mist looks blurry |
+| Interface | 2 | 2 | not part of this work |
+| Speed evidence | 1 | 3 | same views before and after, full take-off timed |
+| **Average** | **1.3** | **2.1** | below the 2.3 that the method calls premium |
+
+**Tested**: take-off and landing in both directions with a simple test pilot: grades HARD and BUTTER, the same as in the old version (its steep approach from one end costs a quarter of the health in both), the whole scramble (9 phases), sound in quiet times and during the event, everybody standing on solid ground, no errors on three r170 and r128.
 
 ## The Coastal Carrier
 
