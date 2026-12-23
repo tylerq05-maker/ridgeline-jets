@@ -98,17 +98,17 @@
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.rjNight = night; sh.uniforms.rjWet = WETU();
-      sh.vertexShader = VSH(sh);
+      sh.vertexShader = VSH(sh, "\n#ifdef USE_INSTANCING\nvDist = rjDist((modelMatrix * instanceMatrix[3]).xz);\n#else\nvDist = vec3(1.0);\n#endif").replace("#include <common>", "#include <common>\nflat varying vec3 vDist;\n" + HASH + "\n" + RJ.sfHomes.GN + "\n" + RJ.sfHomes.DIST);
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", [
         "#include <common>",
-        "uniform float rjNight; uniform float rjWet; varying vec3 vFP; varying vec3 vFN; flat varying float vSeed; flat varying float vH; flat varying float vHalf;", HASH,
+        "uniform float rjNight; uniform float rjWet; flat varying vec3 vDist; varying vec3 vFP; varying vec3 vFN; flat varying float vSeed; flat varying float vH; flat varying float vHalf;", HASH,
         RJ.sfHomes.PAL
       ].join("\n"))
         .replace("#include <color_fragment>", [
           "#include <color_fragment>",
           "vec3 fan = abs(normalize(vFN)); float rjWin = 0.0, rjD = 1.0; vec2 rjCell = vec2(0.0);",
           "float fw = length(fwidth(vFP)); rjD = 1.0 - smoothstep(0.7, 2.6, fw);",
-          "if (fan.y > 0.7) { float ri = floor((vFP.x + vHalf) / 7.6), rh = fcH(vec2(ri, 4.0 + vSeed)); vec2 rq = vec2(fract((vFP.x + vHalf) / 7.6) * 7.6, vFP.z); vec3 rc = rh < 0.86 ? mix(vec3(0.13, 0.13, 0.135), vec3(0.46, 0.45, 0.42), rh * rh * 1.35) : rh < 0.94 ? vec3(0.30, 0.13, 0.09) : vec3(0.17, 0.21, 0.19); float wl = 1.0 - smoothstep(0.1, 0.35, min(rq.x, 7.6 - rq.x)); rc = mix(rc, rc * 1.5 + 0.03, wl * rjD); float sk = step(abs(rq.x - 2.6 - rh * 2.0), 0.6) * step(abs(rq.y - (rh - 0.5) * 9.0), 0.9), lw = step(abs(rq.x - 0.9), 0.7) * step(abs(rq.y - (0.5 - rh) * 6.0), 1.6); rc = mix(rc, vec3(0.09, 0.13, 0.16), sk * rjD); rc = mix(rc, vec3(0.02), lw * rjD * 0.8); diffuseColor.rgb = rc * (0.86 + 0.2 * fcH(floor(vFP.xz * 0.7) + vSeed)); }",
+          "if (fan.y > 0.7) { float ri = floor((vFP.x + vHalf) / 7.6), rh = fcH(vec2(ri, 4.0 + vSeed)); vec2 rq = vec2(fract((vFP.x + vHalf) / 7.6) * 7.6, vFP.z); vec3 rc = rh < 0.86 ? mix(vec3(0.13, 0.13, 0.135), vec3(0.46, 0.45, 0.42), rh * rh * 1.35) : rh < 0.94 ? vec3(0.30, 0.13, 0.09) : vec3(0.17, 0.21, 0.19); float wl = 1.0 - smoothstep(0.1, 0.35, min(rq.x, 7.6 - rq.x)); rc = mix(rc, rc * 1.5 + 0.03, wl * rjD); float sk = step(abs(rq.x - 2.6 - rh * 2.0), 0.6) * step(abs(rq.y - (rh - 0.5) * 9.0), 0.9), lw = step(abs(rq.x - 0.9), 0.7) * step(abs(rq.y - (0.5 - rh) * 6.0), 1.6); rc = mix(rc, vec3(0.09, 0.13, 0.16), sk * rjD); rc = mix(rc, vec3(0.02), lw * rjD * 0.8); diffuseColor.rgb = rc * (0.86 + 0.2 * fcH(floor(vFP.xz * 0.7) + vSeed)) * mix(vDist * 1.16 + 0.03, mix(vec3(1.0), vDist, 0.35), rjD); }",
           "else {",
           "  float fu = fan.x > fan.z ? vFP.z + 200.0 : vFP.x + vHalf;",
           "  float hi = floor(fu / 7.6), u = fract(fu / 7.6), hh = fcH(vec2(hi, 3.0 + vSeed));",
@@ -134,13 +134,13 @@
           "  vec3 gl = vec3(0.1, 0.12, 0.14); float rb = fcH(rjCell * 1.37 + vSeed * 17.0); if (rb < 0.25) gl = vec3(0.42, 0.38, 0.32);",
           "  col = mix(col, gl, rjWin * 0.85 * rjD);",
           "  col *= mix(0.84, 1.0, rjD) * mix(0.8, 1.0, smoothstep(0.0, 4.0, y));",
-          "  diffuseColor.rgb = col;",
+          "  diffuseColor.rgb = mix(mix(col, vec3(dot(col, vec3(0.34))), 0.4) * vDist, col, rjD);",
           "}"
         ].join("\n"))
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.15, rjWin * rjD) * (1.0 - 0.45 * rjWet); diffuseColor.rgb *= 1.0 - 0.15 * rjWet * (1.0 - rjWin);")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\nif (fan.y <= 0.7) totalEmissiveRadiance += vec3(1.0, 0.76, 0.46) * mix(0.1 * step(3.3, vFP.y), rjWin * step(0.5, fcH(rjCell + vSeed * 31.0)) * (0.8 + 0.4 * fcH(rjCell + 9.0)), rjD) * rjNight * 1.5;");
     };
-    m.customProgramCacheKey = () => "rjRowFacade";
+    m.customProgramCacheKey = () => "rjRowFacade2";
     return m;
   }
   const std = (c, r = 0.8, mt = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: mt });
@@ -550,18 +550,18 @@
         // neighbourhoods: terraces of row houses along the block faces, broken into segments of varied height (the
         // shader paints each 7.6 m lot as its own house); on the steep hills more, shorter segments step down the slope
         const steep = Math.abs(G(x + 60, z) - G(x - 60, z)) / 120 > 0.12;
-        const HO = RJ.sfHomes, segs = A.segs + (steep && Q >= 1 ? 1 : 0), lots = Math.floor((A.bw - 2 * HO.WALK) / HO.LOT); let some = 0;
+        const HO = RJ.sfHomes, bi = Math.round((x - x0) / A.bw), bj = Math.round((z - z0) / A.bd), park = HO.isPark(bi, bj, A.east) && !covered(x, z), segs = A.segs + (steep && Q >= 1 ? 1 : 0), lots = Math.floor((A.bw - 2 * HO.WALK) / HO.LOT); let some = 0;
         for (let row = 0; row < 2; row++) {
           const zz = z + (row ? 1 : -1) * (A.bd / 2 - HO.WALK - HO.DEPTH / 2);
           for (let sgi = 0; sgi < segs; sgi++) {
             const l0 = Math.floor(lots * sgi / segs), k = Math.floor(lots * (sgi + 1) / segs) - l0, L = k * HO.LOT, xx = x + (l0 + k / 2 - lots / 2) * HO.LOT;
             const hb = G(xx, zz); if (hb < 1.5 || blocked(xx, zz, L * 0.5)) continue;
             const fl = A.east ? 2 + Math.floor(r() * 1.6) : 2 + Math.floor(r() * 2.4), b = footMinAxis(xx, zz, L, HO.DEPTH) - 1.5; some++;
-            if (r() < 0.05) { add(1, xx, zz, L - 0.6, HO.DEPTH + 2, 13 + r() * 12 + hb - b, 0, pick(FLATS), b); continue; }
+            const flats = r() < 0.05; if (park) continue; if (flats) { add(1, xx, zz, L - 0.6, HO.DEPTH + 2, 13 + r() * 12 + hb - b, 0, pick(FLATS), b); continue; }
             const h = fl * 3.3 + 1.6 + Math.max(0, hb - b - 1.5) * 0.9; add(0, xx, zz, L, HO.DEPTH, h, 0, 0xffffff, b); if (!covered(xx, zz)) HO.terrace(xx, b, zz, h + 2, k, row ? 1 : -1);
           }
         }
-        if (some && !covered(x, z)) blocks.push({ x, z, bw: A.bw, bd: A.bd, i: Math.round((x - x0) / A.bw), j: Math.round((z - z0) / A.bd) });
+        if (some && !covered(x, z)) blocks.push({ x, z, bw: A.bw, bd: A.bd, i: bi, j: bj, park });
       }
     }
     if (blocks.length) { yield* RJ.sfHomes.ground(grp, blocks, G); yield* RJ.sfHomes.trees(grp, blocks, G); RJ.sfHomes.fronts(grp); }

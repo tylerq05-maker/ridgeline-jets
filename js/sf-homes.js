@@ -17,6 +17,11 @@
     "  if (h < 0.36) return vec3(0.42, 0.60, 0.45); if (h < 0.44) return vec3(0.80, 0.48, 0.48); if (h < 0.51) return vec3(0.55, 0.47, 0.68);",
     "  if (h < 0.59) return vec3(0.84, 0.54, 0.34); if (h < 0.66) return vec3(0.44, 0.50, 0.33); if (h < 0.79) return vec3(0.82, 0.81, 0.77);",
     "  if (h < 0.86) return vec3(0.24, 0.33, 0.46); if (h < 0.92) return vec3(0.62, 0.30, 0.22); return vec3(0.52, 0.52, 0.50); }"].join("\n").replace(/return vec3\(([^)]*)\)/g, (_, c) => { const v = c.split(",").map(Number), g = (v[0] + v[1] + v[2]) / 3; return "return vec3(" + v.map((x) => ((x * 0.76 + g * 0.24) * 0.93).toFixed(3)).join(", ") + ")"; });
+  /** Districts differ in tone: pale stucco, warm tile and tar, cool grey, here and there almost white. Needs gn(). */
+  H.GN = "float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fcH(i), fcH(i + vec2(1.0, 0.0)), f.x), mix(fcH(i + vec2(0.0, 1.0)), fcH(i + vec2(1.0, 1.0)), f.x), f.y); }";
+  H.DIST = "vec3 rjDist(vec2 p){ float a = gn(p * 0.00115 + 3.0), b = gn(p * 0.0021 + 17.0), k = gn(p * 0.0052 + 41.0); vec3 t = mix(vec3(0.90, 0.93, 0.97), vec3(1.26, 1.19, 1.08), smoothstep(0.25, 0.75, a)); t = mix(t, vec3(1.17, 1.02, 0.90), smoothstep(0.56, 0.8, b) * 0.6); t = mix(t, vec3(0.94, 1.0, 0.87), smoothstep(0.6, 0.84, 1.0 - b) * 0.45); return max(vec3(0.5), 1.0 + (t * (0.92 + 0.2 * k) - 1.0) * 1.7); }";
+  /** Which blocks are parks (the same every time; block numbers as in sf.js). */
+  H.isPark = (i, j, east) => { const h = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7 + (east ? 57 : 0)) * 43758.5453; return v - Math.floor(v); }; return h(i, j) < 0.022 || h(i >> 1, (j >> 1) + 90) < 0.03; };
   const SEED = "* 0.013 + "; // the seed of a terrace: x * 0.013 + z * 0.007 (see VSH in sf.js)
 
   /* ======================= the ground of the blocks ======================= */
@@ -26,11 +31,11 @@
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, name: "sfBlocks" });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.rjNight = RJ.sf.night; sh.uniforms.rjTime = RJ.sf.time; sh.uniforms.rjWet = RJ.cityKit ? RJ.cityKit.WET : { value: 0 }; sh.uniforms.rjHalf = { value: new THREE.Vector2(hw, hd) };
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aU; attribute vec2 aB; varying vec2 vU; varying vec2 vWp; flat varying vec2 vB;")
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aU; attribute vec3 aB; varying vec2 vU; varying vec2 vWp; flat varying vec3 vB;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvU = aU * 0.1; vB = aB; { vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWp = wp.xz; transformed.y += clamp((length(cameraPosition - wp) - 1200.0) * 0.0012, 0.0, 4.0); }");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float rjNight; uniform float rjTime; uniform float rjWet; uniform vec2 rjHalf; varying vec2 vU; varying vec2 vWp; flat varying vec2 vB; vec3 gEm; float gWet;\n" + HASH +
-        "\nfloat gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fcH(i), fcH(i + vec2(1.0, 0.0)), f.x), mix(fcH(i + vec2(0.0, 1.0)), fcH(i + vec2(1.0, 1.0)), f.x), f.y); }" +
-        "\nfloat bx(float v, float a, float b, float w){ return smoothstep(a - w, a + w, v) * (1.0 - smoothstep(b - w, b + w, v)); }")
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float rjNight; uniform float rjTime; uniform float rjWet; uniform vec2 rjHalf; varying vec2 vU; varying vec2 vWp; flat varying vec3 vB; vec3 gEm; float gWet;\n" + HASH +
+        "\n" + H.GN +
+        "\n" + H.DIST + "\nfloat bx(float v, float a, float b, float w){ return smoothstep(a - w, a + w, v) * (1.0 - smoothstep(b - w, b + w, v)); }")
         .replace("#include <color_fragment>", [
           "#include <color_fragment>", "{",
           "  vec2 e = rjHalf - abs(vU); float alongX = step(e.y, e.x), d = min(e.x, e.y), o = max(e.x, e.y);", // d: metres from the middle of the nearest street, o: from the middle of the crossing one
@@ -45,8 +50,10 @@
           "  yard = mix(yard, vec3(0.055, 0.095, 0.03), smoothstep(0.58, 0.72, gn(vWp * 0.21 + 9.0))); yard *= (0.75 + 0.45 * n2) * mix(1.35, 1.0, mid);",
           "  float fnc = max(1.0 - smoothstep(0.05, 0.12 + aa, abs(fract(vU.x / 7.6) - 0.5 + 0.5 * sign(0.5 - fract(vU.x / 7.6))) * 7.6), 1.0 - smoothstep(0.08, 0.14 + aa, abs(vU.y))) * mid; yard = mix(yard, vec3(0.17, 0.12, 0.08), fnc * 0.8);",
           "  vec3 c = mix(walk, yard, smoothstep(7.9, 8.1 + aa, d));",
-          "  { float inr = step(8.0, e.x) * bx(e.y, 8.0, 24.0, aa); if (inr > 0.0) { float rh = fcH(vec2(floor(vU.x / 7.6) + vB.x * 19.0, vB.y * 5.0 + step(0.0, vU.y))); vec3 rc = rh < 0.86 ? mix(vec3(0.13, 0.13, 0.135), vec3(0.46, 0.45, 0.42), rh * rh * 1.35) : rh < 0.94 ? vec3(0.30, 0.13, 0.09) : vec3(0.17, 0.21, 0.19); c = mix(c, rc, inr); } }",
-          "  float road = 1.0 - smoothstep(4.9 - aa, 4.9 + aa, d); c = mix(c, asph, road); c *= 1.0 - 0.35 * bx(d, 4.86, 5.02, 0.02 + aa) * mid;",
+          "  { float inr = step(8.0, e.x) * bx(e.y, 8.0, 24.0, aa); if (inr > 0.0) { float rh = fcH(vec2(floor(vU.x / 7.6) + vB.x * 19.0, vB.y * 5.0 + step(0.0, vU.y))); vec3 rc = rh < 0.86 ? mix(vec3(0.13, 0.13, 0.135), vec3(0.46, 0.45, 0.42), rh * rh * 1.35) : rh < 0.94 ? vec3(0.30, 0.13, 0.09) : vec3(0.17, 0.21, 0.19); c = mix(c, rc, inr * (1.0 - vB.z)); } }",
+          // a neighbourhood park fills its block: lawn, groups of trees, two crossing paths
+          "  if (vB.z > 0.5) { float g1 = gn(vWp * 0.045), tr = smoothstep(0.5, 0.6, gn(vWp * 0.09 + 4.0) * 0.7 + gn(vWp * 0.31) * 0.3); vec3 pk = mix(vec3(0.10, 0.17, 0.045), vec3(0.17, 0.23, 0.075), g1) * (0.85 + 0.3 * n2); pk = mix(pk, vec3(0.045, 0.085, 0.025) * (0.8 + 0.5 * nz), tr * 0.9); float pa = min(abs(vU.x * rjHalf.y - vU.y * rjHalf.x), abs(vU.x * rjHalf.y + vU.y * rjHalf.x)) / length(rjHalf); pk = mix(pk, walk * 1.05, 1.0 - smoothstep(1.3, 1.5 + aa, min(pa, abs(length(vU) - 15.0)))); c = mix(walk, pk, smoothstep(7.9, 8.1 + aa, d)); }",
+          "  float ave = step(0.86, fcH(st * 2.9 + 1.0)), farK = smoothstep(1.0, 4.0, w), rw = 4.9 + ave * farK * 4.2; float road = 1.0 - smoothstep(rw - aa, rw + aa, d); c = mix(c, asph, road); c *= 1.0 - 0.35 * bx(d, 4.86, 5.02, 0.02 + aa) * mid;",
           "  gWet = (1.0 - smoothstep(7.9, 8.1, d)); gEm = vec3(0.0);",
           "  float open = step(12.0, o);", // away from the crossing
           "  float ln = big > 0.5 ? bx(d, 0.10, 0.22, aa) : bx(d, -1.0, 0.08, aa) * step(0.45, fract(loc / 9.0)); c = mix(c, vec3(0.62, 0.47, 0.10), ln * open * road * mid * 0.9);",
@@ -64,11 +71,11 @@
           "    vec3 lc = vec3(1.0, 0.62, 0.28); gEm += (c * 2.4 + vec3(0.030, 0.026, 0.020)) * lc * pool * (0.75 + 0.5 * big);",
           "    float dr = mf * side * (alongX > 0.5 ? 1.0 : -1.0); float wide = 0.75 + w; gEm += mon * open * (vec3(1.0, 0.92, 0.75) * (exp(-pow((dr - 5.0) / 3.4, 2.0)) * 0.35 * step(2.0, dr) + 2.6 * exp(-pow((dr - 2.3) / wide, 2.0))) + vec3(1.0, 0.05, 0.02) * 1.6 * exp(-pow((dr + 2.3) / wide, 2.0))) * bx(d, 0.4, 2.6, 0.3) * (1.0 - smoothstep(4.0, 9.0, w));",
           "    gEm += vec3(1.0, 0.7, 0.4) * 0.02 * bx(d, 7.0, 9.0, 1.0); gEm *= rjNight; }",
-          "  c = mix(c * vec3(1.02, 1.0, 0.97), vec3(dot(c, vec3(0.4))) * 0.55 + c * 0.75 + vec3(0.02, 0.02, 0.023), smoothstep(1.4, 5.0, w)); diffuseColor.rgb = c * (1.0 - 0.4 * rjWet * gWet);", , "}"].join("\n")) // (from afar the pale fronts and roofs count in)
+          "  { vec3 fr = mix(c, vec3(dot(c, vec3(0.34))), 0.25) * 1.12 + vec3(0.034, 0.032, 0.028); fr = mix(fr * rjDist(vWp), c * vec3(0.8, 0.82, 0.88) + 0.012, road * ave); if (vB.z > 0.5) fr = c * 1.05; c = mix(c * vec3(1.02, 1.0, 0.97), fr, smoothstep(1.4, 5.0, w)); } diffuseColor.rgb = c * (1.0 - 0.4 * rjWet * gWet);", , "}"].join("\n")) // (from afar the pale fronts and roofs count in)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.22, rjWet * gWet * 0.85);")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEm;");
     };
-    m.customProgramCacheKey = () => "sfBlocks3"; return (gMat[k] = m);
+    m.customProgramCacheKey = () => "sfBlocks4"; return (gMat[k] = m);
   }
   /** blocks: { x, z, bw, bd, i, j } with houses on them. G: ground height. */
   H.ground = function* (grp, blocks, G) {
@@ -81,7 +88,7 @@
         for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) hy[j * (nx + 1) + i] = G(b.x - b.bw / 2 + i * sx, b.z - b.bd / 2 + j * sz);
         for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++, v++) { const at = (a, c) => hy[c * (nx + 1) + a], i0 = Math.max(0, i - 1), i1 = Math.min(nx, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(nz, j + 1);
           const gx = (at(i1, j) - at(i0, j)) / ((i1 - i0) * sx), gz = (at(i, j1) - at(i, j0)) / ((j1 - j0) * sz), l = Math.hypot(gx, gz, 1), y = at(i, j) + 0.9; lo = Math.min(lo, y); hi = Math.max(hi, y);
-          P[v * 3] = b.x - b.bw / 2 + i * sx - t.x; P[v * 3 + 1] = y; P[v * 3 + 2] = b.z - b.bd / 2 + j * sz - t.z; N[v * 3] = -gx / l; N[v * 3 + 1] = 1 / l; N[v * 3 + 2] = -gz / l; U[v * 2] = Math.round((i / nx - 0.5) * b.bw * 10); U[v * 2 + 1] = Math.round((j / nz - 0.5) * b.bd * 10); B[v * 4] = b.i & 255; B[v * 4 + 1] = b.j & 255; }
+          P[v * 3] = b.x - b.bw / 2 + i * sx - t.x; P[v * 3 + 1] = y; P[v * 3 + 2] = b.z - b.bd / 2 + j * sz - t.z; N[v * 3] = -gx / l; N[v * 3 + 1] = 1 / l; N[v * 3 + 2] = -gz / l; U[v * 2] = Math.round((i / nx - 0.5) * b.bw * 10); U[v * 2 + 1] = Math.round((j / nz - 0.5) * b.bd * 10); B[v * 4] = b.i & 255; B[v * 4 + 1] = b.j & 255; B[v * 4 + 2] = b.park ? 1 : 0; }
         for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = v0 + j * (nx + 1) + i, c = a + nx + 1; I[q++] = a; I[q++] = c; I[q++] = a + 1; I[q++] = a + 1; I[q++] = c; I[q++] = c + 1; } }
       const fine = q; for (let b = 0; b < n; b++) for (let i = 0; i < 2; i++) { const a = b * nv + i * 2, c = a + 2 * (nx + 1); I[q++] = a; I[q++] = c; I[q++] = a + 2; I[q++] = a + 2; I[q++] = c; I[q++] = c + 2; }
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("aU", new THREE.BufferAttribute(U, 2)); g.setAttribute("aB", new THREE.BufferAttribute(B, 4)); g.setIndex(new THREE.BufferAttribute(I, 1));
@@ -102,7 +109,7 @@
     mat.customProgramCacheKey = () => "sfTrees";
     const T = new Map(), R = RJ.vkit.rng(1849), per = [4, 11, 13, 16][Q()], out = [], m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), Y = V3(0, 1, 0), p = V3(0, 0, 0), s = V3(1, 1, 1), c = new THREE.Color(), PAL = [0x2f4720, 0x3b5526, 0x263d1e, 0x4a5c2c, 0x34502a, 0x55592e];
     for (const b of blocks) { const k = Math.floor(b.x / 1200) + "," + Math.floor(b.z / 1200); let t = T.get(k); if (!t) T.set(k, (t = { x: (Math.floor(b.x / 1200) + 0.5) * 1200, z: (Math.floor(b.z / 1200) + 0.5) * 1200, L: [] }));
-      for (let i = 0; i < per; i++) { const yard = i < per * 0.7, x = b.x + (R() - 0.5) * (b.bw - 26), z = yard ? b.z + (R() - 0.5) * (b.bd - 54) : b.z + (R() < 0.5 ? -1 : 1) * (b.bd / 2 - 6.4); t.L.push([x, z, yard ? 4 + R() * R() * 9 : 4.2 + R() * 3]); } }
+      for (let i = 0; i < (b.park ? per * 3 : per); i++) { const yard = b.park ? i < per * 2.7 : i < per * 0.7, x = b.x + (R() - 0.5) * (b.bw - 26), z = yard ? b.z + (R() - 0.5) * (b.bd - (b.park ? 24 : 54)) : b.z + (R() < 0.5 ? -1 : 1) * (b.bd / 2 - 6.4); t.L.push([x, z, yard ? 4 + R() * R() * 9 : 4.2 + R() * 3]); } }
     for (const t of T.values()) { yield; const g = base.clone(), im = new THREE.InstancedMesh(g, mat, t.L.length); let lo = 1e9, hi = -1e9;
       t.L.forEach(([x, z, h], i) => { const y = G(x, z) + 0.4; lo = Math.min(lo, y); hi = Math.max(hi, y + h); m4.compose(p.set(x - t.x, y, z - t.z), q4.setFromAxisAngle(Y, R() * 6.28), s.set(h * 0.95, h, h * 0.95)); im.setMatrixAt(i, m4); im.setColorAt(i, c.setHex(PAL[Math.floor(R() * PAL.length)])); });
       im.position.set(t.x, 0, t.z); g.boundingSphere = new THREE.Sphere(V3(0, (lo + hi) / 2, 0), 880 + (hi - lo) / 2); im.boundingSphere = g.boundingSphere.clone(); im.layers.set(5); im.receiveShadow = true; im.castShadow = Q() > 1; im.userData.tile = t; im.visible = false; im.name = "sfTrees"; grp.add(im); out.push(im); }
