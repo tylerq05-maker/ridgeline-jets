@@ -9,9 +9,17 @@
   let B = null, seed = 0; // the buffer being filled
   const hash = (a, b) => RJ.osm.geo.hash(a, b);
   const quad = (a, b, c, d, nx, ny, nz, ox, oy, oz, fin, col) => {
-    const v = B.vert(a[0], a[1], a[2], nx, ny, nz, ox, oy, oz, fin, seed, C8, col, 1); B.vert(b[0], b[1], b[2], nx, ny, nz, ox, oy, oz, fin, seed, C8, col, 1);
-    B.vert(c[0], c[1], c[2], nx, ny, nz, ox, oy, oz, fin, seed, C8, col, 1); B.vert(d[0], d[1], d[2], nx, ny, nz, ox, oy, oz, fin, seed, C8, col, 1); B.tri3(v, v + 1, v + 2); B.tri3(v, v + 2, v + 3);
+    if (fin === 4 && Math.abs(ny) < 0.5) { const w = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]); if (w > 0.34 && h > 0.34) { card(a, b, c, d, nx, ny, nz, ox, oy, oz, 4, col, (Math.abs(Math.round(seed)) * 7) % 24 + 32 * Math.max(1, Math.min(2000, Math.round(w / h * 16)))); return; } }
+    const sd = fin === 4 ? 0 : seed, v = B.vert(a[0], a[1], a[2], nx, ny, nz, ox, oy, oz, fin, sd, C8, col, 1); B.vert(b[0], b[1], b[2], nx, ny, nz, ox, oy, oz, fin, sd, C8, col, 1);
+    B.vert(c[0], c[1], c[2], nx, ny, nz, ox, oy, oz, fin, sd, C8, col, 1); B.vert(d[0], d[1], d[2], nx, ny, nz, ox, oy, oz, fin, sd, C8, col, 1); B.tri3(v, v + 1, v + 2); B.tri3(v, v + 2, v + 3);
   };
+  /** A quad that knows its corners (code + 20 … 23): lettering and leaf pictures lie on it. m: middle of a crown, for round shading. */
+  function card(a, b, c, d, nx, ny, nz, ox, oy, oz, fin, col, sd, m) {
+    const v = B.v; let k = 20; for (const p of [a, b, c, d]) { if (m) { nx = p[0] - m[0]; ny = p[1] - m[1] + m[3]; nz = p[2] - m[2]; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; } B.vert(p[0], p[1], p[2], nx, ny, nz, ox, oy, oz, fin, sd, C8 + k++, col, 1); } B.tri3(v, v + 1, v + 2); B.tri3(v, v + 2, v + 3);
+  }
+  D.card = (buf, ...a) => { B = buf; card(...a); };
+  /** A round flat disc standing upright (wheels): centre, radius, its axis. */
+  D.disc = (buf, sd, x, y, z, r, n, ax, az, fin, col, oy) => { B = buf; const v = B.v, nx = -az, nz = ax; for (let k = 0; k < n; k++) { const a = k / n * TAU, c = Math.cos(a) * r, s = Math.sin(a) * r; B.vert(x + ax * c, y + s, z + az * c, nx, 0, nz, 0, oy, 0, fin, sd, C8, col, 1); } for (let k = 2; k < n; k++) B.tri3(v, v + k - 1, v + k); };
   D.quad = (buf, sd, ...a) => { B = buf; seed = sd; quad(...a); };
   /** A box standing against a wall edge e: along u0..u1, up y0..y1, out d0..d1. sides: 1 front 2 top 4 bottom 8 ends. */
   function onWall(e, u0, u1, y0, y1, d0, d1, fin, col, sides, deep) {

@@ -17,12 +17,12 @@
   /** Floor height and bay width (m) per family. */
   F.FLOOR = [4.0, 3.1, 3.4, 3.9, 3.6, 4.6, 3.0, 4.4, 3, 3, 3, 3.0, 3.9, 3.6, 3.4, 3.2, 4.2, 3.9, 3.4, 3.2, 4.0, 3.2];
   F.BAY = [1.5, 3.0, 2.2, 1.5, 2.6, 3.4, 2.4, 3.2, 3, 3, 3, 3.6, 1.5, 3.2, 2.6, 3.0, 3.4, 5.4, 3.0, 3.2, 1.6, 6.0];
-  F.U = { uNight: { value: 0 }, uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.3, 0.8, 0.5) }, uDay: { value: 1 }, uDetail: { value: new THREE.Vector2(330, 450) }, uFine: { value: 1 } };
+  F.U = { uNight: { value: 0 }, uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.3, 0.8, 0.5) }, uDay: { value: 1 }, uDetail: { value: new THREE.Vector2(330, 450) }, uFine: { value: 1 }, uSigns: { value: null }, uSignV: { value: 0 } };
 
   const VS_HEAD = [
     "attribute vec4 aF; attribute vec2 aB; attribute vec4 aC; varying vec4 vF; varying vec3 vWP; varying vec3 vWN;",
     "flat varying vec4 vP0; flat varying vec4 vP1; flat varying vec4 vH; flat varying vec4 vW; flat varying vec4 vG;",
-    "uniform vec4 uBlast; varying float vBurn; uniform vec2 uDetail;",
+    "uniform vec4 uBlast; varying float vBurn; uniform vec2 uDetail; varying vec2 vQ;",
     "float vh2(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }",
     "float vh1(float x){ return vh2(vec2(x, x * 0.6180339 + 17.17)); }",
     "vec3 pal5(float t, vec3 a, vec3 b, vec3 c, vec3 d, vec3 e){ return t < 0.2 ? a : t < 0.4 ? b : t < 0.6 ? c : t < 0.8 ? d : e; }"
@@ -54,12 +54,12 @@
     "  else if (st > 20.5) { wl = pal5(hs, vec3(0.46, 0.27, 0.21), vec3(0.52, 0.35, 0.27), vec3(0.6, 0.55, 0.48), vec3(0.42, 0.3, 0.25), vec3(0.55, 0.5, 0.45)); w = vec4(0.42, 0.58, 0.3, 0.72); dp = 0.12; gH = 0.0; tx = 1.0; }",
     // a colour of its own (from the map, or the city's palette); plain surfaces take it whole
     "  if (st > 7.5 && st < 10.5) { wl = aC.rgb; gH = 0.0; } else if (tx < 2.5 || tx > 3.5) wl = mix(wl, aC.rgb, 1.0 - aC.a); else { wl = mix(wl, aC.rgb, (1.0 - aC.a) * 0.6); gl = mix(gl, gl * (0.6 + aC.rgb), 1.0 - aC.a); }",
-    "  wl *= 0.9 + 0.2 * hs2; vP0 = vec4(st, max(fh, 2.0), max(by, 1.0), seed); vP1 = w; vH = vec4(hs, hs2, hs3, dp); vW = vec4(wl, tx); vG = vec4(gl, gH); vF = aF; }"
+    "  wl *= 0.9 + 0.2 * hs2; vP0 = vec4(st, max(fh, 2.0), max(by, 1.0), seed); vP1 = w; vH = vec4(hs, hs2, hs3, dp); vW = vec4(wl, tx); vG = vec4(gl, gH); vF = aF; float cn = mod(code, 10.0); vQ = vec2(cn > 0.5 && cn < 2.5 ? 1.0 : 0.0, cn > 1.5 ? 1.0 : 0.0); }"
   ].join("\n");
 
   const FS_HEAD = [
     "uniform float uNight; uniform float uTime; uniform float uWet; uniform vec3 uSun; uniform float uDay; uniform float uFine;",
-    "varying vec4 vF; varying vec3 vWP; varying vec3 vWN; varying float vBurn;",
+    "varying vec4 vF; varying vec3 vWP; varying vec3 vWN; varying float vBurn; varying vec2 vQ; uniform sampler2D uSigns; uniform float uSignV;",
     "flat varying vec4 vP0; flat varying vec4 vP1; flat varying vec4 vH; flat varying vec4 vW; flat varying vec4 vG;",
     "float fh2(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }",
     "float fh1(float x){ return fh2(vec2(x, x * 0.6180339 + 17.17)); }",
@@ -76,15 +76,18 @@
     "  if (t == t3.y) { if (r.y > 0.0) { lamp = step(abs(fract(h.x / 1.8) - 0.5), 0.16) * step(abs(fract(h.z / 1.5) - 0.5), 0.36); return vec3(0.82) * fall; } return vec3(0.3, 0.26, 0.22) * fall; }",
     "  float f = step(h.y, b.y * (0.25 + 0.4 * fh2(floor(vec2(h.x / 0.9 + h.z, id * 31.0))))) * 0.55;", // furniture against the walls
     "  return paint * (1.0 - f) * fall * (t == t3.z ? 1.0 : 0.8); }",
-    // invented letters: a word-like row of small blocky signs
-    "float fText(vec2 p, float id){ vec2 c = floor(vec2(p.x, 0.0)); vec2 f = vec2(fract(p.x) * 1.35, p.y); if (f.x > 1.0 || f.y < 0.0 || f.y > 1.0) return 0.0; float gap = step(0.84, fh2(vec2(c.x, id * 3.1))); vec2 g = floor(f * vec2(3.0, 5.0)); float s = fh2(vec2(c.x * 17.0 + id, g.y * 3.0 + min(g.x, 2.0))); float stem = g.x < 0.5 ? 1.0 : 0.0; return (1.0 - gap) * max(stem * step(0.12, s), step(0.52, s)); }",
+    // shop names (F.signs): 24 of them, each four times as wide as high. q = place on the sign 0..1, a, b = its change per pixel
+    "float fSign(float id, vec2 q, vec2 a, vec2 b){ if (abs(q.x - 0.5) > 0.5 || abs(q.y - 0.5) > 0.5) return 0.0; vec2 k = vec2(0.25, -0.125); return textureGrad(uSigns, vec2(mod(id, 4.0) + q.x, floor(id / 4.0) + 1.0 - q.y) * vec2(0.25, 0.125), a * k, b * k).r; }",
+    // the same on an upright sign, four times as high as wide: turned, or one character above the other
+    "float fSignV(float id, vec2 q, vec2 a, vec2 b){ if (abs(q.x - 0.5) > 0.5 || abs(q.y - 0.5) > 0.5) return 0.0; if (id < uSignV) { float p = (1.0 - q.y) * 4.0, c = min(floor(p), 3.0); return fSign(id, vec2((c + q.x) * 0.25, 1.0 - (p - c)), a * vec2(0.25, 4.0), b * vec2(0.25, 4.0)); } return fSign(id, vec2(1.0 - q.y, q.x), vec2(-a.y, a.x), vec2(-b.y, b.x)); }",
     "float fCut = 0.0; void rjFacade(){",
     "  float style = vP0.x, seed = vP0.w, fhgt = vP0.y, bay = vP0.z, hs = vH.x, hs2 = vH.y, hs3 = vH.z, gH = vG.w, tex = vW.w;",
     "  fNW = vec3(0.0); fEmis = vec3(0.0); fGlass = 0.0; fMetal = 0.0; vec3 N = normalize(vWN), wall = vW.rgb;",
     // 8: near geometry: finish 0 matte · 1 metal · 2 glass · 3 lamp lit after dark · 4 sign · 5 leaves · 6 water
     "  if (style > 7.5 && style < 8.5) { float q = floor(vF.w + 0.5); fCol = wall; fRough = 0.86;",
     "    if (q > 6.5) { float tt = mod(uTime + mod(seed, 100.0) + step(100.0, seed) * 20.0, 40.0), on = q < 7.5 ? step(18.0, tt) : q < 8.5 ? step(15.0, tt) * step(tt, 18.0) : step(tt, 15.0); fCol = wall * 0.25; fEmis = wall * on * (1.6 + 2.5 * uNight); return; }",
-    "    if (q == 1.0) { fRough = 0.42; fMetal = 0.7; } else if (q == 2.0) { fRough = 0.08; fMetal = 0.6; fGlass = 0.6; } else if (q == 3.0) fEmis = wall * uNight * 2.6; else if (q == 4.0) { vec3 T4 = normalize(vec3(-N.z, 0.0, N.x) + 1e-4); vec2 p = vec2(vWP.y / 0.8, dot(vWP, T4) / 0.62); if (mod(seed, 3.0) < 1.5) p = vec2(dot(vWP, T4) / 0.3, vWP.y / 0.42); float t4 = abs(N.y) > 0.5 || fwidth(p.x) > 0.6 ? 0.35 : fText(vec2(p.x, fract(p.y) * 1.3 - 0.15), seed + floor(p.y) * 7.0); vec3 ink = dot(wall, vec3(0.33)) > 0.55 ? wall * 0.12 : vec3(0.95, 0.93, 0.86); fCol = mix(wall, ink, t4); fEmis = fCol * (0.12 + uNight * 1.3); }",
+    "    if (q == 1.0) { fRough = 0.42; fMetal = 0.7; } else if (q == 2.0) { fRough = 0.08; fMetal = 0.6; fGlass = 0.6; } else if (q == 3.0) fEmis = wall * uNight * 2.6; else if (q == 4.0) { float id4 = mod(seed, 32.0), as4 = floor(seed / 32.0) / 16.0, t4 = 0.0; if (as4 > 0.0) { vec2 e = vQ - 0.5, g = as4 < 0.8 ? vec2(1.0) : vec2(0.84 * min(1.0, 4.0 / as4), 0.84 * min(1.0, as4 / 4.0)); if (as4 < 0.8) g = vec2(0.86 * min(1.0, 0.25 / as4), 0.92 * min(1.0, as4 * 4.0)); vec2 a4 = dFdx(vQ) / g, b4 = dFdy(vQ) / g; t4 = as4 < 0.8 ? fSignV(id4, e / g + 0.5, a4, b4) : fSign(id4, e / g + 0.5, a4, b4); } vec3 ink = dot(wall, vec3(0.33)) > 0.55 ? wall * 0.12 : vec3(0.95, 0.93, 0.86); fCol = mix(wall, ink, t4); fEmis = fCol * (0.12 + uNight * 1.3); }",
+    "    else if (q == 5.0 && vP0.z > 1.5) { vec4 lf = texture2D(uSigns, vec2((mod(seed, 8.0) + clamp(vQ.x, 0.01, 0.99)) * 0.125, 1.0 - 0.25 * clamp(vQ.y, 0.01, 0.99))); float pl = fwidth(vWP.x) + fwidth(vWP.y) + fwidth(vWP.z); fCut = lf.r > mix(0.5, 0.26, smoothstep(0.05, 0.5, pl)) ? 0.0 : 1.0; fCol *= (0.35 + 1.25 * lf.g) * (0.86 + 0.3 * N.y); fCol = mix(fCol, fCol * vec3(1.4, 1.22, 0.7), smoothstep(0.62, 0.95, lf.g) * 0.5); fRough = 0.8; }",
     "    else if (q == 5.0) { float pl = fwidth(vWP.x) + fwidth(vWP.y) + fwidth(vWP.z), fk = 1.0 - smoothstep(0.12, 0.5, pl); vec3 aN = abs(N); vec2 a5 = aN.y > max(aN.x, aN.z) ? vWP.xz : aN.x > aN.z ? vWP.zy + 7.3 : vWP.xy + 3.1; float l = fvn(a5 * 1.7), l2 = mix(0.5, fvn(a5.yx * 5.3), fk), l3 = mix(0.5, fvn(a5 * 14.0), 1.0 - smoothstep(0.04, 0.16, pl)); float rim = 1.0 - abs(dot(normalize(vWP - cameraPosition), N)); float cl = l * 0.45 + l2 * 0.35 + l3 * 0.3; fCol *= (0.25 + 1.45 * smoothstep(0.22, 0.85, cl)) * (0.78 + 0.3 * N.y); fCol = mix(fCol, fCol * vec3(1.35, 1.2, 0.7), smoothstep(0.62, 0.8, cl) * 0.6); fCut = (rim * 1.25 + (0.5 - l3) * 1.1 + (0.5 - l2) * 0.9) * fk; fCol *= 1.0 - 0.45 * smoothstep(0.6, 1.0, fCut); fNW = (vec3(l2, l3, l) - 0.5) * 1.3 * fk; } else if (q == 6.0) { fRough = 0.06; float l = fvn(vWP.xz * 1.3 + uTime * 0.4); fNW = vec3(l - 0.5, 0.0, 0.5 - l) * 0.12; fEmis = wall * uNight * 0.7; }",
     "    else fCol *= 0.93 + 0.12 * fvn(vWP.xz * 1.7 + vWP.y * 1.3); if (fhgt > 8.5) fEmis += fCol * vec3(1.0, 0.76, 0.48) * uNight * 0.34 * (0.7 + 0.3 * N.y); return; }",
     "  if (style > 8.5 && style < 10.5) { float gn = fvn(vF.xy * 0.7) * 0.06; fCol = wall * (0.94 + gn); fRough = 0.82; if (uNight > 0.01 && style > 9.5) fEmis = vec3(1.0, 0.25, 0.15) * step(0.5, fract(uTime * 0.5 + seed * 0.137)) * uNight * 3.0; return; }",
@@ -95,7 +98,7 @@
     "    c *= 0.72 + g * 0.5; vec2 rq = vF.xy / (hs < 0.2 ? 5.0 : 2.4); vec2 rj = abs(fract(rq) - 0.5); float seam = smoothstep(0.485 - pr * 0.2, 0.5, max(rj.x, hs2 < 0.5 ? 0.0 : rj.y)); c *= 1.0 - 0.16 * seam * (1.0 - smoothstep(0.3, 1.0, pr));",
     "    float pud = smoothstep(0.62, 0.72, fvn(vF.xy * 0.11 + seed * 1.7)) * (1.0 - smoothstep(2.0, 8.0, pr)); c *= 1.0 - 0.22 * pud; fCol = c; fRough = mix(0.92, 0.2, uWet * (0.4 + 0.6 * pud)); return; }",
     "  vec3 T = normalize(vec3(-N.z, 0.0, N.x));",
-    "  float u = vF.x, v = vF.y, fw = max(vF.z, 1.0), top = vF.w, nb = max(1.0, floor(fw / bay + 0.5)), bw = fw / nb;",
+    "  vec2 dUx = dFdx(vF.xy), dUy = dFdy(vF.xy); float u = vF.x, v = vF.y, fw = max(vF.z, 1.0), top = vF.w, nb = max(1.0, floor(fw / bay + 0.5)), bw = fw / nb;",
     "  float cu = u / bw, bi = floor(cu), fx = fract(cu), cv = (v - gH) / fhgt, fl = floor(cv), fy = fract(cv);",
     "  float pu = fwidth(cu), pv = fwidth(cv), pm = max(pu, pv), pw = fwidth(u); vec2 aa = vec2(pu, pv) * 0.75 + 0.004;",
     "  float far = smoothstep(0.32, 0.8, pm); bool glassy = tex > 2.5 && tex < 3.5; bool close = pv < 0.09 && pu < 0.25 && uFine > 0.5;",
@@ -130,7 +133,7 @@
     "        float shelf = step(fract(g2.y / 0.5), 0.75) * step(0.35, fh2(floor(vec2(g2.x / 0.35, g2.y / 0.5)) + sh * 40.0)); room = mix(room, fpal(fh2(floor(vec2(g2.x / 0.35, g2.y / 0.5)) + sh), vec3(0.8, 0.25, 0.2), vec3(0.9, 0.8, 0.5), vec3(0.2, 0.45, 0.6), vec3(0.85, 0.85, 0.8), vec3(0.3, 0.55, 0.35)), lobby ? 0.0 : shelf * 0.55 * step(g2.y, 1.9)); seen = 1.0; if (mull < 0.05 || (door > 0.5 && abs(abs(g2.x - sw * (0.3 + 0.4 * fh1(sh * 91.0))) - 0.56) < 0.06)) { gl = frame; seen = 0.0; win = 0.0; col = frame; } }",
     "      else { win = 0.0; col = wall * 0.6; } }",
     "    if (!lobby) { float inS = step(sg, v) * step(v, gH - 0.18) * step(0.25, sx) * step(sx, sw - 0.25); vec3 signC = fpal(sh, vec3(0.5, 0.1, 0.08), vec3(0.08, 0.2, 0.36), vec3(0.1, 0.27, 0.16), vec3(0.72, 0.62, 0.42), vec3(0.13, 0.13, 0.14)); vec3 ink = sh > 0.6 && sh < 0.8 ? vec3(0.15, 0.1, 0.08) : vec3(0.95, 0.9, 0.78);",
-    "      float ls = 0.62, tx0 = pw < 0.12 ? fText(vec2((sx - 0.8) / (ls * 0.8), (v - sg - 0.18) / ls), floor(sh * 977.0)) * step(0.8, sx) * step(sx, sw - 0.8) : 0.45; tx0 = mix(tx0, 0.4, smoothstep(0.05, 0.12, pw)); vec3 sc = mix(signC, ink, tx0); col = mix(col, sc, inS); fEmis += sc * inS * uNight * (0.35 + 1.1 * tx0) * shopLit; }",
+    "      float tw = min(sw - 0.7, 3.1); vec2 g0 = vec2(tw, tw * 0.25), q0 = vec2(sx - sw * 0.5, v - (sg + gH - 0.18) * 0.5) / g0 + 0.5; float tx0 = pw < 0.2 ? fSign(mod(si * 7.0 + floor(seed) + floor(fw), 24.0), q0, dUx / g0, dUy / g0) : 0.3; tx0 = mix(tx0, 0.3, smoothstep(0.1, 0.2, pw)); vec3 sc = mix(signC, ink, tx0); col = mix(col, sc, inS); fEmis += sc * inS * uNight * (0.35 + 1.1 * tx0) * shopLit; }",
 
     "  } else {",                                                                  // ---- upper floors
     "    float ar = style == 13.0 || (style == 16.0 && fl < 1.5) || style == 5.0 ? 1.0 : 0.0;",
@@ -161,7 +164,7 @@
     "      if (style == 4.0 && fx > wx0 && fx < wx1 && (fy < wy0 || fy > wy1)) { float zig = step(0.5, fract((fx - 0.5) * 6.0 + abs(fract(fy * 6.0) - 0.5))); col = mix(col, mix(vec3(0.2, 0.17, 0.14), wall * 0.62, zig * (1.0 - smoothstep(0.03, 0.1, pu)) * 0.7), 0.85); }",
     "      if (style == 13.0) { vec2 z = abs(fract(vec2(u, v) / 0.42) - 0.5); float lat = step(0.36, max(z.x, z.y)) + step(z.x + z.y, 0.2); float pan = step(0.5, fh2(vec2(bi, 3.0) + seed)) * step(wy1, fy); col = mix(col, wall * (0.62 + 0.45 * lat), pan * (1.0 - smoothstep(0.03, 0.12, pw))); }",
     "      if ((style == 1.0 || style == 6.0 || style == 15.0) && wh > 0.55 && wh < 0.68) { float ac = fbox(vec2(fx, fy), vec2(0.4, wy0 + 0.01), vec2(0.6, wy0 + 0.15), aa); col = mix(col, vec3(0.62, 0.62, 0.6) * (0.75 + 0.25 * step(0.5, fract(fy * 30.0))), ac * (1.0 - far)); win *= 1.0 - ac; seen *= 1.0 - ac; }",
-    "      if (style == 15.0 && bi < 0.5 && fl < 6.0 && hs2 > 0.3) { float vs = fbox(vec2(fx, v), vec2(0.06, gH + 0.4), vec2(0.4, min(top - 1.0, gH + 2.0 + hs * 14.0)), vec2(aa.x, 0.05)); vec3 sc = fpal(hs3, vec3(0.75, 0.12, 0.1), vec3(0.1, 0.3, 0.6), vec3(0.9, 0.75, 0.15), vec3(0.1, 0.45, 0.3), vec3(0.9, 0.9, 0.88)); float tx1 = pw < 0.1 ? fText(vec2((v - gH) / 1.2 * 1.0, (fx - 0.1) / 0.26), seed) : 0.4; sc = mix(sc, hs3 > 0.8 ? vec3(0.7, 0.1, 0.1) : vec3(0.97), tx1); col = mix(col, sc, vs); win *= 1.0 - vs; seen *= 1.0 - vs; fEmis += sc * vs * uNight * 1.3; } }",
+    "      if (style == 15.0 && bi < 0.5 && fl < 6.0 && hs2 > 0.3) { float vs = fbox(vec2(fx, v), vec2(0.06, gH + 0.4), vec2(0.4, min(top - 1.0, gH + 2.0 + hs * 14.0)), vec2(aa.x, 0.05)); vec3 sc = fpal(hs3, vec3(0.75, 0.12, 0.1), vec3(0.1, 0.3, 0.6), vec3(0.9, 0.75, 0.15), vec3(0.1, 0.45, 0.3), vec3(0.9, 0.9, 0.88)); float vw = bw * 0.29, v1 = (v - gH - 0.6) / (vw * 4.3), tx1 = pw < 0.16 && v1 > 0.0 ? fSignV(mod(floor(seed) + floor(v1) * 5.0, 24.0), vec2((fx - 0.085) * bw / vw, fract(v1) * 1.075), dUx / vec2(vw, vw * 4.0), dUy / vec2(vw, vw * 4.0)) : 0.3; tx1 = mix(tx1, 0.3, smoothstep(0.09, 0.16, pw)); sc = mix(sc, hs3 > 0.8 ? vec3(0.7, 0.1, 0.1) : vec3(0.97), tx1); col = mix(col, sc, vs); win *= 1.0 - vs; seen *= 1.0 - vs; fEmis += sc * vs * uNight * 1.3; } }",
     "    if (glassy) { float mu = 1.0 - smoothstep(0.03, 0.03 + aa.x * 1.6, min(fx, 1.0 - fx)); if (fy < wy0) { col = mix(glass * 0.8, wall, style == 0.0 && hs2 > 0.7 ? 0.7 : 0.25); }",
     "      if (style == 12.0) { float fin = 1.0 - smoothstep(0.1, 0.1 + aa.x, min(fx, 1.0 - fx)); col = mix(col, wall * (fx > 0.5 ? 1.05 : 0.75), fin); fNW += T * (fx > 0.5 ? -0.6 : 0.6) * fin * (1.0 - far); }",
     "      else if (hs3 > 0.5) win *= 1.0 - mu * 0.8;",
@@ -240,11 +243,45 @@
     return g;
   };
 
+  /* ---------------- shop names and leaves, drawn once into one picture ---------------- */
+  // all invented or plain words for what is sold; the first uSignV of a city are written one character above the other on upright signs
+  const NAMES = {
+    all: "BAKERY|BOOKS|FLOWERS|PHARMACY|COFFEE|SHOES|TAILOR|BARBER|Oak & Fern|Marlow's|Blue Plum|HARDWARE|OPTICIAN|The Corner",
+    nyc: "DELI|PIZZA|DINER|BAGELS|RECORDS|LAUNDRY|JEWELRY|Tilly's|NEWS|HATS", sf: "SOURDOUGH|Fog & Bean|SURF SHOP|VINYL|TACOS|BICYCLES|CHOCOLATE|Bay Lantern|TEA|KITES",
+    chicago: "DEEP DISH|HOT DOGS|JAZZ ROOM|PIANOS|POPCORN|DINER|HATS|Lakeside|STEAKS|CAMERAS", tampa: "CUBAN CAFE|SEAFOOD|ICE CREAM|DIVE SHOP|KEY LIME|Palm & Pier|BOATS|TACKLE|SURF SHOP|JUICE",
+    dubai: "GOLD|PERFUMES|SPICES|CARPETS|DATES|مقهى|مخبز|صيدلية|ذهب|عطور|توابل|كتب",
+    rio: "PADARIA|FARMÁCIA|LIVRARIA|SUCOS|Café do Sol|FLORES|SAPATOS|SORVETES|PRAIA|MERCADO|DISCOS|Boa Onda|ÓTICA|MÚSICA|RESTAURANTE|LANCHES|BIQUÍNIS|Casa Azul|QUEIJOS|FRUTAS|PIZZARIA|RELÓGIOS|TOALHAS|BAR",
+    tokyo: "ラーメン|すし|喫茶|薬局|書店|花屋|居酒屋|うどん|時計|文房具|焼き鳥|カメラ|パン|お茶|靴店|みどり湯|KARAOKE|CAFE|GAMES|RECORDS|BAR|HOTEL|CURRY|BOOKS",
+    hk: "茶餐廳|藥房|書局|餅店|海味|酒樓|金行|涼茶|麵家|鐘錶|花店|粥麵|裁縫|眼鏡|玩具|雜貨店|TEA HOUSE|DIM SUM|JADE|SILK|TAILOR|CAMERAS|HERBS|NOODLES"
+  };
+  const FONTS = ["700 {}px 'Arial Narrow', Arial, sans-serif", "700 {}px Georgia, 'Times New Roman', serif", "900 {}px 'Arial Black', Arial, sans-serif", "italic 700 {}px Georgia, serif", "700 {}px 'Trebuchet MS', Verdana, sans-serif"];
+  let cv = null, g2 = null, tx = null, sid = null;
+  /** Does this computer have letters for a script, or would it show empty boxes? */
+  const has = (ch) => { const c = document.createElement("canvas"); c.width = c.height = 24; const g = c.getContext("2d", { willReadFrequently: true }), px = (t) => { g.clearRect(0, 0, 24, 24); g.font = "20px sans-serif"; g.fillText(t, 2, 20); return g.getImageData(0, 0, 24, 24).data.join(); }; return px(ch) !== px("\u{10FFFE}") && px(ch) !== px("\uFFFF"); };
+  /** The shop names of a city; the leaves are drawn the first time. */
+  F.signs = function (id) {
+    const K = RJ.settings && RJ.settings.quality === "low" ? 0.5 : 1;
+    if (!cv) {
+      cv = document.createElement("canvas"); cv.width = 2048 * K; cv.height = 1024 * K; g2 = cv.getContext("2d"); g2.scale(K, K); g2.fillStyle = "#000"; g2.fillRect(0, 0, 2048, 1024); let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+      const leaf = (x, y, l, w, a, b) => { g2.save(); g2.translate(x, y); g2.rotate(a); g2.fillStyle = `rgb(255,${Math.round(255 * b)},0)`; g2.beginPath(); g2.moveTo(-l, 0); g2.quadraticCurveTo(0, -w, l, 0); g2.quadraticCurveTo(0, w, -l, 0); g2.fill(); g2.restore(); };
+      for (let t = 0; t < 4; t++) { const cx = t * 256 + 128, cy = 896; for (let i = 0; i < 230; i++) { const a = R() * 6.283, r = Math.pow(R(), 0.62) * 104 * (0.84 + 0.16 * Math.sin(a * (3 + t) + t)), k = i / 230; leaf(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 13 + R() * 8, 8 + R() * 5, a + (R() - 0.5) * 2.2, 0.2 + 0.45 * k + R() * 0.3 - r / 900); } }
+      // a palm frond in two halves: from the crown to the middle, from the middle to the tip
+      g2.save(); g2.beginPath(); g2.rect(1024, 768, 512, 256); g2.clip(); for (let i = 0; i < 74; i++) { const x = 1034 + i * 6.6, k = i / 74, l = (22 + 92 * Math.sin(Math.min(1, k * 1.5 + 0.12) * 1.57) * (1 - Math.pow(k, 5) * 0.85)) * (0.88 + R() * 0.2); for (const d of [-1, 1]) leaf(x + l * 0.34, 896 + d * l * 0.5, l * 0.62, 7.5, d * 0.95, 0.35 + R() * 0.45); } g2.fillStyle = "rgb(255,200,0)"; g2.fillRect(1024, 892, 500, 7); g2.restore();
+      tx = new THREE.CanvasTexture(cv); tx.flipY = false; tx.generateMipmaps = true; tx.minFilter = THREE.LinearMipmapLinearFilter; tx.anisotropy = 4; F.U.uSigns.value = tx;
+    }
+    if (!id && sid || id === sid && sid) return; sid = id || "nyc"; let L = (NAMES[sid] || NAMES.nyc).split("|"), V = 0;
+    if (sid === "tokyo" || sid === "hk") { if (has(L[2][0])) V = 16; else L = L.slice(16); } if (sid === "dubai" && !has("م")) L = L.slice(0, 5); L = L.concat(NAMES.all.split("|")).slice(0, 24); while (L.length < 24) L.push(L[L.length - 9]);
+    g2.fillStyle = "#000"; g2.fillRect(0, 0, 2048, 768); g2.fillStyle = "#fff"; g2.textBaseline = "middle"; g2.textAlign = "center";
+    L.forEach((t, i) => { const x = (i & 3) * 512, y = (i >> 2) * 128; if (i < V) { g2.font = "700 112px sans-serif"; [...t].slice(0, 4).forEach((c, k) => g2.fillText(c, x + 64 + k * 128, y + 68)); return; } let z = 112; const f = FONTS[(i * 7 + 3) % 5]; do { z -= 4; g2.font = f.replace("{}", z); } while (z > 30 && g2.measureText(t).width > 480); g2.fillText(t, x + 256, y + 66); });
+    F.U.uSignV.value = V; tx.needsUpdate = true;
+  };
+
   F.material = function (extra, leafy) {
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.0, envMapIntensity: 1.0, name: "facade" });
     m.extensions = { derivatives: true };
     m.userData.u = Object.assign({}, F.U, { uWet: RJ.cityKit ? RJ.cityKit.WET : { value: 0 }, uProbe: { value: null }, uProbeK: { value: 0 }, uBlast: RJ.blastU || (RJ.blastU = { value: new THREE.Vector4(0, 0, 0, 0) }) }, extra || {});
-    m.customProgramCacheKey = () => (leafy ? "rjFacade2L" : "rjFacade2"); // leafy: crowns of trees get a ragged edge (their own meshes: discard would slow the buildings)
+    m.customProgramCacheKey = () => (leafy ? "rjFacade3L" : "rjFacade3"); // leafy: crowns of trees get a ragged edge (their own meshes: discard would slow the buildings)
+    if (leafy) m.side = THREE.DoubleSide; F.signs();
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, m.userData.u);
       sh.vertexShader = sh.vertexShader
@@ -259,7 +296,7 @@
         .replace("#include <color_fragment>", "#include <color_fragment>\nrjFacade(); " + (leafy ? "if (fCut > 0.92) discard; " : "") + "diffuseColor.rgb = mix(fCol, vec3(0.05, 0.045, 0.04), vBurn * 0.9);")
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(fRough * (1.0 - 0.45 * uWet), 0.04, 1.0); diffuseColor.rgb *= 1.0 - 0.18 * uWet * (1.0 - fGlass);")
         .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = fMetal;")
-        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(fNW, 0.0)).xyz);")
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + (leafy ? "normal = normalize((viewMatrix * vec4(vWN, 0.0)).xyz);\n" : "") + "normal = normalize(normal + (viewMatrix * vec4(fNW, 0.0)).xyz);")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += fEmis * (1.0 - vBurn) + vec3(1.0, 0.32, 0.08) * vBurn * 2.5 * step(0.9, fract(sin(dot(floor(vWP.xz / 5.0) + floor(vWP.y / 7.0), vec2(12.9, 78.2))) * 43758.5));")
         // glass mirrors the real surroundings from the city probe (Fresnel-weighted, darker at normal incidence)
         .replace(RJ.OUT_CHUNK, [

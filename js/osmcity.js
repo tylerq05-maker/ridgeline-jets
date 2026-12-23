@@ -424,7 +424,7 @@
           let y = ya, code = b.code;
           if (!t && !b.mh) { // hidden behind the neighbour? above it, old buildings show a bare party wall
             const nx = -(bz - az) / l * 0.8, nz = (bx - ax) / l * 0.8, mx = (ax + bx) / 2 + nx, mz = (az + bz) / 2 + nz; let h = against(b, mx, mz);
-            if (h > b.base + 2) { if (l > 5) h = Math.min(h, against(b, ax + (bx - ax) * 0.12 + nx, az + (bz - az) * 0.12 + nz), against(b, ax + (bx - ax) * 0.88 + nx, az + (bz - az) * 0.88 + nz)); if (h > y1 - 0.3) return; if (h > b.base + 2) { y = h - 0.6; if (mason) code = PCODE(b); } }
+            if (h > b.base + 2) { if (l > 5) h = Math.min(h, against(b, ax + (bx - ax) * 0.12 + nx, az + (bz - az) * 0.12 + nz), against(b, ax + (bx - ax) * 0.88 + nx, az + (bz - az) * 0.88 + nz)); if (h > y1 - 0.3) return; if (h > b.base + 2) { y = h - 0.6; if (mason && b.h < 42 && y1 - y < 12) code = PCODE(b); } }
           }
           fb.wall(ax, az, bx, bz, y, y1, vb, u, top, b.seed, code, tc, tk, L);
           // San Francisco's bay windows: a projecting box on every house front
@@ -510,7 +510,7 @@
     let lfm = null; const leafMat = () => { if (!lfm) { lfm = RJ.facade.material(null, true); for (const k in mat.userData.u) lfm.userData.u[k] = mat.userData.u[k]; } return lfm; };
     const kill = (m) => { if (!m) return; grp.remove(m); C.stats.tris -= m.geometry.index.count / 3; m.geometry.dispose(); };
     function* buildMid(B, k) {
-      const tl = B.tiles[k]; yield* decodeGen(tl.key); yield; const T = C.tiles.get(tl.key), lo = Buf.take(tl.x, tl.z), hi = Buf.take(tl.x, tl.z), out = { low: null, tall: null, road: null }; let n = 0;
+      const tl = B.tiles[k]; RJ.facade.signs(id); yield* decodeGen(tl.key); yield; const T = C.tiles.get(tl.key), lo = Buf.take(tl.x, tl.z), hi = Buf.take(tl.x, tl.z), out = { low: null, tall: null, road: null }; let n = 0;
       const gr = RJ.streets ? yield* RJ.streets.tile(C, T, tl, opts) : null; yield;
       for (const b of T.B) { addBuilding(b.h < 32 ? lo : hi, b, false); if ((++n & 7) === 0) yield; }
       const g0 = yield* lo.geometryGen(); lo.free(); const g1 = yield* hi.geometryGen(); hi.free(); let g2 = null;

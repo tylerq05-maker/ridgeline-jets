@@ -49,7 +49,7 @@
   L.extra = {}; L.add = (id, f) => { (L.extra[id] = L.extra[id] || []).push(f); };
 
   async function fill(s, V, M) {
-    const k = [0.5, 1, 1.35, 1.7][LK.q()], n = Math.round(84 * k), np = Math.round(150 * k), ns = Math.round(64 * k), names = M.cars.split(" ");
+    const k = [0.5, 1, 1.35, 1.7][LK.q()], n = Math.round(84 * k), np = Math.round(180 * k), ns = Math.round(64 * k), names = M.cars.split(" ");
     for (let i = 0; i < n; i++) { const t = names[i % names.length], m = LK.moves.add(s, t, M.c[t] != null ? { color: M.c[t] } : {}); m.hide = true; m.still = false; m.tick = still; m.car = { g: null }; V.cars.push(m); }
     for (let i = 0; i < np; i++) { const p = LK.people.add(s, { kit: pick(M.kit), x: 0, z: 0, y: -900, kids: 0.08 }); p.hide = true; p.next = 1e9; p.brain = walk; p.w = { V, g: null }; V.peds.push(p); if ((i & 31) === 31) await LK.breathe(); }
     for (let i = 0; i < ns; i++) { const p = LK.people.add(s, { kit: pick(M.kit), x: 0, z: 0, y: -900 }); p.hide = true; p.next = 1e9; V.sit.push(p); }
@@ -64,7 +64,7 @@
     if (!low) { if (V.on) { V.on = false; s.quiet = true; for (const m of V.cars) drop(m); for (const p of V.peds) { p.hide = true; p.w.g = null; p.next = 1e9; } for (const p of V.sit) { p.hide = true; p.spot = null; } LK.people.changed = true; } return; }
     if (!V.on) { V.on = true; V.fresh = 2; s.quiet = false; V.cx = 1e9; }
     dt = Math.min(dt, 0.1); const mv = Math.hypot(cp.x - V.cx, cp.z - V.cz);
-    if (mv > 45 || V.fresh && !V.segs.length) { V.cx = cp.x; V.cz = cp.z; gather(C, V, cp); }
+    if (mv > 150) V.fresh = 2; if (mv > 45 || V.fresh && !V.segs.length) { V.cx = cp.x; V.cz = cp.z; gather(C, V, cp); }
     if (V.segs.length) { cars(s, V, dt, cp); people(s, V, cp); if (V.fresh && V.walkLen > 0) V.fresh--; }
   }
   const hereY = (C, cp) => C.opts.ground(cp.x, cp.z) || 0;
@@ -169,7 +169,7 @@
     const C = V.C, now = LK.now, want = Math.min(V.peds.length, Math.round(V.walkLen / 16)); let live = 0, ch = false; const pr = [0, 0, 0];
     for (const p of V.peds) if (p.w.g) { p.pos(pr); const x = pr[0] + s.x - cp.x, z = pr[2] + s.z - cp.z; if (x * x + z * z > (PR + 25) ** 2) { gone(p); ch = true; } else live++; }
     let tries = V.fresh ? 1500 : 60, at = 0; const free = V.free || (V.free = []); free.length = 0; for (const p of V.peds) if (!p.w.g) free.push(p); while (live < want && tries-- > 0 && at < free.length) { const p = free[at]; const g = pick(V.segs), sd = R() < 0.5 ? 1 : -1, K = wkOf(g, sd); if (!K || g.ww < 1) continue; const lo = Math.max(0, K[0]), hi = Math.min(g.L, K[1]); if (hi - lo < 3 || R() * 120 > hi - lo) continue; const w = p.w; w.g = g; w.sd = sd; w.dir = R() < 0.5 ? 1 : -1; w.off = clamp(1.1 + R() * (g.ww - 1.5), 0.6, g.ww - 0.3); w.s = lo + R() * (hi - lo); w.st = 0; w.stuck = 0;
-      if (!spot(C, w, w.s)) { w.g = null; continue; } const d = Math.hypot(Q[0] - cp.x, Q[1] - cp.z); if (d > PR || !V.fresh && d < PR * 0.55) { w.g = null; continue; } p.settle(now); p.x = Q[0] - s.x; p.z = Q[1] - s.z; p.y = hgt(C, g, w.s) + S.KERB - s.y; p.hide = false; p.t0 = now; p.next = now + R() * 0.2; p.do("stand"); live++; at++; ch = true; }
+      if (!spot(C, w, w.s)) { w.g = null; continue; } const d = Math.hypot(Q[0] - cp.x, Q[1] - cp.z); if (d > PR || !V.fresh && d < 45 || d > 60 && R() * d > 60) { w.g = null; continue; } p.settle(now); p.x = Q[0] - s.x; p.z = Q[1] - s.z; p.y = hgt(C, g, w.s) + S.KERB - s.y; p.hide = false; p.t0 = now; p.next = now + R() * 0.2; p.do("stand"); live++; at++; ch = true; }
     L.stats.peds = live;
     // tables, benches, pools and pitches
     if (now > ct || V.fresh) { ct = now + 0.35; let n = 0; for (const p of V.sit) if (p.spot) { const q = p.spot; if (!q.on || Math.hypot(q.x - cp.x, q.z - cp.z) > 190) { q.p = null; p.spot = null; p.hide = true; ch = true; } else n++; }
