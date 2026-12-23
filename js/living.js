@@ -398,6 +398,11 @@
           "  col *= 1.0 - 0.10 * (1.0 - smoothstep(0.6, 3.4, abs(st.x))) * step(-60.0, c) * step(c, 90.0) * step(kind, 2.1);",
           "  col *= 0.97 + 0.05 * n * fine;",
           "  vec2 j = fract(vec2(a, c) / 7.5); col *= 1.0 - 0.12 * (1.0 - step(0.03, min(min(j.x, 1.0 - j.x), min(j.y, 1.0 - j.y)))) * fine;",
+          "  float so = fract(sl * 57.31), sq = fract(sl * 913.7), rowH = fract(sin(floor(c / 7.5) * 47.13) * 4375.5), colH = fract(sin(floor(a / 7.5) * 31.77) * 9187.3);", // repaired slabs, oil stains and tyre tracks
+          "  col *= mix(1.0, sl > 0.95 ? 0.80 : sl < 0.045 ? 1.10 : 1.0, 0.4 + 0.6 * fine);",
+          "  col *= 1.0 - 0.36 * step(0.89, so) * (1.0 - smoothstep(0.05, 0.10 + 0.22 * sq, length(j - vec2(0.36 + 0.28 * sq, 0.62 - 0.24 * sq)) + 0.04 * sin(a * 2.3 + c * 1.7))) * fine;",
+          "  float trk = step(0.84, rowH) * step(0.35, fract(a / 210.0 + rowH * 7.0)) * (1.0 - step(0.022, min(abs(j.y - 0.30), abs(j.y - 0.62)))) + step(0.86, colH) * step(0.4, fract(c / 170.0 + colH * 5.0)) * (1.0 - step(0.022, min(abs(j.x - 0.34), abs(j.x - 0.66))));",
+          "  col *= 1.0 - 0.26 * min(trk, 1.0) * fine;",
           "  float lead = (1.0 - smoothstep(0.2, 0.2 + pw, abs(mod(a + 47.5, 95.0) - 47.5))) * step(c, 120.0) * step(-60.0, c) * step(kind, 2.1);",
           "  col = mix(col, Yc, lead * fine);",
           "}",

@@ -30,7 +30,7 @@ async function boot(url, o = {}) {
         cam.position.set(v.x, y, v.z); cam.rotation.order = "YXZ"; cam.rotation.set((v.pitch || 0) * RJ.DEG, -(v.yaw || 0) * RJ.DEG, 0); cam.fov = v.fov || 62; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
         const f = cam.position.clone();
         pl.pos.copy(f); if (pl.vis && pl.vis.group) pl.vis.group.visible = false; if (pl.group) pl.group.visible = false; if (pl.mesh) pl.mesh.visible = false;
-        RJ.scene.traverse((o) => { if (o.userData && o.userData.dims && !o.userData.cutPlane) o.visible = false; /* all aircraft but the crashed bomber */ });
+        RJ.scene.traverse((o) => { if (o.userData && o.userData.dims && !o.userData.cutPlane && !window.KEEP_AIR) o.visible = false; /* all aircraft but the crashed bomber */ });
         // the village's dragon (37k skinned triangles) is drawn from any distance: software vertex work that would swamp the comparison
         RJ.scene.traverse((o) => { if (o.isSkinnedMesh && /dragon|eyes/i.test(o.material.name || "")) o.layers.set(o.getWorldPosition(new THREE.Vector3()).distanceTo(cam.position) > 8000 ? 30 : 0); });
         await W.prepare(f);

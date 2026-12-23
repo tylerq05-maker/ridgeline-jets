@@ -34,6 +34,13 @@ Code: js/loc-airbase.js. Pictures: [before and after](home-before-after.jpg), [c
 Level from the cockpit on Medium. In the middle of the flight line the new base costs about 10 % on Low (a third before this pass) and between 6 and 20 % on Medium.
 A complete take-off, 200 s, every frame timed: typical frame 314, slowest 5 % 447, longest 648, frames over twice the typical time 1 (the old base: 330, 478, 931 and 7). No shader had to be prepared during the flight.
 
+**Third pass: paving and take-off freezes**
+- The wide plain concrete here and at the other bases is broken up by repaired slabs, oil stains and tyre tracks (`aged` in js/airfield-kit.js): only colours in the existing meshes, no new objects, pictures or draw calls.
+- The one long frame about 5 s into every take-off was the reflection map: with the clock running it was redone every 5 s, whether or not the light had changed (js/world.js, an old fault). It is now made on the loading screen for the start height, and after that only when the sun, weather or height has clearly changed.
+- The Claude app also lacked the shader preparation on the loading screen that the website has, so it prepared shaders during the take-off.
+- Complete take-offs of 60 s in turn on the three r128 build of the app, Medium (relative only), frames over twice the typical time: app before this wave 2, 2, 4, 2, app with the new home base 3, 2, 1, 3 (so the base did not add any); a later series: before 2, 2, 3, 2, with both repairs 1, 1, 2, 1 and no long frame at 5 s in any run. The loading screen of the app took about 6 s longer on this slow test machine. Website: old version 0, 1, 1, new version 1, 1, 0.
+- What is left is one frame at a changing moment, often when the model of another jet has just been downloaded (js/models.js). It is in the old version too.
+
 **Scorecard** (own judgement from the pictures, 0 to 3, method in .claude/skills/threejs-aaa-graphics-builder)
 
 | | Old | New | Why |
