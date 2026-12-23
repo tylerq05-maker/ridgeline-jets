@@ -230,7 +230,7 @@
   const WOOD = [[0.42, 0.31, 0.21], [0.5, 0.44, 0.37], [0.36, 0.27, 0.19], [0.55, 0.5, 0.45]];
 
   /** Now and then one city is asked whether it is far enough away to sleep (its own update may already have stopped). */
-  let dz = 0; function doze(cam) { if ((dz & 7) === 0) { const N = RJ.facade.U && RJ.facade.U.uNight ? RJ.facade.U.uNight.value : RJ.cityKit ? RJ.cityKit.NIGHT.value : 0; if (OSM.farLights) OSM.farLights.opacity = 0.72 * N; for (const id in OSM.cities) { const C = OSM.cities[id]; if (C.farPt) C.farPt.visible = N > 0.04; } } for (const id in OSM.cities) { const C = OSM.cities[id]; if (C.skyJob && C.reach && C.reach(cam) > 32000) { C.skyJob(); break; } } if ((++dz & 63) !== 0) return; const L = Object.values(OSM.cities), C = L[(dz >> 6) % L.length]; if (C && !C.asleep && C.reach && C.reach(cam) > 32000) C.sleep(); }
+  let dz = 0; function doze(cam) { if ((dz & 7) === 0) { const N = RJ.facade.U && RJ.facade.U.uNight ? RJ.facade.U.uNight.value : RJ.cityKit ? RJ.cityKit.NIGHT.value : 0; if (OSM.farLights) OSM.farLights.opacity = 0.85 * N; for (const id in OSM.cities) { const C = OSM.cities[id]; if (C.farPt) C.farPt.visible = N > 0.04; } } for (const id in OSM.cities) { const C = OSM.cities[id]; if (C.skyJob && C.reach && C.reach(cam) > 32000) { C.skyJob(); break; } } if ((++dz & 63) !== 0) return; const L = Object.values(OSM.cities), C = L[(dz >> 6) % L.length]; if (C && !C.asleep && C.reach && C.reach(cam) > 32000) C.sleep(); }
 
   /* ======================= a city ======================= */
   /**
@@ -637,7 +637,7 @@
               lp.push(P[i * 2] + (P[j * 2] - P[i * 2]) * f, y0 + (y1 - y0) * (0.12 + 0.86 * hash(b.seed + q * 5, 59)), P[i * 2 + 1] + (P[j * 2 + 1] - P[i * 2 + 1]) * f);
               if (w < 0.62) lc.push(z, z * 0.68, z * 0.34); else if (w < 0.86) lc.push(z * 0.95, z * 0.9, z * 0.75); else lc.push(z * 0.6, z * 0.8, z);
             }
-            if (b.h > 150) { lp.push(b.cx, y1 + 4, b.cz); lc.push(1.6, 0.12, 0.08); }
+            if (b.h > 170 && hash(b.seed, 61) < 0.4) { lp.push(b.cx, y1 + 4, b.cz); lc.push(0.9, 0.1, 0.07); }
             const T2 = earcut(P), v0 = pos.length / 3, up = area2(P) < 0;
             for (let i = 0; i < n; i++) { pos.push(P[i * 2], y1, P[i * 2 + 1]); nor.push(0, 1, 0); col.push(c[0] * 0.8, c[1] * 0.8, c[2] * 0.8); }
             for (let t = 0; t < T2.length; t += 3) if (up) idx.push(v0 + T2[t], v0 + T2[t + 1], v0 + T2[t + 2]); else idx.push(v0 + T2[t], v0 + T2[t + 2], v0 + T2[t + 1]);
@@ -652,7 +652,7 @@
         const m = new THREE.Mesh(g, fmat); m.layers.set(layer); m.frustumCulled = false; m.renderOrder = -4; m.name = "osm-far-" + id;
         RJ.world.scene.add(m); C.far = m;
         { const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3)); g2.setAttribute("color", new THREE.Float32BufferAttribute(lc, 3));
-          const pm = (OSM.farLights = OSM.farLights || new THREE.PointsMaterial({ size: 1.7, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })), pt = new THREE.Points(g2, pm);
+          const pm = (OSM.farLights = OSM.farLights || new THREE.PointsMaterial({ size: 1.7, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false })), pt = new THREE.Points(g2, pm);
           pt.layers.set(layer); pt.frustumCulled = false; pt.renderOrder = -3; pt.name = "osm-far-lights-" + id; pt.visible = false;
           pt.onBeforeRender = (r) => { pm.size = 1.7 * Math.max(1, r.getPixelRatio()); }; RJ.world.scene.add(pt); C.farPt = pt; }
         if (cb) cb(m);
