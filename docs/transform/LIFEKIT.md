@@ -95,7 +95,33 @@ LK.events.register({
 ```
 Only one big event runs at a time (`small: true` ones may run beside it). Player: `'` starts it, `\` watches it; both are also buttons on the panel. Test: `LK.events.trigger("regatta", true)`.
 
-## 7. Good manners
+## 7. Shaping the ground, cliffs and rocks
+
+The game's ground is a coarse mesh (about 25 m between points), so big shapes come from the ground and sharp shapes are built.
+
+```js
+RJ.lifekit.plan((gen, plan, sites) => {        // runs while the ground is planned, before any location is built
+  const s = plan.pier; if (!s) return;
+  sites.push({ type: "works", kind: "pier", x: s.x, z: s.z, r: 700, fall: 1, noClear: true, ops: [
+    { op: "cut", x0: -80, z0: 0, e0: 4, x1: 90, z1: 20, e1: 4, r: 20, fall: 16 }
+  ], trees: [[30, -40, 1, 14]] });             // planted trees: [dx, dz, kind, height in metres]
+});
+```
+Each op is a rounded strip from (x0,z0) to (x1,z1), in world directions relative to the site's centre, with absolute heights e0 → e1, half width `r` and slope width `fall`. Later ops win.
+- `cut` only lowers, `fill` only raises, `set` does both. `water` sets a water surface (make `r` generous, or the surface climbs at its edge), `dry` removes it.
+- `pave` bare built ground (cover it: it shows grey rock), `sand` sandy ground, `open` keeps the giant wild trees away.
+- `fill` with `wet: true` keeps the water round it (islands). `sea: true` on the site lets cliffs drop straight into the sea.
+- Tree kinds: 0 spruce, 1 pine, 2 fir, 3 oak, 4 birch, 5 dead, 6 palm, 7 shrub. Wild trees are 60 to 80 m tall, so open the ground round buildings and plant your own.
+
+Built rock, in any builder:
+- `b.cliff(line, y0, y1, { c, seed, rough, slope, big, step })`: a rock face along a line of `[x, z]`; the outside is to the right-hand normal `(-dz, dx)`. Cut the ground to `y0` about 20 to 30 m in front of the line. Colours above 1 are allowed and often needed.
+- `b.crag(x, y, z, r, h, { c, top, taper, seed, sx })`: sea stacks, pinnacles, buttresses. A few broad ones at a cliff's foot hide corners of the ground mesh.
+- `LK.cliffAt(line, y0, y1, d, y, sameOptions)` → `[x, y, z, yaw]` on that face, for climbers and ropes.
+- `S.solid(x, z, w, d, top, turn, bottom)`: something an aircraft can hit or land on.
+
+More: `X.pools` lamplight on ground and walls, `X.sheet` rushing water (`fade` below 0: soft start), `X.glints` reflections of lights on calm water, `X.curtain` a falling sheet of sparks. Window id `w`: 1 to 250 some lit at night, 253 soft glow, 254 always bright, 255 lit after dark. `person.show(on)`, `P.ride(person, x, y, z, yaw)` for people you move yourself.
+
+## 8. Good manners
 - Prefer `scatter` and one `lod` per quarter of a location to many small meshes; check `RJ.renderer.info`.
 - Never create geometry, materials or arrays in `update`.
 - No transmissive materials. In your own GLSL avoid `r1`-style names (r128 macros) and use `LK.patch`, which supplies haze, cloud shadow and light.

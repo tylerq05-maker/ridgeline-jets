@@ -73,7 +73,8 @@
       const mid2 = (q) => { const m = [0, 0, 0]; for (const p of q) for (let k = 0; k < 3; k++) m[k] += p[k] / q.length; return m; }, all = mid2(M);
       const pick = o.pick; // pick(ring, side) may change colour or attributes per face, or return false to leave it out
       for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n - (o.open ? 1 : 0); i++) { if (pick && pick(j, i) === false) continue; const k = (i + 1) % n, c = [(M[j][0] + M[j + 1][0]) / 2, (M[j][1] + M[j + 1][1]) / 2, (M[j][2] + M[j + 1][2]) / 2]; face([rings[j][i], rings[j][k], rings[j + 1][k], rings[j + 1][i]], c); }
-      if (o.caps !== false) for (const e of [0, rings.length - 1]) { if (pick && pick(-1, e) === false) continue; const r = rings[e], m = M[e]; for (let i = 0; i < n; i++) face([m, r[i], r[(i + 1) % n]], all); }
+      if (o.caps !== false) for (const e of [0, rings.length - 1]) { if (pick && pick(-1, e) === false) continue; const r = rings[e], m = M[e]; if (this.lean && (!e || Math.hypot(r[0][0] - m[0], r[0][1] - m[1], r[0][2] - m[2]) < 0.08)) continue; // lean: ends nobody can see from afar are left open
+        for (let i = 0; i < n; i++) face([m, r[i], r[(i + 1) % n]], all); }
       return this;
     }
     /** Round limb: rings [x, y, z, rx, rz] stacked along y. */
