@@ -66,4 +66,5 @@ Serve the repository (`python3 -m http.server 9461`), then, with Playwright on `
 - `node tools/flight/duels.js` AI fights
 - `node tools/flight/checks.js` take-off, landing, stall and spin
 - `node tools/flight/game.js` squadron, carrier, SR-71 and heavy aircraft inside the running game
+- `node tools/flight/sr71.js <url>` SR-71 climb to 80,000 ft and Mach 3.2+ with full tanks, flown like a player (run it after any change to thrust, drag or the throttle lever)
 - `node tools/flight/modes.js <url> <kind,...>` game modes and their replays

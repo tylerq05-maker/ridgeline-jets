@@ -51,7 +51,7 @@
       if (inp.thr < 0) L.detent = false;
     }
     if (inp.thrAbs != null) L.pos = inp.thrAbs; // touch slider / gamepad absolute input
-    const ab = inp.ab || L.detent;
+    const ab = inp.ab || L.detent || !!(F.abCruise && L.pos > 0.985 && !inp.brake); // the SR-71 cruises in afterburner: full throttle lights it
     let thr = L.pos;
     L.speedMode = false;
     if (!F.model && pl.state === "flying" && !pl.gearDown) {
@@ -59,7 +59,7 @@
       L.speedMode = true;
       const vhi = F.vmax * (F.ab > 0 ? 0.8 : 0.97), vlo = Math.max(vhi * 0.5, F.vstall * 1.35);
       const vt = vlo + (vhi - vlo) * L.pos;
-      L.vt = vt;
+      L.vt = ab && F.abCruise ? F.vmax : vt;
       if (L.at == null) L.at = pl.throttle;
       const e = (vt - pl.speed) / vt;
       L.at = RJ.clamp(L.at + e * dt * 1.2, 0, 1);

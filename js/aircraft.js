@@ -747,8 +747,10 @@
     desc: "Titanium spy plane that still holds the air-breathing speed record: Mach 3.3, about 2,200 mph, at 80,000–85,000 ft (cruise Mach 3.2). Slower down low in the thick air. Unarmed, Free Flight only.",
     colors: { body: 0x191c20, trim: 0x24282d, glass: 0x3a4652 }, build: "blackbird", buildOpts: {},
     // real top speed Mach 3.3 (~985 m/s, 3,540 km/h) at 25 km: the J58s' inlet-temperature limit (mlim) holds it there;
-    // vcal sets the airframe drag so it still accelerates briskly through Mach 2.5–3.2 at altitude
-    flight: { vmax: 985, ref: 25000, mlim: 3.3, vcal: 1350, mil: 6, ab: 17, vstall: 88, gmax: 3, roll: 75, pitch: 11, yaw: 8, ind: 1.1, eng: "ramjet" },
+    // vcal sets the airframe drag. Three things let it really get up there with full tanks (tools/flight/sr71.js checks it):
+    // lapse: thrust fades less with height; kiHi: low drag due to lift in 1 G flight and up high (the sustained-turn figure
+    // below would otherwise eat all its thrust above 55,000 ft); abCruise: full throttle keeps the afterburners lit
+    flight: { vmax: 985, ref: 25000, mlim: 3.27, vcal: 2073, lapse: 0.2, kiHi: 0.35, abCruise: true, mil: 6, ab: 17, vstall: 88, gmax: 3, roll: 75, pitch: 11, yaw: 8, ind: 1.1, eng: "ramjet" },
     hp: 160, stealth: 1.3, radar: 6000, gun: null, msl: { n: 0 }, flares: 0, freeOnly: true,
     unlock: { challenge: "mach3" }, sound: { type: "jet", pitch: 0.7 } });
   add("yf12", { name: "YF-12", short: "YF-12", cat: "recon", role: "Mach 3 interceptor prototype", status: "Prototype · 3 built", year: 1963,
@@ -807,7 +809,7 @@
       case "rocket": return 1;
       case "scram": return Math.pow(rho, 0.35);
       // turbo-ramjet (J58): thrust keeps building with Mach, until the inlet-temperature limit (mlim) cuts it back
-      case "ramjet": return Math.pow(rho, 0.45) * (0.6 + 0.4 * Math.min(M / 2, 1.5)) * (F && F.mlim ? 1 - 0.95 * RJ.smooth(F.mlim - 0.03, F.mlim + 0.07, M) : 1);
+      case "ramjet": return Math.pow(rho, F && F.lapse || 0.45) * (0.6 + 0.4 * Math.min(M / 2, 1.5)) * (F && F.mlim ? 1 - 0.95 * RJ.smooth(F.mlim - 0.03, F.mlim + 0.07, M) : 1);
       case "fan": return Math.pow(rho, 0.75) * (1 - 0.32 * Math.min(M, 0.9)); // high-bypass: thrust falls with speed
       case "prop": return Math.pow(rho, 0.8) * RJ.clamp(1 - Math.pow(v / (F.vmax * 1.18), 2), 0.05, 1);
       default: {

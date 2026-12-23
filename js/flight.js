@@ -297,7 +297,9 @@
       // induced drag: the square of the load over dynamic pressure, scaled so each jet holds the turn it holds in real life
       // (F.ki, aircraft.js). A maximum pull costs speed; easing off to the sustained turn keeps it
       const wingG = Math.max(0, Math.abs(gAct) - Math.max(0, Math.abs(gAct) - liftG)); // what the wing carries (not the nozzles)
-      const induced = (1 - 0.45 * (this.ge || 0)) * (F.ki != null ? F.ki * swI * RJ.inducedAcc(wingG, liftG)
+      // kiHi (SR-71): straight flight and high altitude use the cruise figure, hard turns lower down the turning figure
+      const ki = F.kiHi ? RJ.lerp(F.kiHi, F.ki, RJ.smooth(1.2, 2.2, wingG) * (1 - RJ.smooth(4000, 11000, alt))) : F.ki;
+      const induced = (1 - 0.45 * (this.ge || 0)) * (F.ki != null ? ki * swI * RJ.inducedAcc(wingG, liftG)
         : F.ind / mk * Math.pow(Math.max(0, Math.abs(gAct) - 1), 1.5) * RJ.clamp(Math.pow((F.corner || 200) / v, 0.8), 0.6, 2.2));
       const wave = q * RJ.waveK(F, this.mach);
       // the X-99 has its own propulsion and drag model (x99.js): cruise, afterburner and hyperboost targets
