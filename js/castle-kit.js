@@ -197,7 +197,7 @@
   const CELL = 800;
   const _c = new THREE.Color();
   function col(hex, jit, rnd) {
-    _c.setHex(hex).multiplyScalar(0.8); // the game's lit world sits around 0.2–0.35 mean albedo: keep masonry in that range
+    _c.setHex(hex).multiplyScalar(0.72); // the game's lit world sits around 0.2–0.35 mean albedo: keep masonry in that range
     if (jit) { const j = 1 + (rnd() - 0.5) * 2 * jit; _c.r *= j; _c.g *= j * (1 + (rnd() - 0.5) * jit * 0.3); _c.b *= j; }
     return [_c.r, _c.g, _c.b];
   }

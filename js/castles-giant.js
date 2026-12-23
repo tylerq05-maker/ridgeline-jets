@@ -1,4 +1,4 @@
-/* Ridgeline Jets — the giant castles: nine colossal fortresses, 1.2 to 2 km tall and up to 4.4 km across, written in
+/* Ridgeline Jets — the giant castles: eight colossal fortresses, 1.2 to 2 km tall and up to 4.4 km across, written in
  * code with the castle kit (js/castle-kit.js) and scattered round the map as places of their own. Highkeep
  * (js/castle.js) is the castle above the first runway.
  *
@@ -83,14 +83,6 @@
     _m.compose(new THREE.Vector3((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2), _q, new THREE.Vector3(1, 1, 1));
     k.geo(g, _m, o);
   }
-  /** A crystal: hexagonal prism with a pointed tip, tilted (tx, tz radians). */
-  function crystal(k, x, z, y0, r, h, tx, tz, color) {
-    const g1 = new THREE.CylinderGeometry(r, r * 1.08, h, 6, 1), g2 = new THREE.ConeGeometry(r, h * 0.32, 6, 1);
-    g1.translate(0, h / 2, 0); g2.translate(0, h + h * 0.16, 0);
-    const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tx, 0, tz)).setPosition(x, y0 - 30, z);
-    k.geo(g1, m, { mat: "ice", color }); k.geo(g2, m, { mat: "ice", color });
-    if (k.solid) k.prims.push({ t: "lathe", x: x + Math.sin(tz) * -h * 0.5, z: z + Math.sin(tx) * h * 0.5, s: 1, y0: y0 - 30, prof: [[r * 1.1, 0], [r, h * Math.cos(Math.max(Math.abs(tx), Math.abs(tz)))], [0, h * 1.3 * Math.cos(Math.max(Math.abs(tx), Math.abs(tz)))]], float: false, bot: y0 - 30 });
-  }
   /** A water / lava sheet running down a lathe-shaped slope at bearing a (radians, 0 = +z), width w. */
   function slopeStrip(k, mat, prof, y0, a, w, color, lift, from, to) {
     const rows = [], sx = Math.sin(a), cz = Math.cos(a), px = cz, pz = -sx;
@@ -99,13 +91,13 @@
     k.strip(mat, rows, color);
   }
 
-  /* ======================= the nine designs ======================= */
+  /* ======================= the eight designs ======================= */
   // All in castle-local metres: y = 0 is the levelled ground (sea level at sea), +z faces home and the main gate.
 
   /** Emberspire: a Gothic cathedral-fortress — nave, transept, flying buttresses, a 1.7 km crossing spire. */
   function* emberspire(k) {
-    const STONE = 0xbdb29c, SLATE = 0x3e4a5b, LEAD = 0x5d6772, VERD = 0x5a9884, RED = 0x8e1b22;
-    k.use("stone", 0xa79d89);
+    const STONE = 0xa0705a, SLATE = 0x33373e, LEAD = 0x4d535a, VERD = 0x4f8a78, RED = 0x7a1a1e;
+    k.use("stone", 0x84604f);
     k.lathe(0, 0, -60, [[1240, 0], [1215, 70], [1195, 92]], { sides: 8, rot: PI / 8, smooth: false });
     yield;
     curtain(k, { y0: 32, r: 1140, n: 8, h: 170, th: 42, tr: 64, tH: 310, roof: "spire", roofH: 230, roofColor: SLATE, flag: RED, flagP: 0.5, gates: [0, PI], gw: 150, gh: 125, pointed: true, mid: 2, color: STONE, gateBanner: RED, gateName: "Emberspire gate" });
@@ -168,7 +160,7 @@
 
   /** Silverfall: white towers on a sheer crag ringed by a moat that its waterfalls feed; a viaduct jets can fly under. */
   function* silverfall(k) {
-    const WHITE = 0xe6e3dc, BLUE = 0x34598c, ROCK = 0x7c7569, FLAG = 0x2b4f9e;
+    const WHITE = 0xb9b6ad, BLUE = 0x4a5662, ROCK = 0x7c7569, FLAG = 0x1f5a8a;
     const CRAG = [[1060, 0], [1030, 90], [1000, 180], [962, 300], [926, 420], [890, 530], [850, 640], [812, 740], [785, 790], [770, 800]], PLAT = 720; // crag profile from y0 = -80
     k.use("water");
     k.annulus("water", 0, 0, 3, 1040, 1235, 0x3d6c84);
@@ -323,7 +315,7 @@
 
   /** Tidewatch: a sea fortress on six rock stacks joined by arched bridges, with a 1.7 km lighthouse. */
   function* tidewatch(k) {
-    const GRAN = 0x8e918d, TEAL = 0x2f5f6d, ROCK = 0x5f5a54, FLAG = 0x1f4f7a;
+    const GRAN = 0x8a8a82, TEAL = 0x2c4c55, ROCK = 0x5f5a54, FLAG = 0x1f4f7a;
     const stacks = [[0, 0, 440, 330], [-930, 330, 260, 250], [930, 300, 260, 270], [640, -760, 210, 230], [-700, -680, 210, 240], [0, -1130, 230, 420]];
     for (const [x, z, r, top] of stacks) k.rock(x, z, -170, [[r * 1.35, 0], [r * 1.22, 120], [r * 1.08, 175], [r * 1.02, 240], [r * 1.05, 170 + top * 0.45], [r * 0.98, 170 + top * 0.75], [r * 0.97, 165 + top], [r * 0.93, 170 + top]], { color: ROCK, topColor: 0x6b6f5a, jag: 0.15, sides: 20 });
     yield;
@@ -367,25 +359,6 @@
     k.birdFlock(lx, lt + 500, lz, 380, 30);
   }
 
-  /** Rimecrown: an ice citadel on a snow-crowned summit — walls of blue ice and towers of crystal. */
-  function* rimecrown(k) {
-    const ICE = 0x8fc8e8, ICE2 = 0xb4e0f5, PALE = 0xdde5ec, ROOF = 0x9cc6df, TOP = 250, FLAG = 0x3b7fc4;
-    k.rock(0, 0, -60, [[1080, 0], [990, 120], [830, 250], [770, 310]], { color: 0xc5d2db, topColor: 0xf3f7fa, jag: 0.12, sides: 24 });
-    yield;
-    const spike = (kk, x, z, y0, big) => { const n = big ? 3 : 2; for (let i = 0; i < n; i++) crystal(kk, x + kk.rand(-20, 20), z + kk.rand(-20, 20), y0, (big ? 46 : 34) - i * 8, (big ? 380 : 260) * (1 - i * 0.25) * kk.rand(0.85, 1.15), kk.rand(-0.18, 0.18), kk.rand(-0.18, 0.18), i ? ICE2 : ICE); };
-    curtain(k, { y0: TOP, r: 740, n: 10, h: 160, th: 40, tr: 40, tH: 300, mat: "ice", color: ICE, towerFn: spike, gates: [0], gw: 140, gh: 110, pointed: true, mw: 12 });
-    yield;
-    // the crown: a great crystal spire in a ring of leaning shards
-    crystal(k, 0, -60, TOP, 125, 920, 0, 0, ICE);
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU, r = k.rand(170, 260), lean = k.rand(0.1, 0.26); crystal(k, Math.sin(a) * r, -60 + Math.cos(a) * r, TOP, k.rand(50, 85), k.rand(360, 760), Math.cos(a) * lean, -Math.sin(a) * lean, k.pick([ICE, ICE2])); }
-    yield;
-    // a frost palace of pale stone with ice-blue spires
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.5, r = 470; hall(k, Math.sin(a) * r, Math.cos(a) * r, TOP, 100, 190, 100, 70, a, { color: PALE, roofColor: ROOF, lit: 0.7 }); k.use("stone", PALE); k.tower(Math.sin(a) * (r + 140), Math.cos(a) * (r + 140), TOP, 34, 230, { sides: 12, roof: "spire", roofH: 200, roofColor: ROOF, flag: i % 2 ? FLAG : null }); }
-    k.use("stone", 0xe8eef3); k.floor(0, 0, TOP + 1, 740, { sides: 10, col: false });
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; k.fire(Math.sin(a) * 330, TOP + 6, -60 + Math.cos(a) * 330, 7); }
-    k.birdFlock(0, TOP + 800, -60, 400, 16);
-  }
-
   /** Sunring: a sandstone kasbah on stepped terraces, a golden dome, turquoise domes and four minarets. */
   function* kasbah(k) {
     const SAND = 0xcb9d66, SAND2 = 0xb8874f, GOLD = 0xd6a43c, TURQ = 0x2b8f8c, FLAG = 0x1f7a5a;
@@ -396,9 +369,9 @@
     k.stairs(0, 700, 260, 0, 380, 420, 130);
     yield;
     const sqTower = (kk, x, z, y0, big) => { kk.use("stone", SAND); const r = big ? 62 : 48, h = big ? 260 : 210; kk.tower(x, z, y0, r, h, { sides: 4, rot: PI / 4, taper: 0.82, roof: big ? "onion" : "flat", roofH: 150, roofColor: TURQ, corbel: true, windows: 2, lit: 0.6, flag: big ? FLAG : null }); };
-    curtain(k, { y0: 110, r: 940 * Math.SQRT2, n: 4, rot: PI / 4, h: 120, th: 40, towerFn: sqTower, mid: 3, tr: 48, tH: 210, gates: [0, PI], gw: 150, gh: 110, color: SAND, pointed: true, gateBanner: FLAG, mw: 14 });
+    curtain(k, { y0: 110, r: 940 * Math.SQRT2, n: 4, rot: PI / 4, h: 120, th: 40, towerFn: sqTower, mid: 3, tr: 48, tH: 210, gates: [0, PI], gw: 150, gh: 110, color: SAND, pointed: true, gateBanner: FLAG, gateName: "Sunring gate", mw: 14 });
     yield;
-    curtain(k, { y0: 260, r: 690 * Math.SQRT2, n: 4, rot: PI / 4, h: 110, th: 34, towerFn: sqTower, mid: 2, tr: 44, tH: 190, gates: [0], gw: 110, gh: 90, color: SAND2, pointed: true, mw: 12 });
+    curtain(k, { y0: 260, r: 690 * Math.SQRT2, n: 4, rot: PI / 4, h: 110, th: 34, towerFn: sqTower, mid: 2, tr: 44, tH: 190, gates: [0], gw: 110, gh: 90, color: SAND2, pointed: true, gateName: "Sunring inner gate", mw: 12 });
     yield;
     // the palace: drum, golden dome, four turquoise domes, four minarets
     const PY = 420, PZ = -80;
@@ -441,7 +414,10 @@
     };
     const half = 1000 * Math.SQRT1_2 - 40;
     curtain(k, { y0: T1, r: half * Math.SQRT2, n: 4, rot: PI / 4, h: 70, th: 18, towerFn: yagura, mid: 2, tr: 45, tH: 180, gates: [0], gw: 130, gh: 100, mat: "plain", color: PLASTER, mw: 0, band: false });
-    for (let i = 0; i < 4; i++) { const a = PI / 4 + (i / 4) * TAU, b = a + PI / 2, ax = Math.sin(a) * half * Math.SQRT2, az = Math.cos(a) * half * Math.SQRT2, bx = Math.sin(b) * half * Math.SQRT2, bz = Math.cos(b) * half * Math.SQRT2; const L = Math.hypot(bx - ax, bz - az); k.use("roof", TILE); k.gable((ax + bx) / 2, (az + bz) / 2, T1 + 70, 30, L, 14, Math.atan2(bx - ax, bz - az), { color: TILE }); }
+    for (let i = 0; i < 4; i++) { const a = PI / 4 + (i / 4) * TAU, b = a + PI / 2, ax = Math.sin(a) * half * Math.SQRT2, az = Math.cos(a) * half * Math.SQRT2, bx = Math.sin(b) * half * Math.SQRT2, bz = Math.cos(b) * half * Math.SQRT2; const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, rot = Math.atan2(bx - ax, bz - az); k.use("roof", TILE);
+      // tile caps along the wall tops, split round the gate on the front wall so its opening stays clear
+      const segs = (az + bz) / 2 > half * 0.9 ? [[0, L / 2 - 112], [L / 2 + 112, L]] : [[0, L]];
+      for (const [t0, t1] of segs) k.gable(ax + ux * (t0 + t1) / 2, az + uz * (t0 + t1) / 2, T1 + 70, 30, t1 - t0, 14, rot, { color: TILE }); }
     k.use("roof", TILE); k.gable(0, half, T1 + 205, 250, 70, 60, PI / 2, { color: TILE, col: false });
     yield;
     // the tenshu: five storeys, each with a flared roof skirt, gables and lit shoji windows
@@ -491,7 +467,6 @@
     { id: "ironmoat", name: "Ironmoat Ringcity", sub: "Three rings of walls, a city and a citadel, 4.4 km across", kind: "hill", bear: 140, H: 1330, R: 2200, build: ringcity },
     { id: "hearthvale", name: "Hearthfire Hold", sub: "A black basalt keep above rivers of lava", kind: "hill", bear: 180, H: 1600, R: 1370, build: hearthfire },
     { id: "tidewatch", name: "Tidewatch Sea Fortress", sub: "Six sea stacks, their bridges and a 1.7 km lighthouse", kind: "sea", bear: 220, H: 1740, R: 1500, build: tidewatch },
-    { id: "altavetta", name: "Rimecrown Citadel", sub: "Walls of ice and towers of crystal on a summit", kind: "summit", bear: 260, H: 1490, R: 1100, build: rimecrown },
     { id: "sunring", name: "Sunring Kasbah", sub: "A sandstone kasbah on three terraces under a golden dome", kind: "hill", bear: 300, H: 1480, R: 1450, build: kasbah },
     { id: "cranepeak", name: "Crane Peak Castle", sub: "A five-tiered tenshu on stone platforms, 1.9 km tall", kind: "hill", bear: 340, H: 1900, R: 1300, build: cranepeak }
   ];
@@ -508,7 +483,7 @@
     const tokyo = RJ.cities && RJ.cities.sites && RJ.cities.sites.tokyo;
     const placed = [];
     // fixed ring-and-bearing search: identical on every machine
-    const order = ["tidewatch", "altavetta", "cranepeak", "hearthvale", "stormspire", "emberspire", "silverspire", "ironmoat", "sunring"];
+    const order = ["tidewatch", "cranepeak", "hearthvale", "stormspire", "emberspire", "silverspire", "ironmoat", "sunring"];
     for (const id of order) {
       const d = GC.DEFS.find((q) => q.id === id), R = d.R;
       const want = d.bear * Math.PI / 180;
