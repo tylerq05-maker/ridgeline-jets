@@ -20,7 +20,7 @@ Columns: **Look** (models, ground, light) · **Life** (people, vehicles, animals
 ## Wave 1
 | Location | Look | Life | Event | Sound | Speed |
 |---|---|---|---|---|---|
-| NEW: mega amusement park | [ ] | [ ] | [ ] | [ ] | [ ] |
+| NEW: Starwick, the amusement park (js/park*.js; docs/transform/park; app v173) | [x] | [x] | [x] | [x] | [x] |
 | The Great Dam (docs/transform/dam) | [x] | [x] | [x] | [x] | [ ] measured |
 | Sea Cliff Lighthouse (docs/transform/lighthouse) | [x] | [x] | [x] | [x] | [ ] measured |
 | Alpine Lake (docs/transform/lake) | [x] | [x] | [x] | [x] | [ ] measured |
