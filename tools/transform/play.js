@@ -9,7 +9,7 @@ const { chromium } = require("playwright"), fs = require("fs");
   await p.addInitScript(() => { try { localStorage.setItem("rj3-settings", JSON.stringify({ gfxV: 4, keysV2: true, quality: "low", smooth: false, gfxAuto: false, dynRes: false, muted: true, compOn: false })); } catch (e) { /* no storage */ } });
   await p.goto(url + "?nointro", { waitUntil: "load", timeout: 300000 });
   await p.waitForFunction(() => window.RJ && RJ.state && RJ.state.mode === "menu", null, { timeout: 300000 });
-  await p.evaluate(() => RJ.startGame("free", { aircraft: "f22", activity: "roam", region: "mountains", time: "morning", weather: "clear", start: "air" }));
+  await p.evaluate((start) => RJ.startGame("free", { aircraft: "f22", activity: "roam", region: "mountains", time: "morning", weather: "clear", start }), process.env.START || "air");
   await p.waitForFunction(() => RJ.state.mode === "playing", null, { timeout: 300000 });
   const q = (id) => p.evaluate((id) => { const L = RJ.lifekit, e = L.events.find(id); if (!e) return { site: 0 }; const u = document.getElementById("lk-ui"), pl = RJ.game.mode.player; return { site: e.S.state, i: e.i, phase: e.phase, t: +(e.T || 0).toFixed(1), panel: u && u.classList.contains("on") ? u.innerText.replace(/\s+/g, " ") : "", watching: !!L.events.watching, alive: pl.alive, state: pl.state, y: Math.round(pl.pos.y), ground: Math.round(RJ.world.ground(pl.pos.x, pl.pos.z)), dist: Math.round(Math.hypot(pl.pos.x - e.S.x, pl.pos.z - e.S.z)) }; }, id);
   for (const pair of ids) {

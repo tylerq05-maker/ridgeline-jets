@@ -202,12 +202,14 @@
 
   const _v = new THREE.Vector3();
   /** Per frame, from world.update. focus = the jet (or whatever the camera follows). */
+  let plan = null, planAb = null;
   NF.update = function (dt, cam, focus, vel) {
     const S = RJ.settings, W = RJ.world;
     const on = S.quality && S.quality !== "low" && S.nearDetail !== false && W.Q && W.Q.std;
     if (!on || W.underwater) { if (grass) { grass.mesh.visible = rocks.mesh.visible = false; } return; }
     if (!grass) build();
     if (grass.mesh.parent !== W.scene) { W.scene.add(grass.mesh); W.scene.add(rocks.mesh); grass.reset(); rocks.reset(); tiles.clear(); }
+    if (plan !== W.sites || planAb !== W.airbase) { plan = W.sites; planAb = W.airbase; grass.reset(); rocks.reset(); tiles.clear(); } // the ground was planned anew: what was remembered is out of date
     U.time.value += dt;
     const p = cam.position, agl = p.y - W.ground(p.x, p.z);
     // grass only matters within a couple of hundred metres of the ground; boulders out to a kilometre and a half

@@ -7,7 +7,7 @@ const { chromium } = require("playwright");
   const [url, ...ids] = process.argv.slice(2), b = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }), p = await b.newPage({ viewport: { width: 640, height: 360 } });
   await p.addInitScript(() => { try { localStorage.setItem("rj3-settings", JSON.stringify({ gfxV: 4, keysV2: true, quality: "medium", smooth: false, gfxAuto: false, dynRes: false, muted: true, compOn: false })); } catch (e) { /* no storage */ } });
   await p.goto(url + "?nointro", { waitUntil: "load", timeout: 300000 }); await p.waitForFunction(() => window.RJ && RJ.state && RJ.state.mode === "menu", null, { timeout: 300000 });
-  await p.evaluate(() => RJ.startGame("free", { aircraft: "f22", activity: "roam", region: "mountains", time: "morning", weather: "clear", start: "air" })); await p.waitForFunction(() => RJ.state.mode === "playing", null, { timeout: 300000 });
+  await p.evaluate((start) => RJ.startGame("free", { aircraft: "f22", activity: "roam", region: "mountains", time: "morning", weather: "clear", start }), process.env.START || "air"); await p.waitForFunction(() => RJ.state.mode === "playing", null, { timeout: 300000 });
   for (const id of ids) {
     await p.evaluate(async (id) => { await RJ.lifekit.load(RJ.lifekit.sites.find((s) => s.id === id)); }, id); await p.waitForTimeout(4000);
     const o = await p.evaluate((id) => {

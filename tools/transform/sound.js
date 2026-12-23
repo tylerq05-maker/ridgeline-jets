@@ -9,7 +9,7 @@ const { chromium } = require("playwright");
   p.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   await p.addInitScript(() => { try { localStorage.setItem("rj3-settings", JSON.stringify({ gfxV: 4, keysV2: true, quality: "low", smooth: false, gfxAuto: false, dynRes: false, muted: false, compOn: false })); } catch (e) { /* no storage */ } });
   await p.goto(url + "?nointro", { waitUntil: "load", timeout: 300000 }); await p.waitForFunction(() => window.RJ && RJ.state && RJ.state.mode === "menu", null, { timeout: 300000 });
-  await p.evaluate(() => RJ.startGame("free", { aircraft: "f22", activity: "roam", region: "mountains", time: "morning", weather: "clear", start: "air" })); await p.waitForFunction(() => RJ.state.mode === "playing", null, { timeout: 300000 });
+  await p.evaluate((start) => RJ.startGame("free", { aircraft: "f22", activity: "roam", region: "mountains", time: "morning", weather: "clear", start }), process.env.START || "air"); await p.waitForFunction(() => RJ.state.mode === "playing", null, { timeout: 300000 });
   await p.evaluate(() => {
     const A = RJ.audio, Z = RJ.lifekit.sound; A.init(); const c = A.ctx, t = c.createGain(), sp = c.createChannelSplitter(2), an = [c.createAnalyser(), c.createAnalyser()]; t.channelCount = 2; t.channelCountMode = "explicit";
     t.connect(A.envBus); t.connect(sp); an.forEach((a, i) => { a.fftSize = 32768; sp.connect(a, i); }); A.envBus = t;
