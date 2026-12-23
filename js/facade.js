@@ -8,15 +8,15 @@
  *   0 glass · 1 pre-war masonry · 2 row house · 3 ribbon office · 4 art deco · 5 cast iron · 6 brick walk-up · 7 concrete grid
  *   8 near detail geometry · 9 plain colour · 10 beacon · 11 balcony tower · 12 finned glass · 13 arched sand facade · 14 painted
  *   timber with bays · 15 small mixed block with signs · 16 beaux-arts stone · 17 Chicago windows · 18 deep concrete frame ·
- *   19 tropical stucco · 20 braced glass · 21 bare party wall
+ *   19 tropical stucco · 20 braced glass · 21 bare party wall · 22 sheds of ribbed sheet with roller doors
  * Attributes: aF = (u, v, wall length, tier top) or for family 8 (way back into the wall xyz, finish); aB = (seed, code);
  * aC = colour, 1 - strength. code = family * 10000 + floor height * 100 (dm) + bay (dm). */
 (function (RJ) {
   "use strict";
   const F = (RJ.facade = {});
   /** Floor height and bay width (m) per family. */
-  F.FLOOR = [4.0, 3.1, 3.4, 3.9, 3.6, 4.6, 3.0, 4.4, 3, 3, 3, 3.0, 3.9, 3.6, 3.4, 3.2, 4.2, 3.9, 3.4, 3.2, 4.0, 3.2];
-  F.BAY = [1.5, 3.0, 2.2, 1.5, 2.6, 3.4, 2.4, 3.2, 3, 3, 3, 3.6, 1.5, 3.2, 2.6, 3.0, 3.4, 5.4, 3.0, 3.2, 1.6, 6.0];
+  F.FLOOR = [4.0, 3.1, 3.4, 3.9, 3.6, 4.6, 3.0, 4.4, 3, 3, 3, 3.0, 3.9, 3.6, 3.4, 3.2, 4.2, 3.9, 3.4, 3.2, 4.0, 3.2, 4.0];
+  F.BAY = [1.5, 3.0, 2.2, 1.5, 2.6, 3.4, 2.4, 3.2, 3, 3, 3, 3.6, 1.5, 3.2, 2.6, 3.0, 3.4, 5.4, 3.0, 3.2, 1.6, 6.0, 6.5];
   F.U = { uNight: { value: 0 }, uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.3, 0.8, 0.5) }, uDay: { value: 1 }, uDetail: { value: new THREE.Vector2(330, 450) }, uFine: { value: 1 }, uSigns: { value: null }, uSignV: { value: 0 } };
 
   const VS_HEAD = [
@@ -51,9 +51,10 @@
     "  else if (st > 17.5 && st < 18.5) { wl = pal5(hs, vec3(0.55, 0.52, 0.47), vec3(0.48, 0.47, 0.45), vec3(0.62, 0.58, 0.51), vec3(0.42, 0.4, 0.37), vec3(0.58, 0.56, 0.53)); w = vec4(0.16, 0.84, 0.2, 0.84); dp = 0.9; tx = 5.0; }",
     "  else if (st > 18.5 && st < 19.5) { wl = pal5(hs, vec3(0.92, 0.84, 0.7), vec3(0.88, 0.7, 0.6), vec3(0.94, 0.92, 0.86), vec3(0.68, 0.8, 0.78), vec3(0.93, 0.8, 0.56)); w = vec4(0.2, 0.8, 0.22, 0.82); dp = 0.25; gH = hs2 < 0.45 ? 0.0 : 4.2; }",
     "  else if (st > 19.5 && st < 20.5) { gl = pal5(hs, vec3(0.23, 0.33, 0.4), vec3(0.32, 0.38, 0.43), vec3(0.15, 0.18, 0.2), vec3(0.22, 0.34, 0.36), vec3(0.38, 0.42, 0.47)); wl = mix(vec3(0.7, 0.72, 0.74), vec3(0.3, 0.31, 0.33), step(0.6, hs2)); w = vec4(0.03, 0.97, 0.08, 0.99); dp = 0.06; gH = 7.0; tx = 3.0; }",
+    "  else if (st > 21.5) { dp = 0.1; gH = 0.0; }",
     "  else if (st > 20.5) { wl = pal5(hs, vec3(0.46, 0.27, 0.21), vec3(0.52, 0.35, 0.27), vec3(0.6, 0.55, 0.48), vec3(0.42, 0.3, 0.25), vec3(0.55, 0.5, 0.45)); w = vec4(0.42, 0.58, 0.3, 0.72); dp = 0.12; gH = 0.0; tx = 1.0; }",
     // a colour of its own (from the map, or the city's palette); plain surfaces take it whole
-    "  if (st > 7.5 && st < 10.5) { wl = aC.rgb; gH = 0.0; } else if (tx < 2.5 || tx > 3.5) wl = mix(wl, aC.rgb, 1.0 - aC.a); else { wl = mix(wl, aC.rgb, (1.0 - aC.a) * 0.6); gl = mix(gl, gl * (0.6 + aC.rgb), 1.0 - aC.a); }",
+    "  if (st > 7.5 && st < 10.5 || st > 21.5) { wl = aC.rgb; gH = 0.0; } else if (tx < 2.5 || tx > 3.5) wl = mix(wl, aC.rgb, 1.0 - aC.a); else { wl = mix(wl, aC.rgb, (1.0 - aC.a) * 0.6); gl = mix(gl, gl * (0.6 + aC.rgb), 1.0 - aC.a); }",
     "  wl *= 0.9 + 0.2 * hs2; vP0 = vec4(st, max(fh, 2.0), max(by, 1.0), seed); vP1 = w; vH = vec4(hs, hs2, hs3, dp); vW = vec4(wl, tx); vG = vec4(gl, gH); vF = aF; float cn = mod(code, 10.0); vQ = vec2(cn > 0.5 && cn < 2.5 ? 1.0 : 0.0, cn > 1.5 ? 1.0 : 0.0); }"
   ].join("\n");
 
@@ -104,6 +105,12 @@
     "  float wx0 = vP1.x, wx1 = vP1.y, wy0 = vP1.z, wy1 = vP1.w, dep = vH.w; vec3 glass = vG.rgb;",
     "  float gRough = glassy ? 0.05 + hs3 * 0.07 : 0.08, gMetal = glassy ? 0.75 : style == 3.0 || style == 7.0 ? 0.72 : 0.6, wRough = glassy ? 0.36 : 0.86, wMetal = glassy ? 0.65 : 0.0;",
     "  float glassFrac = (wx1 - wx0) * (wy1 - wy0), lot = 0.0; bool shop = v < gH && gH > 0.0;",
+    // a shed: a concrete foot, ribbed sheet, roller doors with a lamp above, a strip of windows under the eaves
+    "  if (style > 21.5) { float rb = 1.0 - smoothstep(0.08, 0.3, pw), hi = min(top - 1.1, 7.4), foot = 1.0 - smoothstep(0.9 - pw, 0.9 + pw, v), dr = step(fh2(vec2(bi, seed)), 0.42) * step(6.0, top), dx = abs(fx - 0.5) * bw;",
+    "    float rust = mix(fvn(vec2(u * 0.5, v * 0.12) + seed), 0.5, smoothstep(1.0, 5.0, pw)), door = dr * (1.0 - smoothstep(1.95 - pw, 1.95 + pw, dx)) * (1.0 - smoothstep(4.1 - pw, 4.1 + pw, v)), strip = smoothstep(hi - 1.1 - pw, hi - 1.1 + pw, v) * (1.0 - smoothstep(hi - pw, hi + pw, v)) * step(5.0, top) * mix(step(0.06, abs(fract(u / 1.6) - 0.5)), 0.85, smoothstep(0.1, 0.5, pw));",
+    "    fCol = wall * (0.86 + 0.24 * rust) * (1.0 - 0.3 * rb * smoothstep(0.25, 0.5, abs(fract(u / 0.36) - 0.5))); fCol = mix(fCol, vec3(0.5, 0.49, 0.46) * (0.8 + 0.3 * rust), foot); vec3 dc = fpal(fh2(vec2(bi, seed + 3.0)), vec3(0.62, 0.63, 0.64), vec3(0.16, 0.26, 0.36), vec3(0.5, 0.2, 0.12), vec3(0.2, 0.32, 0.22), vec3(0.4, 0.41, 0.42));",
+    "    fCol = mix(fCol, dc * (1.0 - 0.25 * rb * step(0.8, fract(v / 0.3))), door); fCol = mix(fCol, vec3(0.1, 0.13, 0.15), strip); fRough = mix(0.62, 0.15, strip); fMetal = 0.25 * (1.0 - foot);",
+    "    fEmis = vec3(1.0, 0.86, 0.62) * uNight * (strip * step(fh1(floor(u / 6.4) + seed), 0.4) * 0.5 + dr * exp(-(dx * dx + (v - 4.6) * (v - 4.6)) * 0.35) * 0.35); return; }",
     // ---------- what each family does with its wall ----------
     "  if (style == 2.0 || style == 14.0) { lot = floor(bi / 3.0); float lh = fh1(lot * 3.71 + seed);",
     "    if (style == 2.0) { wall = fpal(lh, vec3(0.34, 0.22, 0.17), vec3(0.46, 0.21, 0.15), vec3(0.62, 0.55, 0.43), vec3(0.4, 0.17, 0.12), vec3(0.3, 0.2, 0.16)); if (fl < 0.5) { wy0 = 0.08; wy1 = 0.9; } }",
@@ -221,6 +228,13 @@
   /** Shaders and pictures before the first sight: compiled for the buffer the world is really drawn into, beside the frames
    *  where the browser can do that (r170), so nothing freezes when a city comes into view. what: meshes or groups. */
   const warmed = new WeakMap();
+  /** The sky's reflection is taken again whenever the sun has moved on (every half minute or so). three.js makes a small background shader
+   *  for that each time, throws it away afterwards, and stops the game while the next one is built. A twin of it that stays in the sky
+   *  scene, far too small to see, keeps that shader alive for good. */
+  F.steadyEnv = function () {
+    const E = RJ.world.envScene; if (!E || F.envTwin) return; const m = (F.envTwin = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ name: "PMREM.Background", side: THREE.BackSide, depthWrite: false, depthTest: false })));
+    m.scale.setScalar(1e-5); m.position.set(0, 5, 0); m.frustumCulled = false; m.name = "env-twin"; E.add(m);
+  };
   F.warm = async function (what) {
     const r = RJ.renderer, L = [], tex = new Set(), W = RJ.world; if (!r || !r.compileAsync || !RJ.camera || !W || !W.scene) return;
     for (const o of [].concat(what)) if (o) o.traverse((m) => { if (!(m.isMesh || m.isPoints || m.isLine || m.isSprite) || !m.material) return; const g = m.geometry, k = (m.isInstancedMesh ? 1 : 0) + (m.instanceColor ? 2 : 0) + (g && g.attributes.color ? 4 * g.attributes.color.itemSize : 0) + (m.isSkinnedMesh ? 32 : 0); let nu = false;

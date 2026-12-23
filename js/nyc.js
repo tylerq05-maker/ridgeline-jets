@@ -524,6 +524,17 @@
       }
     }
   }
+  /** Once everything is built only collisions ask for the buildings: their tiers go into flat arrays (g, first tier, [a0, a1, c0, c1, h] …).
+   *  As objects they were four million loose numbers that the browser's clean-up had to walk through in the middle of a flight. */
+  let PK = null;
+  function pack() {
+    const n = BLD.length; let m = 0; for (const b of BLD) m += b.tiers.length; const t = new Float32Array(m * 5), at = new Uint32Array(n + 1), g = new Uint8Array(n), st = new Uint8Array(n), row = new Uint8Array(n), seed = new Uint16Array(n), f = new Float32Array(n * 3), bu = new Float32Array(n * 5); let o = 0;
+    for (let i = 0; i < n; i++) { const b = BLD[i], u = b.bulk; g[i] = b.g; st[i] = b.style; row[i] = b.row ? 1 : 0; seed[i] = b.seed; f.set([b.x, b.z, b.h], i * 3); if (u) bu.set([u.a0, u.a1, u.c0, u.c1, u.h], i * 5); at[i] = o; for (const q of b.tiers) { t.set([q.a0, q.a1, q.c0, q.c1, q.h], o); o += 5; } BLD[i] = 0; } at[n] = o; PK = { n, t, at, g };
+    const five = (a, k) => ({ a0: a[k], a1: a[k + 1], c0: a[k + 2], c1: a[k + 3], h: a[k + 4] });
+    /** One building's record again, for the detail near the camera. */
+    const rec = (i) => { if (!(i < n)) return BLD[i]; const tiers = []; for (let q = at[i]; q < at[i + 1]; q += 5) tiers.push(five(t, q)); return { g: g[i], style: st[i], row: !!row[i], seed: seed[i], x: f[i * 3], z: f[i * 3 + 1], h: f[i * 3 + 2], tiers, bulk: bu[i * 5 + 4] ? five(bu, i * 5) : undefined }; };
+    NYC.buildings = { get length() { return BLD.length; }, at: rec, forEach(fn) { for (let i = 0; i < BLD.length; i++) fn(rec(i), i); }, *[Symbol.iterator]() { for (let i = 0; i < BLD.length; i++) yield rec(i); } };
+  }
   /** Roof height (absolute y) of whatever building stands at world (x, z), or -Infinity. */
   NYC.heightAt = function (x, z) {
     if (!NYC.ready) return -Infinity;
@@ -532,6 +543,7 @@
     if (a) {
       const e = x - NY.ex, n = NY.ez - z;
       for (const bi of a) {
+        if (PK && bi < PK.n) { const [al, ac] = toGrid(PK.g[bi], e, n), T = PK.t; for (let q = PK.at[bi], q1 = PK.at[bi + 1]; q < q1; q += 5) if (al > T[q] && al < T[q + 1] && ac > T[q + 2] && ac < T[q + 3] && GROUND + T[q + 4] > h) h = GROUND + T[q + 4]; continue; }
         const b = BLD[bi], [al, ac] = toGrid(b.g, e, n);
         for (const t of b.tiers) if (al > t.a0 && al < t.a1 && ac > t.c0 && ac < t.c1 && GROUND + t.h > h) h = GROUND + t.h;
       }
@@ -795,6 +807,7 @@
     if (NYC.buildLandmarks) yield* NYC.buildLandmarks(grp); yield;
     if (NYC.initDetail) NYC.initDetail(grp); yield;
     try { yield* buildFarSkyline(); } catch (e) { console.warn("NYC far skyline", e); }
+    pack();
     NYC.stats.buildings = BLD.length; NYC.stats.genMs = Math.round(NYC.genMs); NYC.stats.buildMs = Math.round(performance.now() - t0);
     NYC.ready = true;
     if (useOsm) RJ.osm.load("nyc").then((data) => osmAttach(data, grp)).catch((e) => { console.warn("NYC: OpenStreetMap buildings unavailable, procedural fallback", e); osmFallback(grp); });

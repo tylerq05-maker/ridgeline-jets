@@ -14,8 +14,10 @@
   const wet0 = (C, x, z) => (C.id === "nyc" ? C.opts.water(x, z) : RJ.world.gen.height(x, z) < -0.6) && !C.inside(x, z, 4);
   /** The nearest open water with r metres free all round. */
   CE.water = function (C, x, z, r, max, lake) {
-    const wet = (C, a, b) => wet0(C, a, b) || !!lake && CE.isWater(C, a, b) && !C.inside(a, b, 2);
-    const ok = (a, b) => { if (!wet(C, a, b)) return false; for (const k of [0.5, 1]) for (let i = 0; i < 12; i++) if (!wet(C, a + Math.cos(i / 12 * TAU) * r * k, b + Math.sin(i / 12 * TAU) * r * k)) return false; return true; };
+    // the traced harbours and lakes lie at the height of their town: a show needs one level all round
+    const X = C.opts.extra, lv = (a, b) => { const h = RJ.world.gen.height(a, b); return h < -0.6 ? 0 : h; }; let y0 = 0;
+    const wet = (C, a, b) => wet0(C, a, b) && Math.abs(y0) < 1.5 || !!X && X.wet(a, b) && Math.abs(lv(a, b) - y0) < 1.5 || !!lake && CE.isWater(C, a, b) && !C.inside(a, b, 2);
+    const ok = (a, b) => { y0 = lv(a, b); if (!wet(C, a, b)) return false; for (const k of [0.5, 1]) for (let i = 0; i < 12; i++) if (!wet(C, a + Math.cos(i / 12 * TAU) * r * k, b + Math.sin(i / 12 * TAU) * r * k)) return false; return true; };
     for (let d = 0; d <= (max || 2600); d += 35) { const n = d ? Math.max(8, Math.round(d / 30)) : 1; for (let i = 0; i < n; i++) { const a = i / n * TAU, X0 = x + Math.cos(a) * d, Z0 = z + Math.sin(a) * d; if (ok(X0, Z0)) return [X0, Z0]; } } return null;
   };
   /** Way along the real streets from one point to another: [[x, z] …] and the narrowest roadway on it. */
@@ -91,7 +93,7 @@
   /** A show on the water. o: { id, name, button, at [x, z], r (free water), axis (direction the barges lie in), types: ships that sail by, fire: fireboats, up, size, cam } */
   CE.harbor = function (C, o) {
     const w = CE.water(C, o.at[0], o.at[1], o.r || 260, 2400); if (!w) { console.warn("No water for " + o.id); return null; } const r = o.r || 260, ax = o.axis || 0, ux = Math.sin(ax), uz = Math.cos(ax);
-    return LK.site({ id: o.id, name: o.name, x: w[0], y: 0, z: w[1], r: r + 500, load: 9000, async build(S) {
+    return LK.site({ id: o.id, name: o.name, x: w[0], y: CE.level(C, w[0], w[1]), z: w[1], r: r + 500, load: 9000, async build(S) {
       const kinds = [...new Set(["barge", ...(o.fire ? ["fireboat"] : []), ...o.types])]; await M.ready(kinds); const nb = o.barges || 5, B = [], from = [];
       for (let i = 0; i < nb; i++) { const k = (i - (nb - 1) / 2) * Math.min(95, r * 0.36), m = M.add(S, "barge", { x: ux * k, z: uz * k, y: 0, yaw: ax + Math.PI / 2 }); B.push(m); from.push([ux * k, 2, uz * k]); }
       const loop = M.path(S, ring(16, (a) => [ux * Math.cos(a) * r * 0.95 + uz * Math.sin(a) * r * 0.62, 0, uz * Math.cos(a) * r * 0.95 - ux * Math.sin(a) * r * 0.62]), { loop: true }), fleet = [];

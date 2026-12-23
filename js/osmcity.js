@@ -177,7 +177,11 @@
       g.computeBoundingSphere(); return g;
     }
   }
-  OSM.Buf = Buf; OSM.geo = { hash, area2, inPoly, simplify, earcut, shrink };
+  /** A flat ring cut to a rectangle [x0, y0, x1, y1]. */
+  function clip(P, b) {
+    for (let k = 0; k < 4 && P.length; k++) { const ax = k & 1, lim = b[k], sg = k < 2 ? 1 : -1, Q = [], n = P.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = (P[i * 2 + ax] - lim) * sg, c = (P[j * 2 + ax] - lim) * sg; if (a >= 0) Q.push(P[i * 2], P[i * 2 + 1]); if (a < 0 !== c < 0) { const t = a / (a - c); Q.push(P[i * 2] + (P[j * 2] - P[i * 2]) * t, P[i * 2 + 1] + (P[j * 2 + 1] - P[i * 2 + 1]) * t); } } P = Q; } return P;
+  }
+  OSM.Buf = Buf; OSM.geo = { hash, area2, inPoly, simplify, earcut, shrink, clip };
 
   /* ======================= looks: facade families per city, district and height ======================= */
   const FLOOR = RJ.facade.FLOOR, BAY = RJ.facade.BAY;
@@ -222,8 +226,11 @@
       return mix(r, 19, 44, 1, 18, 6, 14, 7, 14, 3, 10); } }
   };
   const MATSTYLE = (m, b, r) => m === 1 ? mix(r, 0, 60, 12, 26, 20, b.h > 120 ? 14 : 0) : m === 2 ? (b.h < 22 ? (r < 0.5 ? 2 : 6) : 1) : m === 3 ? (b.h > 100 ? 4 : r < 0.5 ? 16 : 1) : m === 4 ? mix(r, 7, 40, 18, 35, 3, 25) : m === 5 ? 3 : -1;
-  const MASON = [0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0]; OSM.MASON = MASON;
+  const MASON = [0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0]; OSM.MASON = MASON;
   const WOOD = [[0.42, 0.31, 0.21], [0.5, 0.44, 0.37], [0.36, 0.27, 0.19], [0.55, 0.5, 0.45]];
+
+  /** Now and then one city is asked whether it is far enough away to sleep (its own update may already have stopped). */
+  let dz = 0; function doze(cam) { if ((dz & 7) === 0) { const N = RJ.facade.U && RJ.facade.U.uNight ? RJ.facade.U.uNight.value : RJ.cityKit ? RJ.cityKit.NIGHT.value : 0; if (OSM.farLights) OSM.farLights.opacity = 0.72 * N; for (const id in OSM.cities) { const C = OSM.cities[id]; if (C.farPt) C.farPt.visible = N > 0.04; } } for (const id in OSM.cities) { const C = OSM.cities[id]; if (C.skyJob && C.reach && C.reach(cam) > 32000) { C.skyJob(); break; } } if ((++dz & 63) !== 0) return; const L = Object.values(OSM.cities), C = L[(dz >> 6) % L.length]; if (C && !C.asleep && C.reach && C.reach(cam) > 32000) C.sleep(); }
 
   /* ======================= a city ======================= */
   /**
@@ -233,7 +240,9 @@
    */
   OSM.city = function (id, data, opts) {
     const C = { id, data, opts, blocks: new Map(), tiles: new Map(), hash: new Map(), cells: new Map(), decks: [], look: null, job: null, ready: true, stats: { decoded: 0, buildings: 0, dropped: 0, built: 0, maxSliceMs: 0, tris: 0 } };
-    const M = data.meta, TILE = M.tile, U = data.U, I = data.I;
+    // opts.extra: tiles laid out by the game around the real map (js/cityedge.js), written in the same form
+    const X = opts.extra || null, M = X ? Object.assign({}, data.meta, { tiles: Object.assign({}, data.meta.tiles) }) : data.meta, TILE = M.tile, U = data.U, I = data.I;
+    if (X) { for (const [key, t] of X.tiles) { const e = M.tiles[key]; M.tiles[key] = e ? [e[0], e[1], e[2], e[3], e[4], e[5], Math.max(e[6], t.h)] : [0, 0, 0, 0, 0, 0, t.h]; } C.data = Object.assign({}, data, { meta: M }); }
     const look = LOOK[opts.look || id] || LOOK.nyc;
     const CELL = 32, hk = (i, j) => i * 73856093 ^ j * 19349663;
     const mat = (C.mat = opts.mat || OSM.facadeMat());
@@ -273,15 +282,7 @@
         cx /= n; cz /= n;
         const b = { P, cx, cz, x0, x1, z0, z1, h, mh, roof: meta & 7, mat: (meta >> 3) & 7, kind: (meta >> 6) & 15, part: !!(meta & 1024), est: !!(meta & 4096),
           lv: lvrh & 255, rh: lvrh >> 8, col: col ? rgb565(col) : null, rcol: rcol ? rgb565(rcol) : null, area: Math.abs(area2(P)), seed: Math.floor(hash(ti * 7919 + k, tj * 104729 + 17) * 9973) };
-        // ground: the lowest corner (buildings step into slopes); too steep or under water → left out
-        let g0 = 1e9, g1 = -1e9;
-        for (let v = 0; v < n; v += Math.max(1, Math.floor(n / 6))) { const y = opts.ground(P[v * 2], P[v * 2 + 1]); if (y < g0) g0 = y; if (y > g1) g1 = y; }
-        { const y = opts.ground(cx, cz); if (y < g0) g0 = y; if (y > g1) g1 = y; }
-        b.base = g0;
-        if (!(g0 > -1e8) || g1 - g0 > (opts.steep || 30) || (opts.drop && opts.drop(b))) { C.stats.dropped++; continue; }
-        b.top = g0 + h;
-        styleOf(b);
-        T.B.push(b);
+        if (stand(b, opts.drop)) T.B.push(b);
         if ((k & 47) === 47) yield;
       }
       o = ent[2];
@@ -290,20 +291,23 @@
         const P = new Array(n * 2);
         for (let v = 0; v < n; v++) { const [x, z] = opts.toWorld(oe + I[o + v * 2] / 10, on + I[o + v * 2 + 1] / 10); P[v * 2] = x; P[v * 2 + 1] = z; }
         o += n * 2;
+        if (opts.dropRoad && opts.dropRoad(P)) continue;
         T.R.push({ P, cls: cw & 15, w: (cw >> 4) / 2 });
       }
       o = ent[4];
       for (let k = 0; k < ent[5]; k++) {
         const n = U[o], ty = U[o + 1]; o += 2;
-        const P = new Array(n * 2);
-        for (let v = 0; v < n; v++) { const [x, z] = opts.toWorld(oe + I[o + v * 2] / 10, on + I[o + v * 2 + 1] / 10); P[v * 2] = x; P[v * 2 + 1] = z; }
-        o += n * 2;
+        let P = new Array(n * 2);
+        if (opts.clip) { for (let v = 0; v < n; v++) { P[v * 2] = oe + I[o + v * 2] / 10; P[v * 2 + 1] = on + I[o + v * 2 + 1] / 10; } P = clip(P, opts.clip); } // bays and rivers end where the real map ends
+        if (P.length > 5) for (let v = 0; v < P.length / 2; v++) { const [x, z] = opts.clip ? opts.toWorld(P[v * 2], P[v * 2 + 1]) : opts.toWorld(oe + I[o + v * 2] / 10, on + I[o + v * 2 + 1] / 10); P[v * 2] = x; P[v * 2 + 1] = z; }
+        o += n * 2; if (P.length < 6) continue;
         let Q = P; for (let tol = 2; Q.length > 160 && tol < 64; tol *= 2) Q = simplify(P, tol); // keeps ear clipping cheap
         // parks and squares that run out over the game's water (piers, river parks) stay off it
         if (opts.water) { let wet = 0; const nq = Q.length / 2; for (let v = 0; v < nq; v++) if (opts.water(Q[v * 2], Q[v * 2 + 1])) wet++; if (wet > nq * 0.15) continue; }
         if (opts.skipArea) { let ax = 0, az = 0; for (let v = 0; v < Q.length; v += 2) { ax += Q[v]; az += Q[v + 1]; } if (opts.skipArea(ax * 2 / Q.length, az * 2 / Q.length)) continue; }
         T.A.push({ P: Q, ty });
       }
+      if (X) yield* X.fill(key, T, (b) => { if (!stand(b, opts.dropExtra)) return false; T.B.push(b); return true; });
       if (C.tiles.has(key)) return C.tiles.get(key); // decoded meanwhile by a collision query
       C.tiles.set(key, T);
       // collision hash, and the 160 m cells of the close-up layer
@@ -316,9 +320,16 @@
       C.stats.decoded++; C.stats.buildings += T.B.length;
       return T;
     }
+    /** Put a building on the ground: on its lowest corner (buildings step into slopes); too steep or under water → left out. */
+    function stand(b, drop) {
+      const P = b.P, n = P.length / 2; let g0 = opts.ground(b.cx, b.cz), g1 = g0;
+      for (let v = 0; v < n; v += Math.max(1, Math.floor(n / 6))) { const y = opts.ground(P[v * 2], P[v * 2 + 1]); if (y < g0) g0 = y; if (y > g1) g1 = y; }
+      b.base = g0; if (!(g0 > -1e8) || g1 - g0 > (opts.steep || 30) || (drop && drop(b))) { C.stats.dropped++; return false; }
+      b.top = g0 + b.h; styleOf(b); return true;
+    }
     function styleOf(b) {
       const r = hash(b.seed, 77), r2 = hash(b.seed, 91);
-      let s = MATSTYLE(b.mat, b, r);
+      let s = b.fs != null ? b.fs : MATSTYLE(b.mat, b, r);
       if (s < 0) s = look.pick(b, r, opts.zone ? opts.zone(b) : "");
       b.style = s;
       let fl = b.lv > 0 ? (b.h - b.rh - (s === 0 ? 0 : 4.6)) / Math.max(1, b.lv - (s === 0 ? 0 : 1)) : FLOOR[s];
@@ -523,7 +534,7 @@
     }
     function* buildFar(B) {
       const fb = Buf.take(B.x, B.z); let n = 0;
-      for (const tl of B.tiles) { yield* decodeGen(tl.key); for (const b of C.tiles.get(tl.key).B) { if (b.h < 12 || b.area < 110) continue; addBuilding(fb, b, true); if ((++n & 15) === 0) yield; } }
+      for (const tl of B.tiles) { yield* decodeGen(tl.key); for (const b of C.tiles.get(tl.key).B) { if ((b.h < 12 || b.area < 110) && !(b.edge && !b.kind && b.h > 8)) continue; addBuilding(fb, b, true); if ((++n & 15) === 0) yield; } }
       const g = yield* fb.geometryGen(); fb.free(); B.far = mesh(g, B.x, B.z, mat) || true; if (B.far !== true) B.far.userData.osm = { block: B.key, lod: 2 };
     }
     function* buildRoads(B) { const Ts = []; for (const tl of B.tiles) { yield* decodeGen(tl.key); Ts.push(C.tiles.get(tl.key)); } const g = yield* RJ.streets.far(C, Ts, B, opts); B.rf = mesh(g, B.x, B.z, RJ.streets.material(id), opts.nearLayer != null ? opts.nearLayer : 5) || true; if (B.rf !== true) B.rf.renderOrder = -1; }
@@ -539,16 +550,35 @@
     // metres from the camera: massing, far massing, far roads, close-up cells
     const RANGE = { low: [1500, 6000, 5000, 0], medium: [2300, 9000, 9000, 320], high: [3200, 12000, 12000, 450], ultra: [4000, 15000, 15000, 450] };
     C.update = function (cam) {
-      const tU = performance.now();
+      const tU = performance.now(); doze(cam);
+      if (C.asleep) { if (reach(cam) > 26000) return; C.asleep = false; }
       try { update(cam); } finally { const dt = performance.now() - tU; C.stats.lastMs = dt; if (dt > (C.stats.maxUpdateMs || 0)) C.stats.maxUpdateMs = dt; C.stats.updates = (C.stats.updates || 0) + 1; C.stats.sumMs = (C.stats.sumMs || 0) + dt; }
+    };
+    /** Metres from the camera to the edge of the street map. */
+    let mid = null;
+    const reach = (C.reach = (cam) => {
+      if (!mid) { let a = 1e12, b = -1e12, c = 1e12, d = -1e12; for (const B of C.blocks.values()) { a = Math.min(a, B.x); b = Math.max(b, B.x); c = Math.min(c, B.z); d = Math.max(d, B.z); } mid = { x: (a + b) / 2, z: (c + d) / 2, w: (b - a) / 2 + 700, h: (d - c) / 2 + 700 }; }
+      return Math.hypot(Math.max(0, Math.abs(cam.position.x - mid.x) - mid.w), Math.max(0, Math.abs(cam.position.z - mid.z) - mid.h));
+    });
+    /** Far away for good: give everything back, geometry and decoded tiles (up to 1.2 million small objects a city, which
+     *  made the browser's own clean-up stop the game for seconds after a long flight). It is laid out again on the way back. */
+    C.sleep = function () {
+      if (C.asleep || C.skyJob) return false; if (C.job) { C.job.gen.return(); C.job = null; }
+      for (const B of C.blocks.values()) { dropMid(B); dropFar(B); dropRoads(B); B.lod = 3; } for (const c of C.cells.values()) dropCell(c);
+      if (RJ.cityLife && RJ.cityLife.rest) RJ.cityLife.rest(C);
+      C.near = null; C.waiting = null; C.decks.length = 0; for (const k of ["tiles", "cells", "hash", "rhash", "nodes", "segCells"]) if (C[k]) C[k].clear();
+      return (C.asleep = true);
     };
     /** Which trees of a tile to draw: one lump each from far off, whole crowns near by . */
     const crowns = (t, cp, q) => { const g = t.geometry, k = g.userData.mark || 0, dx = Math.max(0, Math.abs(t.position.x - cp.x) - 250), dz = Math.max(0, Math.abs(t.position.z - cp.z) - 250), near = !k || Math.hypot(dx, dz, cp.y - t.geometry.boundingSphere.center.y) < (q === "low" ? 160 : q === "medium" ? 260 : 700) * (g.userData.near ? 1.12 : 1); if (near !== g.userData.near) { g.userData.near = near; if (near) g.setDrawRange(k, Infinity); else g.setDrawRange(0, k); } };
+    /** The world's valley mist is for open country: puffs that drift over streets or the harbour are put away. */
+    const noMist = () => { const W = RJ.world, G = W.mistGeo, at = G && W.mist && W.mist.visible && G.getAttribute("offset"); if (!at) return; const a = at.array, w = W.windOff; let n = 0;
+      for (let i = 0; i < a.length; i += 3) { if (a[i + 1] < -9e4) continue; const x = a[i] + w.x, z = a[i + 2] + w.y; if (C.paved(x, z) || C.paved(x + 260, z) || C.paved(x - 260, z) || C.paved(x, z + 260) || C.paved(x, z - 260)) { a[i + 1] = -99999; n++; } } if (n) at.needsUpdate = true; };
     let tick = 0; const ready = (B) => { for (const q of B.mid) if (!q) return false; return true; };
     function update(cam) {
       const q = (RJ.settings && RJ.settings.quality) || "medium", R = RANGE[q] || RANGE.medium, cp = cam.position, budget = q === "low" ? 2 : q === "medium" ? 3 : 4; let best = null, bp = 1e9;
       const ask = (p, make, own) => { if (p < bp) { bp = p; best = { make, own }; } };
-      RJ.facade.update(1 / 60);
+      RJ.facade.update(1 / 60); if ((C.mt = (C.mt || 0) + 1) % 16 === 0) noMist();
       for (const B of C.blocks.values()) {
         const d = Math.max(0, Math.hypot(B.x - cp.x, B.z - cp.z) - 700), alt = Math.max(0, cp.y - (B.hmax + 40)), de = (B.de = Math.hypot(d, alt * 0.8)), hy = B.lod === 1 ? 1.12 : 1;
         const w = (B.want = de < R[0] * hy ? 1 : de < R[1] ? 2 : 3);
@@ -583,13 +613,14 @@
       const keys = Object.keys(M.tiles).filter((k) => M.tiles[k][6] >= 40);
       const pos = [], nor = [], col = [], idx = [];
       const COLS = [[0.34, 0.42, 0.48], [0.58, 0.52, 0.44], [0.5, 0.36, 0.3], [0.52, 0.53, 0.54], [0.62, 0.58, 0.5], [0.66, 0.64, 0.6], [0.48, 0.34, 0.28], [0.8, 0.79, 0.76]];
+      const lp = [], lc = []; // night: window lights of the far towers
       let k = 0, dg = null;
       C.skyJob = function () {
         const t0 = performance.now();
         while (k < keys.length && performance.now() - t0 < 1.2) {
           // decode a slice at a time: a whole tile at once can take tens of milliseconds
-          if (!C.tiles.has(keys[k])) { if (!dg) dg = decodeGen(keys[k]); if (!dg.next().done) continue; dg = null; }
-          const T = C.tiles.get(keys[k++]);
+          if (!C.tiles.has(keys[k])) { if (!dg) dg = decodeGen(keys[k]); if (!dg.next().done) continue; }
+          dg = null; const T = C.tiles.get(keys[k++]); // (someone else may have decoded it meanwhile)
           for (const b of T.B) {
             if (b.h < 40) continue;
             let P = simplify(b.P, 6); if (P.length > 12) P = simplify(P, 14);
@@ -601,6 +632,12 @@
               for (let q = 0; q < 4; q++) { nor.push(nx, 0, nz); col.push(c[0], c[1], c[2]); }
               idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
             }
+            for (let q = 0, m = Math.min(16, 2 + Math.round((b.h - b.mh) / 16)); q < m; q++) {
+              const i = Math.floor(hash(b.seed + q * 31, 41) * n), j = (i + 1) % n, f = 0.12 + 0.76 * hash(b.seed + q * 17, 43), w = hash(b.seed + q * 7, 47), z = 0.6 + 0.9 * hash(b.seed + q, 53);
+              lp.push(P[i * 2] + (P[j * 2] - P[i * 2]) * f, y0 + (y1 - y0) * (0.12 + 0.86 * hash(b.seed + q * 5, 59)), P[i * 2 + 1] + (P[j * 2 + 1] - P[i * 2 + 1]) * f);
+              if (w < 0.62) lc.push(z, z * 0.68, z * 0.34); else if (w < 0.86) lc.push(z * 0.95, z * 0.9, z * 0.75); else lc.push(z * 0.6, z * 0.8, z);
+            }
+            if (b.h > 150) { lp.push(b.cx, y1 + 4, b.cz); lc.push(1.6, 0.12, 0.08); }
             const T2 = earcut(P), v0 = pos.length / 3, up = area2(P) < 0;
             for (let i = 0; i < n; i++) { pos.push(P[i * 2], y1, P[i * 2 + 1]); nor.push(0, 1, 0); col.push(c[0] * 0.8, c[1] * 0.8, c[2] * 0.8); }
             for (let t = 0; t < T2.length; t += 3) if (up) idx.push(v0 + T2[t], v0 + T2[t + 1], v0 + T2[t + 2]); else idx.push(v0 + T2[t], v0 + T2[t + 2], v0 + T2[t + 1]);
@@ -614,10 +651,19 @@
         g.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
         const m = new THREE.Mesh(g, fmat); m.layers.set(layer); m.frustumCulled = false; m.renderOrder = -4; m.name = "osm-far-" + id;
         RJ.world.scene.add(m); C.far = m;
+        { const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3)); g2.setAttribute("color", new THREE.Float32BufferAttribute(lc, 3));
+          const pm = (OSM.farLights = OSM.farLights || new THREE.PointsMaterial({ size: 1.7, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })), pt = new THREE.Points(g2, pm);
+          pt.layers.set(layer); pt.frustumCulled = false; pt.renderOrder = -3; pt.name = "osm-far-lights-" + id; pt.visible = false;
+          pt.onBeforeRender = (r) => { pm.size = 1.7 * Math.max(1, r.getPixelRatio()); }; RJ.world.scene.add(pt); C.farPt = pt; }
         if (cb) cb(m);
         return true;
       };
     };
+    /** Built-up ground (streets, houses, squares): no wild grass grows here. */
+    C.paved = (x, z) => { if (opts.arena && (x - opts.arena.x) ** 2 + (z - opts.arena.z) ** 2 < 32400) return true; const [e, n] = opts.toLocal(x, z), t = data.meta.tiles[Math.floor(e / TILE) + "," + Math.floor(n / TILE)]; return !!t && t[1] + t[3] > 5 || !!X && X.paved(x, z); };
+    if (!OSM.wild) { // the ground cover asks the world what grows at a place
+      const f0 = (OSM.wild = RJ.world.fields); RJ.world.fields = (x, z) => { const f = f0(x, z); if (f.urban < 0.3) for (const id in OSM.cities) if (OSM.cities[id].paved(x, z)) { f.urban = 0.5; break; } return f; };
+    }
     /** Build everything within range right now (route checks, screenshots, tests). */
     C.flush = function (cam, maxMs) {
       const t0 = performance.now(); let idle = 0;

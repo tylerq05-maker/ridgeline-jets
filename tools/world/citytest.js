@@ -22,6 +22,7 @@ const route = process.env.R128 ? async (p) => {
       const pts = RJ.modes.cityRoute(id), solid = (x, y, z) => RJ.atlas.solidAt({ x, y, z }) || y < RJ.world.ground(x, z); o.gates = pts.length; o.blockedGates = pts.map((q, i) => (solid(q.x, q.y, q.z) ? i : -1)).filter((i) => i >= 0);
       const legs = []; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], c = pts[i], L = Math.hypot(c.x - a.x, c.y - a.y, c.z - a.z), n = Math.ceil(L / 8); let h = 0; for (let k = 1; k < n; k++) if (solid(a.x + (c.x - a.x) * k / n, a.y + (c.y - a.y) * k / n, a.z + (c.z - a.z) * k / n)) h++; if (h) legs.push(i + ":" + h * 8 + "m"); } o.legsThroughBuildings = legs;
       // collisions follow the drawn buildings: a point under every tenth roof is solid, one just above is not
+      if (!C.tiles.size) { at(pts[0].x, 300, pts[0].z); C.flush(cam, 4000); }
       let inn = 0, out = 0, N = 0; const T0 = [...C.tiles.values()]; for (const T of T0) for (let i = 0; i < T.B.length; i += 10) { const q = T.B[i]; if (q.mh || q.h < 6 || !C.inside(q.cx, q.cz)) continue; N++; if (RJ.world.ground(q.cx, q.cz) >= q.top - 2.5) inn++; if (RJ.world.ground(q.cx, q.cz) < q.top + 1.5) out++; } o.roofs = [N, inn, out];
       // events
       const c = C.block ? null : null; void c; o.events = {}; const nx = pts[0]; at(nx.x, 300, nx.z); for (let i = 0; i < 40; i++) { tick(0.05); await nap(1); }

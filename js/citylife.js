@@ -178,7 +178,9 @@
   }
 
   /* ======================= wiring ======================= */
+  /** The street graph of a city is given back: nobody may hold on to it. */
+  L.rest = function (C) { const s = L.sites[C.id], V = s && s.city; if (!V) return; for (const m of V.cars) { drop(m); m.car.next = null; m.car.l = null; } for (const p of V.peds) { p.hide = true; p.w.g = null; p.next = 1e9; } for (const p of V.sit) { p.hide = true; p.spot = null; } V.segs.length = 0; V.walkLen = 0; V.on = false; LK.people.changed = true; };
   let started = false; const wait = [];
   L.attach = function (C) { if (L.sites[C.id]) return; if (!started) { wait.push(C); return; } site(C); };
-  LK.start(() => { started = true; for (const C of wait) site(C); S.real.value.set(REAL[0], REAL[1]); });
+  LK.start(() => { started = true; RJ.facade.steadyEnv(); for (const C of wait) site(C); S.real.value.set(REAL[0], REAL[1]); });
 })(window.RJ);

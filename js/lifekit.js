@@ -236,7 +236,8 @@
   };
   /** Compile, upload and draw once out of sight, so nothing stutters when it appears. */
   async function warm(o) {
-    const r = RJ.view && RJ.view.renderer || RJ.renderer, off = []; o.traverse((m) => { if (!m.visible) { off.push(m); m.visible = true; } }); if (RJ.warmUp) await RJ.warmUp(o);
+    const r = RJ.view && RJ.view.renderer || RJ.renderer, off = []; o.traverse((m) => { if (!m.visible) { off.push(m); m.visible = true; } }); // (for the buffer the world is drawn into: a shader built for the screen is a different one, and the right one would be built in the middle of a frame)
+    if (RJ.warmUp) { const P = RJ.post, t = r && r.getRenderTarget(); if (r && P && P.enabled && P.ok && P.rtScene) r.setRenderTarget(P.rtScene); const q = RJ.warmUp(o); if (r) r.setRenderTarget(t); await q; }
     if (r && RJ.camera) { const LY = 30, W = RJ.world.scene, cam = RJ.camera.clone(), rt = new THREE.WebGLRenderTarget(8, 8), list = [], lights = []; cam.layers.set(LY); W.traverse((l) => { if (l.isLight) lights.push(l); }); o.traverse((m) => { if (m.isMesh || m.isPoints || m.isLine) list.push(m); });
       const sv = o.visible; if (!o.parent) W.add(o); o.updateMatrixWorld(true); let i = 0; while (i < list.length) { const b = []; let w = 0; while (i < list.length && w < 60000) { const m = list[i++], g = m.geometry; b.push(m); w += g.attributes.position ? g.attributes.position.count + 2500 : 1000; }
         const st = b.map((m) => m.frustumCulled), au = r.shadowMap.autoUpdate, old = r.getRenderTarget(); for (const m of b) { m.frustumCulled = false; m.layers.enable(LY); } for (const l of lights) l.layers.enable(LY); o.visible = true; r.shadowMap.autoUpdate = false; try { r.setRenderTarget(rt); r.render(W, cam); } catch (e) { /* drawn on first sight instead */ }

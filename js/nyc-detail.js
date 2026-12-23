@@ -277,7 +277,7 @@
     const old = tiles.get(key); if (old) disposeTile(old);
     const Mt = mats(), B = new Bucket(), Mm = new Bucket(), Lm = new Bucket(), Sg = new Bucket(), trees = [], cars = [];
     for (const bi of byTile.get(key) || []) {
-      const b = L.buildings[bi];
+      const b = L.buildings.at(bi);
       roofItems(B, Mm, b, ox, oz, level >= 2);
       if (level >= 2) facadeItems(B, Mm, b, ox, oz);
     }
