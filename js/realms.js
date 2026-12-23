@@ -695,68 +695,8 @@
 
   /* ---- The Giant Redwoods: thousands of 60–140 m trees with buttress roots ---- */
   B.redwoods = function () {
-    const Z = W().gen.zones.redwood, grp = new THREE.Group(), r = rng(115);
-    // fluted, buttressed trunk with cinnamon bark streaks (vertex colours tint the instance colour)
-    const trunkG = new THREE.CylinderGeometry(0.2, 1, 1, 12, 8, false); trunkG.translate(0, 0.5, 0);
-    {
-      const p = trunkG.attributes.position, tc = [];
-      for (let i = 0; i < p.count; i++) {
-        const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i));
-        const flare = 1 + 1.5 * Math.pow(Math.max(0, 0.16 - y) / 0.16, 2) * (0.6 + 0.4 * Math.sin(a * 5)) + 0.07 * Math.sin(a * 12);
-        p.setX(i, p.getX(i) * flare); p.setZ(i, p.getZ(i) * flare);
-        const k = 0.78 + 0.22 * Math.sin(a * 12) * Math.sin(a * 5 + y * 9) - 0.2 * Math.max(0, 0.08 - y) / 0.08;
-        tc.push(k, k * 0.95, k * 0.92);
-      }
-      trunkG.setAttribute("color", new THREE.Float32BufferAttribute(tc, 3));
-      trunkG.computeVertexNormals();
-    }
-    // narrow columnar crown: irregular foliage clumps on short branches over the top half
-    const crownParts = [], cr = rng(77);
-    for (let i = 0; i < 11; i++) {
-      const t = i / 10, y = 0.46 + t * 0.5, a = i * 2.4 + cr() * 0.8;
-      const rad = (1 - t * 0.75) * (0.85 + cr() * 0.35), off = (1 - t) * 0.9;
-      const g = new THREE.IcosahedronGeometry(1, 0); g.scale(rad * 1.4, 0.07 * (1 - t * 0.4), rad * 1.4);
-      const pp = g.attributes.position; for (let j = 0; j < pp.count; j++) pp.setXYZ(j, pp.getX(j) * (0.8 + cr() * 0.4), pp.getY(j), pp.getZ(j) * (0.8 + cr() * 0.4));
-      g.translate(Math.cos(a) * off, y, Math.sin(a) * off);
-      const sh = 0.62 + t * 0.38, cc = []; for (let j = 0; j < pp.count; j++) { const v = sh * (0.85 + cr() * 0.3); cc.push(v, v, v); }
-      g.setAttribute("color", new THREE.Float32BufferAttribute(cc, 3)); g.deleteAttribute("uv");
-      crownParts.push(g);
-    }
-    { const tip = new THREE.ConeGeometry(0.35, 0.1, 6); tip.translate(0, 0.97, 0); tip.deleteAttribute("uv"); const cc = []; for (let j = 0; j < tip.attributes.position.count; j++) cc.push(1, 1, 1); tip.setAttribute("color", new THREE.Float32BufferAttribute(cc, 3)); crownParts.push(tip.toNonIndexed()); }
-    const crownG = U().merge(crownParts.map((g) => (g.index ? g.toNonIndexed() : g))); crownG.computeVertexNormals();
-    const trees = [];
-    // a grove of named giants at the heart of the forest, then the rest
-    for (let i = 0; i < 14; i++) { const a = r() * TAU, d = r() * 900, x = Z.x + Math.cos(a) * d, z = Z.z + Math.sin(a) * d, y = G(x, z); if (y > 20) trees.push({ x, z, y, h: 120 + r() * 20, rad: 6 + r() * 2 }); }
-    for (let i = 0; i < 3400; i++) {
-      // most trees crowd a dense old-growth grove around the heart; the rest thin out toward the edges
-      const core = i < 2200, a = r() * TAU, d = Math.sqrt(r()) * (core ? 2200 : Z.r * 0.92), x = Z.x + Math.cos(a) * d, z = Z.z + Math.sin(a) * d;
-      const y = G(x, z); if (y < 20) continue;
-      const hero = d < Z.r * 0.55;
-      const h = hero ? 90 + r() * 30 : 60 + r() * 35, rad = h * (0.032 + r() * 0.01);
-      trees.push({ x, z, y, h, rad });
-    }
-    const n = trees.length;
-    const trunks = new THREE.InstancedMesh(trunkG, std(0xffffff, 0.92, 0, { vertexColors: true }), n), crowns = new THREE.InstancedMesh(crownG, std(0xffffff, 0.9, 0, { vertexColors: true }), n);
-    trunks.castShadow = crowns.castShadow = true; trunks.receiveShadow = crowns.receiveShadow = true;
-    const c = new THREE.Color();
-    trees.forEach((t, i) => {
-      _q.setFromEuler(_e.set((r() - 0.5) * 0.03, r() * TAU, (r() - 0.5) * 0.03));
-      _m4.compose(_p.set(t.x, t.y - 2, t.z), _q, _s.set(t.rad, t.h, t.rad)); trunks.setMatrixAt(i, _m4);
-      trunks.setColorAt(i, c.setHSL(0.025 + r() * 0.015, 0.42 + r() * 0.12, 0.24 + r() * 0.06));
-      const cw = t.h * (0.085 + r() * 0.025);
-      _m4.compose(_p.set(t.x, t.y - 2, t.z), _q, _s.set(cw, t.h, cw)); crowns.setMatrixAt(i, _m4);
-      crowns.setColorAt(i, c.setHSL(0.28 + r() * 0.06, 0.26 + r() * 0.12, 0.17 + r() * 0.05));
-    });
-    grp.add(trunks, crowns);
-    // understory: sword-fern clumps and fallen logs between the trunks
-    const fernG = U().merge([0, 1, 2, 3, 4, 5].map((k) => { const g = new THREE.ConeGeometry(0.35, 2.6, 3); g.translate(0, 1.3, 0); g.rotateZ(0.9); g.rotateY((k / 6) * TAU); return g; }));
-    const nFern = 5000, ferns = new THREE.InstancedMesh(fernG, std(0x3f6b2a, 0.85), nFern);
-    for (let i = 0; i < nFern; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 2400, x = Z.x + Math.cos(a) * d, z = Z.z + Math.sin(a) * d; _m4.compose(_p.set(x, G(x, z) - 0.3, z), _q.setFromEuler(_e.set(0, r() * TAU, 0)), _s.setScalar(1.5 + r() * 1.8)); ferns.setMatrixAt(i, _m4); ferns.setColorAt(i, c.setHSL(0.25 + r() * 0.06, 0.45, 0.2 + r() * 0.08)); }
-    const logG = new THREE.CylinderGeometry(1, 1, 1, 8); logG.rotateZ(Math.PI / 2);
-    const nLog = 160, logs = new THREE.InstancedMesh(logG, std(0x5a3424, 0.95), nLog);
-    for (let i = 0; i < nLog; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 2400, x = Z.x + Math.cos(a) * d, z = Z.z + Math.sin(a) * d, rr = 1.5 + r() * 2.5; _m4.compose(_p.set(x, G(x, z) + rr * 0.6, z), _q.setFromEuler(_e.set(0, r() * TAU, 0)), _s.set(40 + r() * 40, rr, rr)); logs.setMatrixAt(i, _m4); }
-    ferns.receiveShadow = logs.receiveShadow = true;
-    grp.add(ferns, logs);
+    const Z = W().gen.zones.redwood, grp = new THREE.Group();
+    const trees = RJ.wild && RJ.wild.redwoods ? RJ.wild.redwoods(Z, G) : []; // the trees themselves, the grove and its life: js/loc-redwoods.js
     // grid for collision lookups
     const cell = 200, grid = new Map();
     trees.forEach((t) => { const k = Math.floor(t.x / cell) + ":" + Math.floor(t.z / cell); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(t); });
@@ -780,7 +720,7 @@
       }
       return false;
     };
-    lm.update = (dt, cam) => { const d = cull(lm, cam, 22000); lm.t += dt; if (d < 6000 && lm.t > 0.5) { lm.t = 0; RJ.fx.smoke(V3(cam.position.x + RJ.rand(-600, 600), G(cam.position.x, cam.position.z) + 30, cam.position.z + RJ.rand(-600, 600)), V3(1, 0.5, 0.5), 60, 0.92, 14, 0.18); } };
+    lm.update = (dt, cam) => { cull(lm, cam, 22000); };
     return lm;
   };
 
