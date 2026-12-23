@@ -114,4 +114,9 @@ where set) and its event starts and runs through its phases; Atlas entries keep 
 
 Not verified: the Castle Gate Run flown end to end (my scripted start inside the hills killed the jet on main as
 well, so that test says nothing either way); the events' look at night and their sounds (not listened to); real-GPU
-frame times; the "close" still of Silverfall is taken from inside its crag (a harness viewpoint, not a game bug).
+frame times; 
+
+Silverfall close view: the first after-sheet showed the citadel with no crag under it. The camera had been placed
+105 m inside the crag (whose faces are not drawn from inside); the crag is there up close
+([silverfall-close.jpg](silverfall-close.jpg)). tools/world/castles.js now steps the camera out of any masonry or
+rock before taking a still.

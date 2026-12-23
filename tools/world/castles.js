@@ -17,10 +17,15 @@ const fs = require("fs"), { boot } = require("./lib.js");
     const t0 = Date.now();
     try {
       const v = await p.evaluate(([id, vn]) => {
-        const lm = RJ.atlas.byId[id], s = lm.s, H = id === "castle" ? 410 : lm.def0.H, R = id === "castle" ? 330 : lm.def0.R, h = RJ.atlas.home;
+        const lm = RJ.atlas.byId[id]; if (RJ.gcastles && RJ.gcastles.flush && lm.def0) { lm.update(0.016, { position: new THREE.Vector3(lm.s.x, 0, lm.s.z) }); RJ.gcastles.flush(); }
+        const s = lm.s, H = id === "castle" ? 410 : lm.def0.H, R = id === "castle" ? 330 : lm.def0.R, h = RJ.atlas.home;
         let dx = h.x - s.x, dz = h.z - s.z; const L = Math.hypot(dx, dz); dx /= L; dz /= L;
-        const [dist, ang, up] = { far: [R + 3000, 0, H * 0.55 + 250], flyby: [R * 1.25 + 300, 1.1, H * 0.45], close: [R * 0.6 + 150, 0.45, H * 0.22 + 40] }[vn];
-        const c = Math.cos(ang), n = Math.sin(ang), vx = dx * c - dz * n, vz = dx * n + dz * c, x = s.x + vx * dist, z = s.z + vz * dist;
+        let [dist, ang, up] = { far: [R + 3000, 0, H * 0.55 + 250], flyby: [R * 1.25 + 300, 1.1, H * 0.45], close: [R * 0.6 + 150, 0.45, H * 0.22 + 40] }[vn];
+        const a0 = ang, c = Math.cos(ang), n = Math.sin(ang), vx = dx * c - dz * n, vz = dx * n + dz * c;
+        // step out until the castle (crag, walls) is well below the camera: never inside the masonry
+        while (lm.heightAt && lm.heightAt(s.x + vx * dist, s.z + vz * dist) > s.elev + up - 80 && dist < R * 2) { dist += 50; ang = -1; }
+        if (ang === -1) { dist += 350; up += 250; }
+        const x = s.x + vx * dist, z = s.z + vz * dist;
         const y = Math.max(s.elev + up, Math.max(0, RJ.world.gen.height(x, z)) + 60), ty = s.elev + H * 0.4, hd = Math.hypot(s.x - x, s.z - z);
         // V.set: rotation.y = -yaw (degrees); the camera looks down -z
         return { x, y, z, yaw: -Math.atan2(-(s.x - x), -(s.z - z)) / RJ.DEG, pitch: Math.atan2(ty - y, hd) / RJ.DEG, fov: 60, time: window.__tod || "afternoon" };
