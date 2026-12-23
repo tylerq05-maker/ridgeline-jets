@@ -34,7 +34,7 @@ Notes on the four locations:
 | Location | Look | Life | Event | Sound | Speed |
 |---|---|---|---|---|---|
 | New York (docs/transform/nyc) | [x] | [x] | [x] | [x] | [x] |
-| San Francisco Bay (docs/transform/sf) | [x] | [x] | [x] | [x] | [ ] street level on Medium 18 % slower |
+| San Francisco Bay (docs/transform/sf) | [x] | [x] | [x] | [x] | [ ] 500 m on Low 13 to 15 % slower |
 | Tokyo (docs/transform/tokyo) | [x] | [x] | [x] | [x] | [x] |
 | Dubai (docs/transform/dubai) | [x] | [x] | [x] | [x] | [x] |
 | Rio de Janeiro (docs/transform/rio) | [x] | [x] | [x] | [x] | [x] |

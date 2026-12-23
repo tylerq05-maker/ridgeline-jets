@@ -58,13 +58,13 @@
     E.plan = function* () {
       let n = 0;
       for (let i = -NC; i < NC; i++) for (let j = -NC; j < NC; j++) { // blocks of the centre without a plot of their own
-        if (core[ci(i, j)]) continue; if ((++n & 63) === 0) yield;
+        if (core[ci(i, j)]) continue; if ((++n & 3) === 0) yield; // (a dozen terrain heights for each)
         const s = (i + 0.5) * g, p = (j + 0.5) * g, [x, z] = c(s, p); if (inBox(x, z, 0) || wet(x, z, g * 0.35) || !o.free(s, p, x, z, 0)) continue;
         const d = Math.hypot(s, p), K = o.canyon && Math.abs(s - o.canyon.s) < o.canyon.w / 2 ? 6 : d < o.coreR * 0.75 ? 2 : h2(i, j, 1) < 0.06 ? 6 : h2(i, j, 1) < 0.5 ? 2 : o.kindAt(s, p, d) ? 1 : 0;
         if (K) add(true, i, j, K, s, p, x, z, 1, null);
       }
       for (let i = -NO; i < NO; i++) for (let j = -NO; j < NO; j++) {
-        const s = (i + 0.5) * G, p = (j + 0.5) * G, d = Math.hypot(s, p); if (d > o.MR || inner(s, p) || outer[oi(i, j)]) continue; if ((++n & 31) === 0) yield;
+        const s = (i + 0.5) * G, p = (j + 0.5) * G, d = Math.hypot(s, p); if (d > o.MR || inner(s, p) || outer[oi(i, j)]) continue; if ((++n & 3) === 0) yield;
         const K = o.kindAt(s, p, d); if (!K) continue; const [x, z] = c(s, p); if (inBox(x, z, 0) || wet(x, z, G * 0.35) || !o.free(s, p, x, z, 0)) continue;
         add(false, i, j, KINDS.indexOf(K.kind), s, p, x, z, K.q, K.D);
       }

@@ -34,8 +34,8 @@ Software renderer (no graphics card), so only the ratio before : after counts; t
 
 | Medium, before → after | 10 km | 2,000 m | 500 m | street | street at night |
 |---|---|---|---|---|---|
-| New York | night 1146 → **926** | | 1429 → **1157** | 1271 → **1041** | 1546 → **1220** |
-| San Francisco | | 1191 → **1036** | 970 → 1008 | 980 → 1134 | 1037 → 1222 |
+| New York | night 1146 → **926** | | 1429 → **1157** | 1280 → **1103** | 1546 → **1220** |
+| San Francisco | | 1100 → **957** | 994 → 1020 | 1005 → 1034 | 993 → **966** |
 | Tokyo | 1170 → **799** | 1303 → **899** | 1360 → **972** | 1476 → **1069** | 1499 → **1083** |
 | Dubai | 1192 → **940** | 1139 → **948** | 1009 → **817** | 815 → **739** | 855 → **785** |
 | Hong Kong | 1186 → **978** | 1081 → **784** | 1055 → **897** | 1100 → **931** | 1061 → **911** |
@@ -46,15 +46,17 @@ Software renderer (no graphics card), so only the ratio before : after counts; t
 | Low, before → after | 2,000 m | 500 m | street |
 |---|---|---|---|
 | New York | | | 559 → **550**, night 512 → **491** |
-| San Francisco | 721 → **593** | 516 → 559 | 424 → **416** |
+| San Francisco | 718 → **576** | 453 → 521 | 534 → **445** |
 | Tokyo | 649 → **556** | 597 → **531** | 580 → **458** |
 | Dubai | 660 → **520** | 541 → **501** | 441 → **389** |
 | Hong Kong | 579 → **474** | 561 → **526** | 434 → **417** |
 | Rio de Janeiro | 593 → **483** | 521 → **461** | 502 → **472** |
-| Chicago | 706 → **623** | 580 → 643 | 600 → **535** |
+| Chicago | 706 → **623** | 594 → 608 | 600 → **535** |
 | Tampa | 650 → **533** | 599 → **532** | 499 → **409** |
 
-Missed: San Francisco's street on Medium is 16 to 18 % slower (the old street was empty), its 500 m view 4 % on Medium and 8 % on Low; Chicago's 500 m view on Low is 8 to 11 % slower.
+Missed: San Francisco's 500 m view on Low is 13 to 15 % slower (half of it is the buildings' shader; blending the windows into a pattern earlier won nothing). Chicago's 500 m view on Low is 2 to 11 % slower, depending on the run.
+
+San Francisco's street on Medium was 16 to 18 % slower until the trees were redone: overlapping leaf pictures cost more than all buildings together. Now the leaves are small in the picture itself, the crowns are a sixth smaller, and leaves take one shadow sample instead of the wide soft filter: 3 % slower than the old, empty street, and faster than it at night. Other streets after the same change, Medium: Chicago 1403 → **1047**, Tokyo 1436 → **1246**, Rio 1534 → **1050**.
 
 Longest single step of the game's own work, flying in from 12 km and across at 250 m/s on Medium, in milliseconds. The first step after the test's own jump to 12 km counts in the "across" column unless noted:
 
@@ -74,7 +76,9 @@ These were measured before three later repairs against freezes; the first two we
 - A city more than 32 km away gives back its geometry and decoded map (js/osmcity.js `C.sleep`) and is laid out again on the way back; New York's old building list became flat arrays. JavaScript memory after a tour of all eight: 560 MB before, 343 MB now.
 - The kit prepared its shaders for the screen instead of the buffer the world is drawn into (js/lifekit.js `warm`).
 
-Measured again after these repairs, in one tour of New York, San Francisco, Dubai and Tampa with all their shows: longest step 184 ms. In a tour of all eight without a pause, earlier the same day, single steps of 0.6 to 2.2 s appeared in Rio, Chicago and Tampa at the end. A profile of an earlier tour showed such a step waiting for the software renderer, not for the game's own work; it has not been checked on a graphics card.
+Measured again after these repairs, in one tour of New York, San Francisco, Dubai and Tampa with all their shows: longest step 184 ms. The single steps of 0.6 to 2.2 s seen once at the end of a tour of all eight do not come back when nothing else runs on the test computer: tour of the seven others, longest step 223 ms; four cities on r128, 131 ms. (Two of these tests at the same time give steps of up to 45 s: that is the test computer.)
+
+Crossing New York at 250 m/s: planning the outskirts of a neighbouring city took up to 115 ms in one step, now under 15. Left: 200 to 350 ms once at 12 km, where an airport paints its runway pictures in one go (js/world.js `runwayEndTex`, the same before). In about a third of the runs one more step of 90 to 170 ms appears at a changing place; the city's own work was 3 ms of it in the one that was taken apart, and its cause is not known.
 
 First sight of a newly loaded show still costs drawing time once. With the software renderer, flying in to Hong Kong: one frame of 3.1 s right after the test's own jump to 52 km and one of 1.2 s at 38 km (before: 1.4 s at most); across the city 0.7 s at most. This target is missed there, and no real graphics card was available to judge it.
 
@@ -98,4 +102,4 @@ Always there: traffic from the cars that really drive near the ear, voices where
 `citytest.js`: all gates free in all eight cities, points under roofs solid and above them free, every show runs to its end, Defend New York starts and plays, no errors, on three r170 and r128. Some straight lines between two gates cut a building corner, as they did before (longest: Rio, gate 2 to 3, 224 m, unchanged).
 
 ## Judged against the visual scorecard (0 to 3)
-Art direction 2 · landmarks 2 · gates and bridges 2 · shows as interaction 3 · world 3 · materials 2 · lighting 2 · effects 3 · on-screen display 2 (unchanged) · speed evidence 3. Average 2.4. Weak points seen in the pictures: plain ground on some plazas, repeated office slabs in Tokyo's centre, Dubai's palm island is unlit at night, blurred open country between the towns of Rio.
+Art direction 2 · landmarks 2 · gates and bridges 2 · shows as interaction 3 · world 3 · materials 2 · lighting 2 · effects 3 · on-screen display 2 (unchanged) · speed evidence 3. Average 2.4. Open ground beside streets now has parking lots, planters and benches on Medium and up; larger areas further from a street are still plain. Weak points seen in the pictures: repeated office slabs in Tokyo's centre, Dubai's palm island is unlit at night, blurred open country between the towns of Rio.

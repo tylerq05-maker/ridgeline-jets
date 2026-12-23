@@ -294,6 +294,8 @@
     F.U.uSignV.value = V; tx.needsUpdate = true;
   };
 
+  // painted and handed to the graphics card while the menu is up, not on the way to the first city
+  { let n = 0; const early = () => { if (cv || ++n > 60) return; const r = RJ.renderer; if (!r || !r.initTexture || !RJ.settings || !RJ.camera) { setTimeout(early, 1000); return; } try { F.signs(); r.initTexture(tx); } catch (e) { /* then with the first city */ } }; setTimeout(early, 2500); }
   /** Trees: twig pictures cut out along the leaves, lit softly as round crowns. A plain material: many leaves lie over each other on the screen. */
   F.leaves = function () {
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, name: "leaves" }); m.extensions = { derivatives: true }; F.signs(); m.customProgramCacheKey = () => "rjLeaves5";
