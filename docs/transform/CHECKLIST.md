@@ -14,17 +14,21 @@ Columns: **Look** (models, ground, light) · **Life** (people, vehicles, animals
 ## Wave 0: foundation
 | Item | Built | Tested | Published |
 |---|---|---|---|
-| Shared life kit: people, crowds, vehicles, boats, animals, event scheduler, ambient sound | [ ] | [ ] | [ ] |
+| Shared life kit: people, crowds, vehicles, boats, animals, event scheduler, ambient sound (js/lifekit*.js; docs/transform/LIFEKIT.md) | [x] | [x] | [x] |
 | World graphics (ground, sky, clouds, trees, light), last pass (9258193, app v169; docs/world) | [x] | [x] | [x] |
 
 ## Wave 1
 | Location | Look | Life | Event | Sound | Speed |
 |---|---|---|---|---|---|
 | NEW: mega amusement park | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Great Dam | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Sea Cliff Lighthouse | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Alpine Lake | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Canyon Bridge | [ ] | [ ] | [ ] | [ ] | [ ] |
+| The Great Dam (docs/transform/dam) | [x] | [x] | [x] | [x] | [ ] measured |
+| Sea Cliff Lighthouse (docs/transform/lighthouse) | [x] | [x] | [x] | [x] | [ ] measured |
+| Alpine Lake (docs/transform/lake) | [x] | [x] | [x] | [x] | [ ] measured |
+| The Canyon Bridge (docs/transform/bridge) | [x] | [x] | [x] | [x] | [ ] measured |
+
+Notes on the four locations:
+- **Speed** stays open: measured, but several near views are more than 10% slower than before, most of all on Low (docs/transform/SPEED.md). Not measured on a real graphics card or a phone.
+- **Sound**: measured with tools/transform/sound.js (which sounds play, loudness, left and right, quieter far away; docs/transform/SOUND.md); nobody has listened to it yet.
 
 ## Wave 2: cities
 | Location | Look | Life | Event | Sound | Speed |

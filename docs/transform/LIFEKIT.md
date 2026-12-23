@@ -126,7 +126,7 @@ More: `X.pools` lamplight on ground and walls, `X.sheet` rushing water (`fade` b
 - Never create geometry, materials or arrays in `update`.
 - No transmissive materials. In your own GLSL avoid `r1`-style names (r128 macros) and use `LK.patch`, which supplies haze, cloud shadow and light.
 - Old landmark meshes stay as the far version and for collisions; hide them in `show(S, on)`.
-- Test on both three.js versions: `tools/world/lib.js` boots the game headless and takes pictures from any place. `tools/transform/play.js` tests an event in real play: panel, keys, watch camera. `tools/transform/feet.js` finds people who float, stand on water or are buried: run it for every new location, it found dozens of faults no picture showed.
+- Test on both three.js versions: `tools/world/lib.js` boots the game headless and takes pictures from any place. `tools/transform/play.js` tests an event in real play: panel, keys, watch camera. `tools/transform/feet.js` finds people who float, stand on water or are buried: run it for every new location, it found dozens of faults no picture showed. `tools/transform/sound.js` measures whether a location and its event really make sound, left and right.
 - For close pictures, move the camera first, then call `RJ.lifekit.update(0.25, RJ.camera)`: the kit picks the level of detail only every 0.2 seconds.
 
 What people and vehicles cost (Medium, camera in the middle of a crowd, software renderer at 640x360, no graphics card):
