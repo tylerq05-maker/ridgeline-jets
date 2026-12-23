@@ -396,13 +396,24 @@
     const nearKeep = (x, z, m) => keep.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < kr + m), others = (x, z, d) => S.others && S.others.some((o) => o.city ? Math.hypot(o.x - x, o.z - z) < d : Math.hypot(o.x - x, o.z - z) < o.r + 2000);
     // the hills are ground to the town: streets and houses climb them as far as they are not too steep
     const hillAt = (x, z) => { let h = -Infinity; for (const p of X.peaks) if (p.at) h = Math.max(h, p.at(x, z)); return h; }, gHill = (x, z) => Math.max(groundAt(x, z), hillAt(x, z));
-    const EDGE = OZ && RJ.cityEdge && T.metro ? (X.lm.edge = RJ.cityEdge(id, { c, toSP, OZ, g, street: T.street, aveEvery: T.aveEvery, coreR, MR, M: T.metroStyle, canyon: { s: cs, w: cw }, ground: gHill, kindAt: (s, p, d) => edgeKind(s, p, d),
+    // the island at the end of the bridge (Kowloon's far side, Odaiba …) is ground to the town as well: a quay, then streets
+    let isle = null;
+    if ((T.island || T.bridge) && OZ && RJ.cityEdge && T.metro) {
+      const p = T.bridge ? T.bridge.p : 0; let land = S.coast - 600; for (let s = S.coast - 900; s < S.coast + 800; s += 25) { const [x, z] = c(s, p); if (groundAt(x, z) < -2) { land = s - 30; break; } }
+      const R = T.island ? T.island.R : T.bridge.island || 600, s = land + (T.bridge ? T.bridge.span : 1200) + R * 0.85, [x, z] = c(s, p);
+      isle = { s, p, x, z, R, land, top: 3.2 }; X.peaks.push({ x, z, R, H: 3.2, base: 0, sx: 1, sz: 1, hp: () => 1, at: (ax, az) => Math.hypot(ax - x, az - z) < R ? 3.2 : -Infinity });
+    }
+    const onIsle = (x, z, m) => !!isle && Math.hypot(x - isle.x, z - isle.z) < isle.R - (m || 0);
+    const isleKind = (s, p) => { const u = Math.hypot(s - isle.s, p - isle.p) / isle.R; if (u > 0.93) return null; const v = Math.abs(Math.sin(s * 0.0131 + p * 0.0373) * 43758.5) % 1; if (T.island && u > 0.3 && u < 0.8) { if (v < 0.07) return { kind: "park", q: 0 }; if (v < 0.38) return { kind: "residential", q: 0.3 }; }
+      return T.island ? (u < 0.34 ? { kind: "cbd", q: u * 1.6, D: { h: [70, 250] } } : u < 0.8 ? { kind: "newtown", q: u * 0.7 } : { kind: "park", q: 0 }) : u < 0.5 && id !== "tampa" ? { kind: "newtown", q: 1 } : u < 0.86 ? { kind: "residential", q: 0.5 } : { kind: "park", q: 0 }; };
+    const EDGE = OZ && RJ.cityEdge && T.metro ? (X.lm.edge = RJ.cityEdge(id, { c, toSP, OZ, g, street: T.street, aveEvery: T.aveEvery, coreR, MR, M: T.metroStyle, canyon: { s: cs, w: cw }, ground: gHill, kindAt: (s, p, d) => (onIsle(...c(s, p)) ? isleKind(s, p) : edgeKind(s, p, d)),
       free: (s, p, x, z, rad) => {
         const gy = gHill(x, z); if (gy < 1.5 || riverAt(s, p) || inPort(s, p) || nearKeep(x, z, rad)) return false; const hp = peakH(x, z, true); if (hp > gy - 3 && hp > -1e9) return false;
-        if (!rad) { let lo = gy, hi = gy; for (const [a, b] of [[-40, -40], [40, -40], [40, 40], [-40, 40]]) { const y = gHill(...c(s + a, p + b)); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo < 15 && !others(x, z, Math.hypot(s, p)) && !luSkip(x, z, true); }
+        if (!rad) { let lo = gy, hi = gy; for (const [a, b] of [[-40, -40], [40, -40], [40, 40], [-40, 40]]) { const y = gHill(...c(s + a, p + b)); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo < 15 && (onIsle(x, z) || !others(x, z, Math.hypot(s, p)) && !luSkip(x, z, true)); }
         return !nearHw(s, p, rad + 3) && !(Math.abs(s - cs) < cw / 2 + rad * 0.8 && Math.hypot(s, p) < T.outer && !T.slalomAt(s, p));
       },
       open: (s, p, x, z) => !riverAt(s, p) && !inPort(s, p) && !nearKeep(x, z, -10) && !(peakH(x, z, true) > groundAt(x, z) + 0.5) })) : null;
+    if (EDGE && isle && T.island) isle.tower = EDGE.lot(isle.s, isle.p, 62, 62, 484, 2);
     if (EDGE) for (const [x, z, w, d, h, form] of climb) { const [s, p] = toSP(x, z); EDGE.lot(s, p, w, d, h, form); }
     if (X.lm.favela && EDGE) for (const [x, z, k] of X.lm.favela) { const q = toSP(x, z), k2 = (k * 7.3) % 1, C5 = [[0.72, 0.42, 0.24], [0.86, 0.66, 0.3], [0.32, 0.56, 0.62], [0.78, 0.74, 0.66], [0.58, 0.3, 0.24], [0.44, 0.6, 0.4], [0.84, 0.5, 0.46], [0.66, 0.4, 0.28]]; EDGE.lot(q[0], q[1], RJ.lerp(7, 9, k), RJ.lerp(7.5, 9.6, k2), RJ.lerp(5.5, 12, (k * 3.7) % 1), 0, { col: C5[Math.floor(k2 * 8)], kind: 1 }); }
     T.slalomAt = (s, p) => p > canyonEnd && p < canyonEnd + 250 + T.slalom.n * T.slalom.gap && Math.abs(Math.abs(s - cs) - cw * T.slalom.off) < 1 && Math.abs((p - canyonEnd - 250) / T.slalom.gap % 1) < 0.01;
@@ -757,10 +768,10 @@
       const [ix, iz] = c(icS, bp);
       island = { s: icS, p: bp, x: ix, z: iz, R: isR };
       const ig = new THREE.CylinderGeometry(isR, isR * 1.12, 14, 64); ig.translate(ix, -6, iz);
-      const im = new THREE.Mesh(ig, new THREE.MeshStandardMaterial({ color: 0x8a9a6a, roughness: 0.95 })); im.receiveShadow = true; grp.add(im);
-      X.rects.push({ x: ix, z: iz, hw: isR * 0.98, hl: isR * 0.98, ux: S.sx, uz: S.sz, top: 1, round: true });
+      if (isle) ig.translate(0, isle.top - 1.05, 0); const im = new THREE.Mesh(ig, new THREE.MeshStandardMaterial({ color: isle ? 0x34322d : 0x8a9a6a, roughness: 0.95 })); im.receiveShadow = true; grp.add(im);
+      if (!isle) X.rects.push({ x: ix, z: iz, hw: isR * 0.98, hl: isR * 0.98, ux: S.sx, uz: S.sz, top: 1, round: true });
       // island districts: Odaiba / Niterói waterfront / Kowloon (dense, with the tallest tower)
-      const n = T.island ? 900 : 160;
+      const n = isle ? 0 : T.island ? 900 : 160;
       for (let i = 0; i < n; i++) { yield;
         const a = r() * TAU, rr = Math.sqrt(r()) * isR * 0.85, x = ix + Math.cos(a) * rr, z = iz + Math.sin(a) * rr;
         const h = T.island ? RJ.lerp(40, 160, Math.pow(r(), 1.6)) + 140 * Math.exp(-(rr * rr) / (isR * isR * 0.12)) * r() : RJ.lerp(12, 70, Math.pow(r(), 2));
@@ -769,7 +780,7 @@
         K.tower(B, { x, z, y: 0, w, d: w, h, ry: yaw, glassP: 0.5, P: Pal }, r);
       }
       if (T.island) { // ICC on Kowloon
-        const top = K.tower(B, { x: ix, z: iz, y: 0, w: 66, d: 66, h: 484, ry: yaw, glassP: 1, P: Pal, form: "taper", crown: 1, spire: 0 }, r);
+        const top = isle && isle.tower ? isle.top + 484 : K.tower(B, { x: ix, z: iz, y: 0, w: 66, d: 66, h: 484, ry: yaw, glassP: 1, P: Pal, form: "taper", crown: 1, spire: 0 }, r);
         if (!hero || 484 > hero.h) hero = { x: ix, z: iz, h: 484, y: 0, w: 66, top };
       }
       if (T.bridge) {

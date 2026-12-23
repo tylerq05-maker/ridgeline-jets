@@ -119,7 +119,7 @@
     const resR = M.res || [12, 40];
     function resH(cell, s, p) { const [inr, i, j] = cell, d = Math.hypot(s, p); return lerp(resR[0], resR[1], Math.pow(h2(i, j, 20 + inr), 1.4)) * lerp(1, 0.7, RJ.smooth(o.coreR * 1.5, o.MR, d)); }
     function cbdH(cell) { const D = cell[5], r = h2(cell[1], cell[2], 21); return Math.max(40, lerp(D.h[1], D.h[0], cell[4]) * lerp(0.45, 1.05, Math.pow(r, 0.6))); }
-    function newH(cell) { return lerp(110, 190, h2(cell[1], cell[2], 22)) * lerp(1, 0.7, cell[4]); }
+    function newH(cell) { return lerp(id === "hk" ? 75 : 110, id === "hk" ? 215 : 190, Math.pow(h2(cell[1], cell[2], 22), id === "hk" ? 1.3 : 1)) * lerp(1, 0.7, cell[4]); }
     /** Rings in block coordinates (centre, half sizes) by shape. */
     const SHAPE = [
       (w, d) => [-w, -d, w, -d, w, d, -w, d],
