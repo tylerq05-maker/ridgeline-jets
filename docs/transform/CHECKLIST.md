@@ -45,7 +45,7 @@ Notes on the four locations:
 ## Wave 3: airfields and military
 | Location | Look | Life | Event | Sound | Speed |
 |---|---|---|---|---|---|
-| Home airbase | [ ] | [ ] | [ ] | [ ] | [ ] |
+| Home airbase (js/loc-airbase.js, js/airfield-kit.js; docs/transform/airbases) | [x] | [x] | [x] | [x] | [x] |
 | The Hidden Airbase | [ ] | [ ] | [ ] | [ ] | [ ] |
 | Sandstone Air Base | [ ] | [ ] | [ ] | [ ] | [ ] |
 | Ironwood Air Base | [ ] | [ ] | [ ] | [ ] | [ ] |

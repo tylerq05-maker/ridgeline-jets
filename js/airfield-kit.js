@@ -33,12 +33,12 @@
       s.c([0.015, 0.015, 0.018]); s.panel(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [d * 1.18 + a * 0.36, 1.86 + b * 0.45, 2.96])); if (!l) { s.c(up); s.panel([d * 0.72, 2.42, 3.55], [d * 1.62, 2.42, 3.2], [d * 1.62, 2.38, 2.4], [d * 0.72, 2.38, 2.4]); }
       s.c([0.2, 0.19, 0.185]); s.loft([R(-6.25, 0.56, 0.56, 2.06, 2, d * 0.72), R(-7.0, 0.53, 0.53, 2.06, 2, d * 0.72), R(-7.65, 0.4, 0.4, 2.06, 2, d * 0.72)], { caps: false }); set(s, FIRE, [0.16, 0.07, 0.035]); { const r = R(-7.2, 0.4, 0.4, 2.06, 2, d * 0.72), m = [d * 0.72, 2.06, -7.2]; for (let i = 0; i < n; i++) s.panel(m, r[i], r[(i + 1) % n]); }
       set(s, PLAIN, up); s.loft([foil(d * 0.68, 2.36, 4.5, 0.9, 0.05), foil(d * 1.6, 2.22, 1.5, -1, 0.06)]); // leading edge extension
-      const wg = { pick: (j, i) => { if (j >= 0) s.c(i > 2 ? low : up); } }; s.loft([foil(d * 1.3, 2.16, 1.7, -4.7, 0.17), foil(d * 5.35, 2.04, -2.1, -3.95, 0.05)], wg);
+      const wg = { pick: (j, i) => { if (j >= 0) s.c(i > 2 ? low : up); } }; if (o.fold) { s.loft([foil(d * 1.3, 2.16, 1.7, -4.7, 0.17), foil(d * 3.5, 2.1, -0.4, -4.3, 0.1)], wg); s.c(low); s.loft([foil(d * 3.52, 2.1, -0.4, -4.3, 0.1, true), foil(d * 3.1, 4.1, -2.1, -3.95, 0.05, true)]); } else s.loft([foil(d * 1.3, 2.16, 1.7, -4.7, 0.17), foil(d * 5.35, 2.04, -2.1, -3.95, 0.05)], wg);
       s.loft([foil(d * 1.3, 2.05, -4.9, -7.2, 0.08), foil(d * 3.75, 1.96, -7.0, -8.0, 0.03)], wg);
       const T = (k) => [d * mix(1.12, 1.95, k), mix(2.45, 5.15, k), mix(-2.9, -5.4, k), mix(-6.3, -7.0, k), mix(0.1, 0.04, k)], ff = (k) => { const q = T(k); return foil(q[0], q[1], q[2], q[3], q[4], true); };
       s.c(up); s.loft([ff(0), ff(0.66)]); s.c(tail); s.loft([ff(0.66), ff(0.86)]); s.c(o.tip || [0.82, 0.82, 0.8]); s.loft([ff(0.86), ff(1)]);
-      set(s, PLAIN, [0.45, 0.46, 0.48]); s.bar([d * 5.42, 2.04, -1.6], [d * 5.42, 2.04, -4.1], 0.05, 4); s.c(WHITE); s.bar([d * 5.52, 2.04, -0.7], [d * 5.52, 2.04, -3.7], 0.075, l ? 4 : 6); // rail and missile at the wing tip
-      if (!l) { for (const a of [0, 1.57]) for (const z of [-3.5, -1.5]) s.panel([d * 5.52 + Math.cos(a) * 0.3, 2.04 + Math.sin(a) * 0.3, z - 0.3], [d * 5.52 - Math.cos(a) * 0.3, 2.04 - Math.sin(a) * 0.3, z - 0.3], [d * 5.52, 2.04, z + 0.15]);
+      if (!o.fold) { set(s, PLAIN, [0.45, 0.46, 0.48]); s.bar([d * 5.42, 2.04, -1.6], [d * 5.42, 2.04, -4.1], 0.05, 4); s.c(WHITE); s.bar([d * 5.52, 2.04, -0.7], [d * 5.52, 2.04, -3.7], 0.075, l ? 4 : 6); } // rail and missile at the wing tip
+      if (!l && !o.fold) { for (const a of [0, 1.57]) for (const z of [-3.5, -1.5]) s.panel([d * 5.52 + Math.cos(a) * 0.3, 2.04 + Math.sin(a) * 0.3, z - 0.3], [d * 5.52 - Math.cos(a) * 0.3, 2.04 - Math.sin(a) * 0.3, z - 0.3], [d * 5.52, 2.04, z + 0.15]);
         set(s, PLAIN, DARK); for (const [x, zf] of [[2.05, -4.3], [4.2, -3.95]]) s.panel([d * x, 2.31 - (x - 1.3) * 0.045, zf], [d * x, 2.31 - (x - 1.3) * 0.045, zf + 0.9], [d * (x + 0.05), 2.31 - (x - 1.3) * 0.045, zf + 0.9], [d * (x + 0.05), 2.31 - (x - 1.3) * 0.045, zf]);
         s.panel([d * 1.4, 2.29, -3.62], [d * 4.9, 2.125, -3.42], [d * 4.9, 2.125, -3.47], [d * 1.4, 2.29, -3.68]); set(s, PLAIN, tail); badge(s, d * 3.1, 2.24, -2.2, 0.62, tail, true); badge(s, d * 0.86, 2.22, 2.5, 0.34, tail);
         set(s, PLAIN, [0.72, 0.42, 0.06]); s.panel([d * 0.665, 2.0, 4.6], [d * 0.7, 2.0, 4.25], [d * 0.7, 2.2, 4.25], [d * 0.665, 2.2, 4.6]);
@@ -50,8 +50,10 @@
   }
   const G = (h) => LK.rgb(h), JETS = {
     jetA: { up: G(0x7d8894), low: G(0xaeb6bd), tail: G(0x1d4f93), tip: G(0xe9ecee) }, jetB: { up: G(0xb09468), low: G(0xd2c4a4), tail: G(0x9a3a20), tip: G(0xe8d8b0), nose: G(0x6a5a44) },
-    jetC: { up: G(0x4c5a4c), low: G(0x98a094), tail: G(0xd8a020), tip: G(0x2a332a) }, jetD: { up: G(0x33363c), low: G(0x4a4e55), tail: G(0x8a2a34), tip: G(0x202226), nose: G(0x26282c) } };
+    jetC: { up: G(0x4c5a4c), low: G(0x98a094), tail: G(0xd8a020), tip: G(0x2a332a) }, jetD: { up: G(0x33363c), low: G(0x4a4e55), tail: G(0x8a2a34), tip: G(0x202226), nose: G(0x26282c) },
+    jetN: { up: G(0x8f98a0), low: G(0xbcc2c6), tail: G(0x4a2f7a), tip: G(0xe0b030) } };
   for (const k in JETS) for (const air of [0, 1]) M.define(k + (air ? "Air" : ""), { len: 16.4, wb: 6.2, top: 5.2, far: 170, gone: air ? 14000 : 5200, make: (s, l) => fighter(s, l, Object.assign({ gear: !air }, JETS[k])), seats: [[0, 1.75, 4.0, 0]] });
+  M.define("jetNF", { len: 16.4, wb: 6.2, top: 5.2, far: 170, gone: 5200, make: (s, l) => fighter(s, l, Object.assign({ fold: true }, JETS.jetN)), seats: [[0, 1.75, 4.0, 0]] }); // wings folded for the deck
   /** Afterburner flames, moved along with a jet. */
   M.define("burner", { len: 9, wb: 1, top: 2, far: 900, gone: 9000, make: (s, l) => { for (const d of [0.72, -0.72]) for (const [r, z, c] of [[0.36, -5.2, [0.55, 0.2, 0.42]], [0.27, -6.4, [1, 0.45, 0.14]], [0.14, -3.6, [1, 0.9, 0.75]]]) { set(s, FIRE, c); const n = l ? 6 : 10, A = ring(0, r, r, 2.06, 2, n, d), B = ring(z * 0.35, r * 0.85, r * 0.85, 2.06, 2, n, d), D = ring(z, 0.02, 0.02, 2.06, 2, n, d); s.loft([A, B, D], { caps: false }); } } });
 
@@ -199,6 +201,19 @@
   AF.signs = function (S, list) {
     const K = { loc: [0x111111, 0xf0c020], dir: [0xf0c020, 0x111111], hold: [0xc01818, 0xffffff], dist: [0x111111, 0xffffff], blue: [0x1d4f93, 0xffffff] }, out = []; for (const s of list) { const w = s.w || Math.max(1.5, s.text.length * 0.72), h = s.h || 1.15, [bg, fg] = K[s.kind || "dir"], n = [Math.sin(s.ry || 0), Math.cos(s.ry || 0)]; out.push({ text: s.text, x: s.x + n[0] * 0.17, y: (s.y || 0) + 0.45 + h / 2, z: s.z + n[1] * 0.17, ry: s.ry || 0, w, h, bg, fg, glow: 0.8 }); if (s.both) out.push({ text: s.back || s.text, x: s.x - n[0] * 0.17, y: (s.y || 0) + 0.45 + h / 2, z: s.z - n[1] * 0.17, ry: (s.ry || 0) + Math.PI, w, h, bg, fg, glow: 0.8 }); s.W = w; s.H = h; }
     LK.scatter(S, (b) => { b.box(0, 0.35, 0, 1, 1, 0.3, O(L.plain, 0x2a2c2e, { skip: "" })); }, list.map((s) => ({ x: s.x, y: (s.y || 0) + 0.35 * (1 - s.H - 0.1), z: s.z, ry: s.ry || 0, sx: s.W + 0.12, sy: s.H + 0.1 })), { dist: [300, 1200, 0], cell: 900 }); LK.scatter(S, (b) => { if (b.lod > 1) return; b.box(0, 0, 0, 0.12, 0.5, 0.12, O(L.plain, 0xe07a1c)); }, list.flatMap((s) => [-1, 1].map((k) => ({ x: s.x + Math.cos(s.ry || 0) * k * s.W * 0.35, y: s.y || 0, z: s.z - Math.sin(s.ry || 0) * k * s.W * 0.35 }))), { dist: [160, 500, 0], cell: 700 }); return out;
+  };
+
+  /** A jet flown along one line of [x, y, z, speed] points (location metres). It waits until m.go, brakes for m.stop (metres along the line).
+   *  o: { type, air (gear up), up, down (point numbers where the gear goes), hot: [[from, to], …] (burner), acc, brake, low (height that counts as ground) } → mover with mark(i), reset(), fl (flame) */
+  AF.fly = function (S, pts, o) {
+    const pa = M.path(S, pts.map((q) => q.slice(0, 3)), { step: o.step || 6 }), V = []; let k = 0; for (const q of pts) { let best = 1e9, bi = k; for (let n = k; n < pa.n; n++) { const e = Math.hypot(pa.P[n * 3] - q[0], pa.P[n * 3 + 1] - q[1], pa.P[n * 3 + 2] - q[2]); if (e < best) { best = e; bi = n; } if (e > best + 700) break; } k = bi; V.push([pa.D[bi], q[3]]); }
+    const m = M.add(S, o.type, { x: pts[0][0], y: pts[0][1], z: pts[0][2], still: true }), T = M.types, a = [0, 0, 0], b = [0, 0, 0], c = [0, 0, 0], hot = o.hot || [], low = o.low == null ? 1.2 : o.low; m.fl = o.hot ? M.add(S, "burner", { hide: true, still: true }) : null; m.pa = pa; m.mark = (i) => V[i][0]; m.still = false;
+    const speed = (d) => { let i = 0; while (i < V.length - 2 && V[i + 1][0] < d) i++; return mix(V[i][1], V[i + 1][1], Math.min(1, Math.max(0, (d - V[i][0]) / (V[i + 1][0] - V[i][0] || 1)))); };
+    const pose = (dt) => { const d = m.d, on = pa.at(d, a)[1] < low, w = on ? 3.1 : 22, end = d > pa.len - 3.2; pa.at(Math.max(0, d - w), b); pa.at(d + w, c); m.x = a[0]; m.y = a[1]; m.z = a[2]; const yaw = end || d < 0.05 && dt ? m.yaw : Math.atan2(c[0] - b[0], c[2] - b[2]); if (dt) { let e = yaw - m.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); const want = on ? 0 : LK.clamp(-Math.atan((e / Math.max(dt, 1e-3)) * m.v / 9.8), -1.2, 1.2); m.bank += (want - m.bank) * Math.min(1, dt * 2.2); } m.yaw = yaw;
+      const cl = on ? 0 : Math.atan2(c[1] - b[1], Math.hypot(c[0] - b[0], c[2] - b[2])), lift = on ? 0 : m.v < 120 ? o.alpha || 0.1 : 0.03; m.pt = (m.pt || 0) + (lift - (m.pt || 0)) * Math.min(1, (dt || 1) * 2); m.pitch = -(cl + m.pt); };
+    m.tick = (q, dt) => { if (!m.go) { m.v = 0; return; } if (m.d >= pa.len - 0.05) { m.v = 0; return; } const v = speed(m.d); m.v += LK.clamp(v - m.v, -(o.brake || 9) * dt, (o.acc || 14) * dt); m.v = Math.max(m.v, Math.min(v, 1.2)); if (m.stop != null && m.d > m.stop - Math.max(1.5, m.v * m.v * 0.12)) m.v = m.d >= m.stop ? 0 : Math.max(0.4, m.v - 8 * dt); m.d = Math.min(pa.len, m.d + m.v * dt); pose(dt);
+      if (o.air) m.t = m.d > m.mark(o.up) && m.d < m.mark(o.down) ? T[o.air] : T[o.type]; if (m.fl) { const h = m.v > 1 && hot.some((r) => m.d > m.mark(r[0]) && m.d < m.mark(r[1])); m.fl.hide = !h; if (h) { m.fl.x = m.x; m.fl.y = m.y; m.fl.z = m.z; m.fl.yaw = m.yaw; m.fl.pitch = m.pitch; m.fl.bank = m.bank; m.fl.drive = 0.85 + Math.sin(LK.now * 40) * 0.15; } } };
+    m.reset = () => { m.go = false; m.d = 0; m.v = 0; m.bank = 0; m.pt = 0; m.stop = null; m.t = T[o.type]; if (m.fl) m.fl.hide = true; const q = o.yaw; pose(0); if (q != null) m.yaw = q; }; m.reset(); return m;
   };
 
   /** Call last: from afar, neighbouring buildings, paving and paint of the same detail level are drawn as one object (cells of `cell` metres).
