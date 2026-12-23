@@ -248,7 +248,7 @@
   Person.prototype.face = function (x, z) { this.settle(LK.now); this.py = this.yaw; this.yaw = Math.atan2(x - this.x, z - this.z); this.dirty = true; return this; };
   Person.prototype.pos = function (o) { const t = Math.max(0, LK.now - this.t0); o[0] = this.x + this.vx * t; o[1] = this.y + this.vy * t; o[2] = this.z + this.vz * t; return o; };
   /** Add one person to a location. o: { kit, x, y, z, yaw, act, react, group, kids, child, add, scale } — all in the location's metres. */
-  PP.add = function (S, o) {
+  PP.add = function (S, o) { S.seen = LK.now;
     const p = new Person(), d = PP.dress(o.kit || "city", RR, o); p.S = S; p.c = d.c; p.acc = d.acc; p.ma = d.ma; p.mb = d.mb; p.girth = d.girth; p.scale = d.scale * (o.scale || 1); p.seed = RR(); p.id = seed++; if (o.top != null) p.c[0] = LK.hex(o.top); if (o.acc != null) p.acc = LK.hex(o.acc);
     p.x = o.x; p.z = o.z; p.y = o.y != null ? o.y : S.ground(o.x, o.z); p.yaw = p.py = o.yaw || 0; p.t0 = LK.now; p.gait = ID[o.gait || "walk"]; p.speed = (o.speed || 1.05 + RR() * 0.5) * (p.scale < 0.8 ? 0.85 : 1); p.react = o.react === false ? -1 : ID[o.react || (RR() < 0.5 ? "cheer" : RR() < 0.5 ? "wave" : "photo")]; p.grp = o.group || S.crowd || 0; p.vip = !!o.vip; p.air = !!o.air || ["swim", "float", "climb", "cling", "abseil", "skydive", "wingsuit", "hang", "dangle"].includes(o.act); p.do(o.act || "stand"); S.people.push(p); list.push(p); PP.changed = true; return p;
   };
@@ -319,9 +319,12 @@
   PP.update = function (dt, cam) {
     for (let i = 0; i < 16; i++) { const e = EX[i]; e.v += (e.to - e.v) * Math.min(1, dt * 2.5); e.to = Math.max(0, e.to - e.dec * dt); LK.U.lkEx.value[i] = e.v; }
     if (!grpO) return; const now = LK.now; let any = false;
-    for (const S of LK.sites) { if (!S.on) continue; any = any || S.people.length > 0; if (S.ticks) for (const f of S.ticks) f(dt, now); for (const p of S.people) if (p.next <= now && p.brain) p.brain(p, Math.max(now, 0)); }
+    for (const S of LK.sites) { if (!S.on) continue; any = any || S.people.length > 0;
+      // the place slept while you were away: everybody goes on from where they were, not from where they would have walked to
+      const gap = S.seen == null ? 0 : now - S.seen; S.seen = now; if (gap > 1) { for (const p of S.people) { p.t0 += gap; if (p.next < 1e8) p.next += gap; } PP.changed = true; }
+      if (S.ticks) for (const f of S.ticks) f(dt, now); for (const p of S.people) if (p.next <= now && p.brain) p.brain(p, Math.max(now, 0)); }
     tt -= dt; if (tt <= 0 || PP.changed || lastC.distanceToSquared(cam.position) > 900) { tt = 0.25; PP.changed = false; tier(cam); } else for (const e of pool) for (const p of e.who) if (p.dirty) { write(p, e, p.slot * FL); p.dirty = false; e.dirty = true; }
     for (const e of pool) if (e.dirty) { e.dirty = false; const b = e.b; if (b.clearUpdateRanges) { b.clearUpdateRanges(); b.addUpdateRange(0, e.n * FL); } else if (b.updateRange) { b.updateRange.offset = 0; b.updateRange.count = e.n * FL; } b.needsUpdate = true; }
   };
-  LK.wrap = function (T) { for (const p of list) { p.t0 -= T; if (p.next < 1e8) p.next -= T; } PP.changed = true; if (LK.fxWrap) LK.fxWrap(T); };
+  LK.wrap = function (T) { for (const S of LK.sites) if (S.seen != null) S.seen -= T; for (const p of list) { p.t0 -= T; if (p.next < 1e8) p.next -= T; } PP.changed = true; if (LK.fxWrap) LK.fxWrap(T); };
 })(window.RJ);

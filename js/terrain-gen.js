@@ -464,7 +464,7 @@
       }
     }
     /** Ground works of a location (js/loc-*.js): a list of ops along capsules from (x0, z0, height e0) to (x1, z1, e1), in metres from
-     *  the site's centre. op: cut (never above e), fill (never below e), set, water (surface at e0), dry (no water), open (no trees), sand or pave.
+     *  the site's centre. op: cut (never above e), fill (never below e), set, water (surface at e0), dry (no water), open (no trees), mown (no wild grass), sand or pave.
      *  A fill with wet: true keeps the water round it (islands).
      *  r: half width; fall: width of the bank; wob: how far noise moves the edge; half: [nx, nz, c] only where x * nx + z * nz < c. */
     function applyWorks(st, o, x, z, dx, dz) {
@@ -478,6 +478,7 @@
         const k = d <= 0 ? 1 : w.fall ? 1 - smooth(0, w.fall, d) : 0; if (k <= 0) continue;
         if (w.op === "open") { o.clr = Math.max(o.clr || 0, k); continue; } // no trees
         if (w.op === "sand") { o.snd = Math.max(o.snd || 0, k); o.urban = Math.max(o.urban, k * 0.09); continue; }
+        if (w.op === "mown") { o.urban = Math.max(o.urban, k * 0.085); continue; } // lawns, steps and squares: no wild tufts, the ground keeps its colour
         if (w.op === "pave") { o.urban = Math.max(o.urban, k * 0.9); continue; } // bare built ground: no trees or grass
         if (w.op === "water") { o.wl = w.e0; o.lakeSite = 1; continue; } if (w.op === "dry") { o.wl = -1e9; continue; }
         const e = w.e0 + (w.e1 - w.e0) * t - (w.bowl || 0) * clamp(-d / 60, 0, 1);
