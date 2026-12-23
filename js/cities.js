@@ -224,7 +224,7 @@
       neon: [],
       heroes: [{ s: -1250, p: 1600, w: 50, h: 320, form: "setback", glass: true, crown: 1, name: "Centro tower" }],
       bridge: { p: -2600, span: 1600, deck: 60, towerH: 140, color: 0xc8ccd0, island: 700, name: "Rio–Niterói Bridge" },
-      stadium: { s: -2300, p: 2300, name: "Maracanã" }
+      stadium: { s: -1850, p: 1330, name: "Maracanã" }
     },
     hk: {
       P: { stone: [0xc9c6bf, 0xb2b6ba, 0xe0dcd3, 0x9aa1a8, 0xd4c9b6], glass: [0x6f8aa0, 0x5a7690, 0x8ea6b8, 0x47627a], warm: 0xfff0d2, cool: 0xd6eaff, crown: 0x3bd1ff, styles: [4, 4, 4, 5, 1, 0, 3], gstyles: [2, 2, 6, 1], forms: ["setback", "oct", "notch", "podium", "taper", "cyl", "tri", "slab", "skygarden", "deck"], crownP: 0.65, metal: 0xc8ccd0, roof: 0x55595e, roof2: 0x7a6a5a },
@@ -377,6 +377,7 @@
     for (const R of railRuns) for (let i = 0; i < R.length - 1; i++) addSeg(R[i][0], R[i][1], R[i + 1][0], R[i + 1][1], 8);
     const nearHw = (s, p, m) => { const L = SEG.get(segKey(Math.floor(s / SH), Math.floor(p / SH))); if (!L) return false; return L.some(([s0, p0, s1, p1, mm]) => { const dx = s1 - s0, dp = p1 - p0, t = RJ.clamp(((s - s0) * dx + (p - p0) * dp) / (dx * dx + dp * dp || 1), 0, 1); return Math.hypot(s - s0 - dx * t, p - p0 - dp * t) < m - 12 + mm; }); };
     X.lm.network = { roadRuns, railRuns, c };
+    if (T.stadium) { const [mx, mz] = c(T.stadium.s, T.stadium.p); keep.push([mx, mz, 200]); }
     const climb = []; // buildings on the slopes, set once the outskirts are laid out
     // Victoria Peak behind Hong Kong
     if (T.peak) {
@@ -811,7 +812,6 @@
       roof.rotation.x = -Math.PI / 2; roof.scale.set(1, 0.8, 1); roof.position.set(mx, my + 32, mz); grp.add(roof);
       const pitch = new THREE.Mesh(new THREE.CircleGeometry(100, 40), new THREE.MeshStandardMaterial({ color: 0x2f8a3a })); pitch.rotation.x = -Math.PI / 2; pitch.scale.set(1, 0.8, 1); pitch.position.set(mx, my + 0.6, mz); grp.add(pitch); X.lm.arena = { x: mx, y: my, z: mz, yaw, far: [bowl, roof, pitch] }; // the full stadium near by: js/cityshows.js
       X.rects.push({ x: mx, z: mz, hw: 170, hl: 140, ux: S.sx, uz: S.sz, top: my + 32 });
-      keep.push([mx, mz, 200]);
     }
     // Dubai's Palm villas and Rio's favelas (planned with the landmarks)
     if (X.lm.favela && !EDGE) for (const [x, z] of X.lm.favela) { yield; const y = peakH(x, z); if (y > 0) K.tower(B, { x, z, y: y - 1.5, w: RJ.lerp(5, 9, r()), d: RJ.lerp(5, 9, r()), h: RJ.lerp(4, 9, r()), ry: r() * TAU, glassP: 0, P: { stone: [0xe8b04a, 0xd9563a, 0x4f9ad8, 0x6fbf73, 0xe9e0cf, 0xc74a8e], glass: [0x888888] }, form: "box", st: 0, lit: 0.5 }, r); }
