@@ -31,11 +31,11 @@
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, name: "sfBlocks" });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.rjNight = RJ.sf.night; sh.uniforms.rjTime = RJ.sf.time; sh.uniforms.rjWet = RJ.cityKit ? RJ.cityKit.WET : { value: 0 }; sh.uniforms.rjHalf = { value: new THREE.Vector2(hw, hd) };
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aU; attribute vec3 aB; varying vec2 vU; varying vec2 vWp; flat varying vec3 vB;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvU = aU * 0.1; vB = aB; { vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWp = wp.xz; transformed.y += clamp((length(cameraPosition - wp) - 1200.0) * 0.0012, 0.0, 4.0); }");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float rjNight; uniform float rjTime; uniform float rjWet; uniform vec2 rjHalf; varying vec2 vU; varying vec2 vWp; flat varying vec3 vB; vec3 gEm; float gWet;\n" + HASH +
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aU; attribute vec3 aB; varying vec2 vU; varying vec2 vWp; varying vec3 vDt; flat varying vec3 vB;\n" + HASH + "\n" + H.GN + "\n" + H.DIST)
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvU = aU * 0.1; vB = aB; { vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWp = wp.xz; vDt = rjDist(wp.xz); transformed.y += clamp((length(cameraPosition - wp) - 1200.0) * 0.0012, 0.0, 4.0); }");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float rjNight; uniform float rjTime; uniform float rjWet; uniform vec2 rjHalf; varying vec2 vU; varying vec2 vWp; varying vec3 vDt; flat varying vec3 vB; vec3 gEm; float gWet;\n" + HASH +
         "\n" + H.GN +
-        "\n" + H.DIST + "\nfloat bx(float v, float a, float b, float w){ return smoothstep(a - w, a + w, v) * (1.0 - smoothstep(b - w, b + w, v)); }")
+        "\nfloat bx(float v, float a, float b, float w){ return smoothstep(a - w, a + w, v) * (1.0 - smoothstep(b - w, b + w, v)); }")
         .replace("#include <color_fragment>", [
           "#include <color_fragment>", "{",
           "  vec2 e = rjHalf - abs(vU); float alongX = step(e.y, e.x), d = min(e.x, e.y), o = max(e.x, e.y);", // d: metres from the middle of the nearest street, o: from the middle of the crossing one
@@ -55,27 +55,27 @@
           "  if (vB.z > 0.5) { float g1 = gn(vWp * 0.045), tr = smoothstep(0.5, 0.6, gn(vWp * 0.09 + 4.0) * 0.7 + gn(vWp * 0.31) * 0.3); vec3 pk = mix(vec3(0.10, 0.17, 0.045), vec3(0.17, 0.23, 0.075), g1) * (0.85 + 0.3 * n2); pk = mix(pk, vec3(0.045, 0.085, 0.025) * (0.8 + 0.5 * nz), tr * 0.9); float pa = min(abs(vU.x * rjHalf.y - vU.y * rjHalf.x), abs(vU.x * rjHalf.y + vU.y * rjHalf.x)) / length(rjHalf); pk = mix(pk, walk * 1.05, 1.0 - smoothstep(1.3, 1.5 + aa, min(pa, abs(length(vU) - 15.0)))); c = mix(walk, pk, smoothstep(7.9, 8.1 + aa, d)); }",
           "  float ave = step(0.86, fcH(st * 2.9 + 1.0)), farK = smoothstep(1.0, 4.0, w), rw = 4.9 + ave * farK * 4.2; float road = 1.0 - smoothstep(rw - aa, rw + aa, d); c = mix(c, asph, road); c *= 1.0 - 0.35 * bx(d, 4.86, 5.02, 0.02 + aa) * mid;",
           "  gWet = (1.0 - smoothstep(7.9, 8.1, d)); gEm = vec3(0.0);",
-          "  float open = step(12.0, o);", // away from the crossing
+          "  float open = step(12.0, o), mf = 0.0, mon = 0.0; if (mid > 0.0 || rjNight > 0.01) {", // away from the crossing
           "  float ln = big > 0.5 ? bx(d, 0.10, 0.22, aa) : bx(d, -1.0, 0.08, aa) * step(0.45, fract(loc / 9.0)); c = mix(c, vec3(0.62, 0.47, 0.10), ln * open * road * mid * 0.9);",
           "  float zeb = bx(o, 5.6, 8.4, aa) * step(0.5, fract(d / 1.1)) * road; c = mix(c, vec3(0.55), zeb * mid * 0.8);",
           // parked cars at both kerbs, moving ones in the lanes: rows of cells along the street
           "  float ci = floor(al / 6.2), cf = (fract(al / 6.2) - 0.5) * 6.2, h1 = fcH(vec2(ci, st.x * 31.0 + st.y * 3.0 + side)); float car = step(h1, 0.7) * open * bx(abs(cf), -1.0, 2.15, aa) * bx(d, 2.95, 4.72, aa); float shade = 1.0;",
           "  float ccx = cf, ccy = (d - 3.83);",
-          "  float v = 9.0 + 3.0 * big, mv = al - side * (alongX > 0.5 ? 1.0 : -1.0) * rjTime * v, mc = floor(mv / 46.0), mf = (fract(mv / 46.0) - 0.5) * 46.0 + (fcH(vec2(mc, st.y)) - 0.5) * 22.0, h2 = fcH(vec2(mc * 1.3, st.x * 17.0 + st.y + side * 3.0)); float mon = step(h2, 0.16 + 0.34 * big), mcar = mon * bx(abs(mf), -1.0, 2.2, aa) * bx(d, 0.55, 2.35, aa);",
+          "  float v = 9.0 + 3.0 * big, mv = al - side * (alongX > 0.5 ? 1.0 : -1.0) * rjTime * v, mc = floor(mv / 46.0), h2 = fcH(vec2(mc * 1.3, st.x * 17.0 + st.y + side * 3.0)); mf = (fract(mv / 46.0) - 0.5) * 46.0 + (fcH(vec2(mc, st.y)) - 0.5) * 22.0; mon = step(h2, 0.16 + 0.34 * big); float mcar = mon * bx(abs(mf), -1.0, 2.2, aa) * bx(d, 0.55, 2.35, aa);",
           "  if (mcar > car) { car = mcar; ccx = mf; ccy = d - 1.45; h1 = h2 * 2.3; }",
           "  float hc = fract(h1 * 13.7); vec3 paint = hc < 0.3 ? vec3(0.62) : hc < 0.5 ? vec3(0.045) : hc < 0.66 ? vec3(0.24, 0.25, 0.27) : hc < 0.78 ? vec3(0.07, 0.13, 0.30) : hc < 0.9 ? vec3(0.38, 0.045, 0.035) : vec3(0.42, 0.36, 0.24);",
           "  float glass = (bx(ccx, -1.5, -0.9, aa) + bx(ccx, 0.35, 1.05, aa)) * bx(abs(ccy), -1.0, 0.72, aa); paint = mix(paint, vec3(0.02, 0.025, 0.03), min(1.0, glass) * fine); paint *= 0.85 + 0.3 * bx(abs(ccy), -1.0, 0.6, aa);",
-          "  c = mix(c, paint, car * mid); c = mix(c, c * 0.72, (1.0 - mid) * road * 0.4);",
+          "  c = mix(c, paint, car * mid); } c = mix(c, c * 0.72, (1.0 - mid) * road * 0.4);",
           // night: a lamp every 32 m, warm pools that melt into glowing lines from the air, headlights and tail lights
           "  if (rjNight > 0.01) { float lf = (fract(loc / 32.0 + 0.25 * side) - 0.5) * 32.0, l2 = lf * lf + (d - 5.6) * (d - 5.6) * 1.6; float pool = mix(0.30, 0.10 + 1.25 * exp(-l2 / 95.0), mid) * (1.0 - smoothstep(7.0, 13.0, d));",
           "    vec3 lc = vec3(1.0, 0.62, 0.28); gEm += (c * 2.4 + vec3(0.030, 0.026, 0.020)) * lc * pool * (0.75 + 0.5 * big);",
           "    float dr = mf * side * (alongX > 0.5 ? 1.0 : -1.0); float wide = 0.75 + w; gEm += mon * open * (vec3(1.0, 0.92, 0.75) * (exp(-pow((dr - 5.0) / 3.4, 2.0)) * 0.35 * step(2.0, dr) + 2.6 * exp(-pow((dr - 2.3) / wide, 2.0))) + vec3(1.0, 0.05, 0.02) * 1.6 * exp(-pow((dr + 2.3) / wide, 2.0))) * bx(d, 0.4, 2.6, 0.3) * (1.0 - smoothstep(4.0, 9.0, w));",
           "    gEm += vec3(1.0, 0.7, 0.4) * 0.02 * bx(d, 7.0, 9.0, 1.0); gEm *= rjNight; }",
-          "  { vec3 fr = mix(c, vec3(dot(c, vec3(0.34))), 0.25) * 1.12 + vec3(0.034, 0.032, 0.028); fr = mix(fr * rjDist(vWp), c * vec3(0.8, 0.82, 0.88) + 0.012, road * ave); if (vB.z > 0.5) fr = c * 1.05; c = mix(c * vec3(1.02, 1.0, 0.97), fr, smoothstep(1.4, 5.0, w)); } diffuseColor.rgb = c * (1.0 - 0.4 * rjWet * gWet);", , "}"].join("\n")) // (from afar the pale fronts and roofs count in)
+          "  { vec3 fr = mix(c, vec3(dot(c, vec3(0.34))), 0.25) * 1.12 + vec3(0.034, 0.032, 0.028); fr = mix(fr * vDt, c * vec3(0.8, 0.82, 0.88) + 0.012, road * ave); if (vB.z > 0.5) fr = c * 1.05; c = mix(c * vec3(1.02, 1.0, 0.97), fr, smoothstep(1.4, 5.0, w)); } diffuseColor.rgb = c * (1.0 - 0.4 * rjWet * gWet);", , "}"].join("\n")) // (from afar the pale fronts and roofs count in)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.22, rjWet * gWet * 0.85);")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEm;");
     };
-    m.customProgramCacheKey = () => "sfBlocks4"; return (gMat[k] = m);
+    m.customProgramCacheKey = () => "sfBlocks5"; return (gMat[k] = m);
   }
   /** blocks: { x, z, bw, bd, i, j } with houses on them. G: ground height. */
   H.ground = function* (grp, blocks, G) {
