@@ -12,14 +12,14 @@
   S.UP = 0.3; S.KERB = 0.15; S.PARK = 2.3; S.SLOT = 6.2; S.LAMP = 30; S.CYCLE = 40;
   // hand: 1 traffic keeps right, -1 left · centre line colour · lamp colour · tree share · pavement widths (main, side)
   const CITY = (S.CITY = {
-    nyc: { hand: 1, line: [0.75, 0.52, 0.08], lamp: [1, 0.72, 0.42], tree: 0.62, walk: [4.8, 3.6], oneway: 17, tone: [0.4, 0.39, 0.365] },
-    sf: { hand: 1, line: [0.75, 0.52, 0.08], lamp: [1, 0.76, 0.48], tree: 0.5, walk: [3.8, 3], tone: [0.55, 0.53, 0.49] },
-    tokyo: { hand: -1, line: [0.8, 0.8, 0.76], lamp: [0.95, 0.95, 0.9], tree: 0.5, walk: [3.2, 1.2], tone: [0.47, 0.47, 0.46] },
-    dubai: { hand: 1, line: [0.8, 0.8, 0.76], lamp: [1, 0.8, 0.52], tree: 0.55, walk: [3.4, 2.6], palm: 0.85, tone: [0.62, 0.55, 0.45] },
-    rio: { hand: 1, line: [0.75, 0.52, 0.08], lamp: [1, 0.7, 0.4], tree: 0.7, walk: [3.4, 2.6], palm: 0.3, tone: [0.55, 0.53, 0.5] },
-    hk: { hand: -1, line: [0.8, 0.8, 0.76], lamp: [0.98, 0.9, 0.75], tree: 0.3, walk: [3, 2.2], tone: [0.45, 0.44, 0.42] },
-    chicago: { hand: 1, line: [0.75, 0.52, 0.08], lamp: [1, 0.7, 0.4], tree: 0.6, walk: [4.4, 3.2], tone: [0.5, 0.49, 0.46] },
-    tampa: { hand: 1, line: [0.75, 0.52, 0.08], lamp: [1, 0.78, 0.5], tree: 0.65, walk: [3, 2.2], palm: 0.6, tone: [0.58, 0.55, 0.5] }
+    nyc: { hand: 1, line: [0.75, 0.52, 0.08], lamp: [1, 0.72, 0.42], tree: 0.62, walk: [4.8, 3.6], oneway: 17, tone: [0.4, 0.39, 0.365], lawn: 0.5, roof: [0.32, 0.31, 0.3] },
+    sf: { hand: 1, line: [0.75, 0.52, 0.08], lamp: [1, 0.76, 0.48], tree: 0.5, walk: [3.8, 3], tone: [0.55, 0.53, 0.49], lawn: 0.5, roof: [0.45, 0.42, 0.4] },
+    tokyo: { hand: -1, line: [0.8, 0.8, 0.76], lamp: [0.95, 0.95, 0.9], tree: 0.5, walk: [3.2, 1.2], tone: [0.47, 0.47, 0.46], lawn: 0.36, roof: [0.3, 0.32, 0.36] },
+    dubai: { hand: 1, line: [0.8, 0.8, 0.76], lamp: [1, 0.8, 0.52], tree: 0.55, walk: [3.4, 2.6], palm: 0.85, tone: [0.62, 0.55, 0.45], lawn: 0.16, roof: [0.72, 0.66, 0.56] },
+    rio: { hand: 1, line: [0.75, 0.52, 0.08], lamp: [1, 0.7, 0.4], tree: 0.7, walk: [3.4, 2.6], palm: 0.3, tone: [0.55, 0.53, 0.5], lawn: 0.5, roof: [0.6, 0.33, 0.23] },
+    hk: { hand: -1, line: [0.8, 0.8, 0.76], lamp: [0.98, 0.9, 0.75], tree: 0.3, walk: [3, 2.2], tone: [0.45, 0.44, 0.42], lawn: 0.35, roof: [0.5, 0.5, 0.5] },
+    chicago: { hand: 1, line: [0.75, 0.52, 0.08], lamp: [1, 0.7, 0.4], tree: 0.6, walk: [4.4, 3.2], tone: [0.5, 0.49, 0.46], lawn: 0.86, roof: [0.3, 0.28, 0.27] },
+    tampa: { hand: 1, line: [0.75, 0.52, 0.08], lamp: [1, 0.78, 0.5], tree: 0.65, walk: [3, 2.2], palm: 0.6, tone: [0.58, 0.55, 0.5], lawn: 0.9, roof: [0.44, 0.4, 0.36] }
   });
 
   /* ======================= the street graph ======================= */
@@ -137,19 +137,19 @@
     (g.wk = g.wk || [null, null])[sd > 0 ? 1 : 0] = m ? [i0, i1] : null;
   }
   function at2(g, s, x, o) { if (s >= 0 && s <= g.L) return edge(g, s, x, o); const e = s < 0 ? 0 : g.L; S.at(g, e, x, o); o[0] += o[2] * (s - e); o[1] += o[3] * (s - e); return o; }
-  const KIND = [0, 4, 5, 6, 7, 8, 9, 10];
+  const KIND = [0, 4, 5, 6, 7, 8, 9, 10, 14, 15];
   /** Parks, squares, pitches: painted in the frame of their longest side. */
-  function area(B, C, a, ox, oz, gy) {
-    const O = RJ.osm.geo, P = a.P, n = P.length / 2; let bl = -1, ux = 1, uz = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n, dx = P[j * 2] - P[i * 2], dz = P[j * 2 + 1] - P[i * 2 + 1], l = Math.hypot(dx, dz); if (l > bl) { bl = l; ux = dx / l; uz = dz / l; } }
+  function area(B, C, a, ox, oz, gy, far) {
+    const O = RJ.osm.geo, P = a.P, n = P.length / 2; let bl = -1, ux = 1, uz = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n, dx = P[j * 2] - P[i * 2], dz = P[j * 2 + 1] - P[i * 2 + 1], l = Math.hypot(dx, dz); if (l > bl) { bl = l; ux = dx / l; uz = dz / l; } } if (a.dir) { ux = a.dir[0]; uz = a.dir[1]; }
     let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (let i = 0; i < n; i++) { const u = P[i * 2] * ux + P[i * 2 + 1] * uz, v = -P[i * 2] * uz + P[i * 2 + 1] * ux; a0 = Math.min(a0, u); a1 = Math.max(a1, u); b0 = Math.min(b0, v); b1 = Math.max(b1, v); } const cu = (a0 + a1) / 2, cv = (b0 + b1) / 2, hu = (a1 - a0) / 2, hv = (b1 - b0) / 2;
-    a.fr = { ux, uz, x: ux * cu - uz * cv, z: uz * cu + ux * cv, hu, hv }; const T = O.earcut(P), up = O.area2(P) < 0, v0 = B.v, k = KIND[a.ty] || 4, lift = a.ty === 4 ? -0.1 : a.ty === 5 ? 0 : -0.13, sd = Math.floor(hash(Math.round(P[0]), Math.round(P[1])) * 251);
-    for (let i = 0; i < n; i++) { const x = P[i * 2], z = P[i * 2 + 1]; B.vert(x - ox, gy(x, z) + lift, z - oz, 0, 1, 0, x * ux + z * uz - cu, -x * uz + z * ux - cv, hu, hv, k, 0, 0, sd); }
+    a.fr = { ux, uz, x: ux * cu - uz * cv, z: uz * cu + ux * cv, hu, hv }; const T = O.earcut(P), up = O.area2(P) < 0, v0 = B.v, k = KIND[a.ty] || 4, lift = a.ty === 4 ? -0.1 : a.ty === 5 ? 0 : a.ty === 9 ? -0.02 : a.ty === 8 ? -0.15 : -0.13, sd = Math.floor(hash(Math.round(P[0]), Math.round(P[1])) * 251);
+    for (let i = 0; i < n; i++) { const x = P[i * 2], z = P[i * 2 + 1]; B.vert(x - ox, gy(x, z) + lift, z - oz, 0, 1, 0, x * ux + z * uz - cu, -x * uz + z * ux - cv, hu, hv, k, a.m || 0, far && a.m ? 1 : 0, sd); }
     for (let t = 0; t < T.length; t += 3) if (up) B.tri(v0 + T[t], v0 + T[t + 1], v0 + T[t + 2]); else B.tri(v0 + T[t], v0 + T[t + 2], v0 + T[t + 1]);
   }
   S.far = function* (C, Ts, Bk, opts) {
     const Y = CITY[C.id] || CITY.nyc, B = take(), ox = Bk.x, oz = Bk.z, gy = (x, z) => opts.ground(x, z) + S.UP; let n = 0;
     yield* floor(B, C, Ts, Bk.x, Bk.z, C.data.meta.tile * 2, C.data.meta.tile / 8, ox, oz, opts);
-    for (const T of Ts) { const G = S.graph(C, T); yield; for (const a of T.A) if (Math.abs(RJ.osm.geo.area2(a.P)) > 2500) { area(B, C, a.P.length > 40 ? Object.assign({}, a, { P: RJ.osm.geo.simplify(a.P, 4) }) : a, ox, oz, gy); } yield;
+    for (const T of Ts) { const G = S.graph(C, T); yield; for (const a of T.A) if (Math.abs(RJ.osm.geo.area2(a.P)) > 2500) { area(B, C, a.P.length > 40 ? Object.assign({}, a, { P: RJ.osm.geo.simplify(a.P, 4) }) : a, ox, oz, gy, true); } yield;
       for (const g of G.segs) { if (g.cls > 5) continue; if ((++n & 31) === 0) yield; const ln = lanesOf(g, Y), fl = flags(g), w = g.hw + g.ww; let v = -1; for (const s of stations(g, 0, g.L, opts.flat ? 0 : 40)) { edge(g, s, -w, Q); edge(g, s, w, W1); const a = B.vert(Q[0] - ox, gy(Q[0], Q[1]), Q[1] - oz, 0, 1, 0, -w, s, g.L - s, g.hw, 20, ln, fl, g.seed); B.vert(W1[0] - ox, gy(W1[0], W1[1]), W1[1] - oz, 0, 1, 0, w, s, g.L - s, g.hw, 20, ln, fl, g.seed); if (v >= 0) B.quad(v, v + 1, a + 1, a); v = a; } } }
     const g = yield* B.geometry(); give(B); return g;
   };
@@ -177,9 +177,9 @@
     const Y = CITY[C.id] || CITY.nyc, G = S.graph(C, T), gy = (x, z) => opts.ground(x, z) + S.UP + S.KERB, am = RJ.settings.quality === "low" ? 0.55 : 1; let n = 0; const L = [];
     for (const g of G.segs) { if (!g.ww || g.ww < 1.6 || hash(g.seed, 7) > Y.tree || g.L < 24) continue; if ((++n & 7) === 0) yield; const palm = Y.palm && hash(g.seed, 8) < Y.palm, gap = palm ? 15 : 10.5;
       for (const sd of [-1, 1]) { const K = g.wk && g.wk[sd > 0 ? 1 : 0]; if (g.wk && !K) continue; const a = Math.max(8, g.arm[0].c + 6), e = g.L - Math.max(8, g.arm[1].c + 6); let k = 0; for (let s = a; s < e; s += gap) { const h = hash(g.seed * 7 + ++k, sd + 11); if (h > 0.8 * am) continue; S.at(g, s + h * 2, sd * (g.hw + 1.05), Q); if (C.inside(Q[0], Q[1]) || S.roadAt(C, Q[0], Q[1], g, -0.3)) continue; L.push([Math.floor(h * 9e3) + k, Q[0], gy(Q[0], Q[1]), Q[1], palm ? 7 + h * 5 : 6 + h * 5.5, palm]); } } }
-    for (const a of T.A) { if (a.ty !== 1 && a.ty !== 2 && a.ty !== 7 && a.ty !== 4) continue; const P = a.P; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < P.length; i += 2) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); z0 = Math.min(z0, P[i + 1]); z1 = Math.max(z1, P[i + 1]); }
-      const A = Math.abs(RJ.osm.geo.area2(P)); if (A < 150) continue; const st = Math.max(a.ty === 2 ? 9 : a.ty === 4 ? 15 : 12.5, Math.sqrt(A / 420)); let q = 0;
-      for (let i = Math.ceil(x0 / st); i * st < x1; i++) for (let j = Math.ceil(z0 / st); j * st < z1; j++) { if ((++q & 63) === 0) yield; const h = hash(i, j), x = (i + (hash(i + 9, j) - 0.5) * 0.8) * st, z = (j + (hash(i, j + 9) - 0.5) * 0.8) * st; if (h > (a.ty === 2 ? 0.95 : a.ty === 4 ? 0.22 : 0.62) * am || !RJ.osm.geo.inPoly(P, x, z) || C.inside(x, z) || S.roadAt(C, x, z, null, -2)) continue; const pl = Y.palm && hash(i, j + 5) < Y.palm * 0.6; L.push([Math.floor(h * 9e3), x, gy(x, z) - 0.2, z, pl ? 9 + h * 6 : 7 + hash(j, i) * 7, pl]); } }
+    for (const a of T.A) { if (a.ty !== 1 && a.ty !== 2 && a.ty !== 7 && a.ty !== 4 && a.ty !== 8) continue; const P = a.P; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < P.length; i += 2) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); z0 = Math.min(z0, P[i + 1]); z1 = Math.max(z1, P[i + 1]); }
+      const A = Math.abs(RJ.osm.geo.area2(P)); if (A < 150) continue; const st = Math.max(a.ty === 2 ? 9 : a.ty === 4 ? 15 : a.ty === 8 ? 10.5 : 12.5, Math.sqrt(A / 420)); let q = 0;
+      for (let i = Math.ceil(x0 / st); i * st < x1; i++) for (let j = Math.ceil(z0 / st); j * st < z1; j++) { if ((++q & 63) === 0) yield; const h = hash(i, j), x = (i + (hash(i + 9, j) - 0.5) * 0.8) * st, z = (j + (hash(i, j + 9) - 0.5) * 0.8) * st; if (h > (a.ty === 2 ? 0.95 : a.ty === 4 ? 0.22 : a.ty === 8 ? 0.34 : 0.62) * am || !RJ.osm.geo.inPoly(P, x, z) || C.inside(x, z) || S.roadAt(C, x, z, null, -2)) continue; const pl = Y.palm && hash(i, j + 5) < Y.palm * 0.6; L.push([Math.floor(h * 9e3), x, gy(x, z) - 0.2, z, pl ? 9 + h * 6 : 7 + hash(j, i) * 7, pl]); } }
     // twice in one mesh, one part of which is drawn: a single lump for the distance (up to buf.mark), then the real crowns
     for (const t of L) { if ((++n & 31) === 0) yield; const [sd, x, y, z, h, pm] = t, D = RJ.cityDetail; if (pm) { D.leaf(buf, sd, x, y + h - 0.5, z, 2.5, 0.75, D.GREENS[Math.floor(hash(sd, 4) * 4)], 5, 0); continue; } const r = hash(sd, 3), c = D.GREENS[Math.floor(hash(sd, 4) * 4)], R = h * (0.27 + r * 0.08); D.leaf(buf, sd, x, y + h * 0.7, z, R * 1.28, h * 0.32, c, 5, 0); }
     buf.mark = buf.k; for (const t of L) { if ((++n & 15) === 0) yield; tree(buf, ...t, true); }
@@ -242,7 +242,7 @@
 
   /* ======================= the material ======================= */
   const GLSL = [
-    "uniform float uNight; uniform float uTime; uniform float uWet; uniform float uFine; uniform float uHand; uniform vec3 uLine; uniform vec3 uLampC; uniform vec3 uTone; uniform vec2 uReal; varying vec4 vS; flat varying vec4 vK; varying vec3 vWP; vec3 sCol; float sRough; vec3 sEmis;",
+    "uniform float uNight; uniform float uTime; uniform float uWet; uniform float uFine; uniform float uHand; uniform vec3 uLine; uniform vec3 uLampC; uniform vec3 uTone; uniform vec3 uRoof; uniform float uLawn; uniform vec2 uReal; varying vec4 vS; flat varying vec4 vK; varying vec3 vWP; vec3 sCol; float sRough; vec3 sEmis;",
     "float qh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }",
     "float qn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(qh(i), qh(i + vec2(1.0, 0.0)), f.x), mix(qh(i + vec2(0.0, 1.0)), qh(i + vec2(1.0)), f.x), f.y); }",
     "float bar(float x, float a, float b, float w){ return clamp((x - a) / w + 0.5, 0.0, 1.0) * clamp((b - x) / w + 0.5, 0.0, 1.0); }",
@@ -283,14 +283,21 @@
     "    else { c = mix(vec3(0.16, 0.31, 0.09), vec3(0.22, 0.39, 0.12), step(0.5, fract(p.x / 11.0))); l = max(l, bar(abs(q.x - h.x), 0.0, w, w) * step(q.y, h.y)); l = max(l, bar(abs(q.y - h.y), 0.0, w, w) * step(q.x, h.x)); l = max(l, bar(q.x, 0.0, w, w)); l = max(l, bar(abs(length(p) - 9.0), 0.0, w, w)); vec2 g = vec2(h.x - q.x, q.y); l = max(l, max(bar(abs(g.x - 16.0), 0.0, w, w) * step(g.y, 20.0), bar(abs(g.y - 20.0), 0.0, w, w) * step(g.x, 16.0))); l = max(l, max(bar(abs(g.x - 5.5), 0.0, w, w) * step(g.y, 9.0), bar(abs(g.y - 9.0), 0.0, w, w) * step(g.x, 5.5))); }",
     "    if (q.x > h.x + 0.1 || q.y > h.y + 0.1) l = 0.0; sCol = mix(c * dirt, vec3(0.85), l * 0.85); sEmis = sCol * uNight * step(120.0, sd) * 0.55; }",
     "  else if (kd < 9.5) sCol = vec3(0.7, 0.6, 0.43) * (0.85 + 0.25 * n0); else if (kd < 11.5) { vec2 g = vec2(x, s) / vec2(0.9, 0.45); g.x += floor(g.y) * 0.5; vec2 f = abs(fract(g) - 0.5); sCol = slab * 1.05 * (0.9 + 0.18 * qh(floor(g) + sd) * fine) * (1.0 - 0.2 * max(step(0.47, f.x), step(0.44, f.y)) * fine); sCol = mix(sCol, slab * 0.6, bar(abs(abs(x) - hw * 0.55), 0.0, 0.2, wx)); sEmis = uLampC * (pools(x, s, hw) * 0.3 + 0.12) * uNight * (0.4 + sCol); }",
-    "  else if (kd > 12.5 && kd < 13.5) { float a = smoothstep(0.44, 0.56, mix(qn(W * 0.03 + 5.0), 0.5, smoothstep(8.0, 30.0, px))); vec2 j = abs(fract(W / 3.6) - 0.5) * 3.6; float jn = (1.0 - smoothstep(0.02, 0.05 + px, 1.8 - max(j.x, j.y))) * (1.0 - smoothstep(0.1, 0.5, px)); sCol = mix(slab * (0.78 + 0.1 * n2) * (1.0 - 0.25 * jn), asph * 1.45, a); float st = smoothstep(0.6, 0.8, qn(W * 0.4 + 11.0)) * fine; sCol *= 1.0 - 0.18 * st; sCol = mix(sCol, vec3(0.13, 0.16, 0.07), smoothstep(0.66, 0.74, qn(W * 0.07 + 31.0)) * 0.7); sEmis = uLampC * 0.05 * uNight * (0.3 + sCol); }",
+    "  else if (kd > 12.5 && kd < 13.5) { vec2 Wp = mix((floor(W / 3.6) + 0.5) * 3.6, W, smoothstep(1.0, 4.0, px)); float a = smoothstep(0.49 - px * 0.02, 0.51 + px * 0.02, mix(qn(Wp * 0.03 + 5.0), 0.5, smoothstep(8.0, 30.0, px))); vec2 j = abs(fract(W / 3.6) - 0.5) * 3.6; float jn = (1.0 - smoothstep(0.02, 0.05 + px, 1.8 - max(j.x, j.y))) * (1.0 - smoothstep(0.1, 0.5, px)); sCol = mix(slab * (0.78 + 0.1 * n2) * (1.0 - 0.25 * jn), asph * 1.45, a); float st = smoothstep(0.6, 0.8, qn(W * 0.4 + 11.0)) * fine; sCol *= 1.0 - 0.18 * st; sCol = mix(sCol, mix(vec3(0.12, 0.17, 0.06), vec3(0.2, 0.25, 0.1), n0) * (0.8 + 0.4 * n2), smoothstep(0.69 - px * 0.02, 0.71 + px * 0.02, qn(Wp * 0.07 + 31.0)) * 0.9); sEmis = uLampC * 0.05 * uNight * (0.3 + sCol); }",
+    // gardens: lawns and beds plot by plot, hedges between them; a pool
+    "  else if (kd > 13.5 && kd < 14.5) { float lots = max(vK.y, 1.0), lw = vS.w * 2.0 / lots, ly = (vS.y + vS.w) / lw, sd2 = step(0.0, vS.x); vec2 id = vec2(sd2 + vK.z, floor(ly)); float h = qh(id + sd), hd = min(abs(vS.x), (0.5 - abs(fract(ly) - 0.5)) * lw), gs = smoothstep(1.0, 5.0, px);",
+    "    vec3 gr = mix(vec3(0.15, 0.22, 0.075), vec3(0.25, 0.3, 0.12), 0.6 * n1 + 0.4 * h) * (0.78 + 0.44 * n0), bed = mix(slab * 0.86, vec3(0.34, 0.27, 0.19) * dirt, step(0.6, fract(h * 7.0))); float ln = mix(qn(W * 0.21 + h * 9.0), 0.5, gs) * 0.6 + 0.4 * fract(h * 13.0); sCol = mix(bed, gr, 1.0 - smoothstep(uLawn - 0.04 - 0.2 * gs, uLawn + 0.04 + 0.2 * gs, ln));",
+    "    sCol = mix(sCol, vec3(0.08, 0.13, 0.05) * (0.7 + 0.6 * n2), (1.0 - smoothstep(0.35 - px, 0.35 + px, hd)) * (1.0 - smoothstep(0.8, 3.0, px)));",
+    // from far off the houses are only these roofs (the real ones stand where they are drawn)
+    "    if (vK.z > 0.5) { float w = lw * (0.6 + 0.12 * fract(h * 5.0)), dp = 10.5, c = vS.z - 4.0 - dp * 0.5; vec2 q = vec2(abs(vS.x) - c, (fract(ly) - 0.5) * lw); float in1 = bar(q.x, -dp * 0.5, dp * 0.5, px) * bar(q.y, -w * 0.5, w * 0.5, px) * step(0.05, h), sh = bar(q.x + 1.5, -dp * 0.5, dp * 0.5, px) * bar(q.y + 1.5, -w * 0.5, w * 0.5, px) * step(0.05, h); sCol = mix(sCol * (1.0 - 0.4 * sh), uRoof * (0.7 + 0.7 * fract(h * 17.0)) * (q.x > 0.0 ? 1.1 : 0.86), in1); sEmis = uLampC * in1 * uNight * step(0.55, fract(h * 23.0)) * 0.1; } }",
+    "  else if (kd > 14.5 && kd < 15.5) { vec2 e = vS.zw - abs(vS.xy); float rim = 1.0 - smoothstep(0.4 - px, 0.4 + px, min(e.x, e.y)); sCol = mix(vec3(0.06, 0.36, 0.44) * (0.85 + 0.3 * qn(W * 1.7 + uTime * 0.4)), vec3(0.7, 0.69, 0.65), rim); sRough = mix(0.08, 0.7, rim); sEmis = vec3(0.05, 0.3, 0.36) * uNight * (1.0 - rim) * 0.7; }",
     "  else { sCol = asph * 1.25; sEmis = uLampC * 0.05 * uNight * (0.4 + sCol); }",
     "  if (uWet > 0.0 && kd != 6.0) { float pud = smoothstep(0.55, 0.68, qn(W * 0.16)) * (kd < 4.5 || kd > 10.5 ? 1.0 : 0.3); sCol *= 1.0 - 0.38 * uWet; sRough = mix(sRough, mix(0.32, 0.05, pud), uWet); sEmis *= 1.0 + 1.1 * uWet * pud; } }"
   ].join("\n");
   S.material = function (id) {
     if (S.mats[id]) return S.mats[id]; const Y = CITY[id] || CITY.nyc, F = RJ.facade.U, v3 = (a) => ({ value: new THREE.Vector3(a[0], a[1], a[2]) });
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6, name: "streets" }); m.extensions = { derivatives: true };
-    m.userData.u = { uNight: F.uNight, uTime: F.uTime, uFine: F.uFine, uWet: RJ.cityKit ? RJ.cityKit.WET : { value: 0 }, uHand: { value: Y.hand }, uLine: v3(Y.line), uLampC: v3(Y.lamp), uTone: v3(Y.tone), uReal: S.real }; m.customProgramCacheKey = () => "rjStreets3";
+    m.userData.u = { uNight: F.uNight, uTime: F.uTime, uFine: F.uFine, uWet: RJ.cityKit ? RJ.cityKit.WET : { value: 0 }, uHand: { value: Y.hand }, uLine: v3(Y.line), uLampC: v3(Y.lamp), uTone: v3(Y.tone), uLawn: { value: Y.lawn }, uRoof: v3(Y.roof), uReal: S.real }; m.customProgramCacheKey = () => "rjStreets5";
     m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, m.userData.u);
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aS; attribute vec4 aK; varying vec4 vS; flat varying vec4 vK; varying vec3 vWP;").replace("#include <project_vertex>", "#include <project_vertex>\nvS = aS; vK = aK; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; if (abs(aK.x - 13.0) < 0.5) gl_Position.z += 4.8e-7 * gl_Position.w;");
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + GLSL).replace("#include <color_fragment>", "#include <color_fragment>\nrjRoad(); diffuseColor.rgb = sCol;").replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = sRough;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += sEmis;");
