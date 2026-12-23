@@ -32,3 +32,28 @@ Medium is equal within the noise of the measurement. On Low, standing right in t
 A complete take-off, 200 s, every frame timed: typical frame 330 → 318, slowest 5 % 478 → 461, longest frame 931 → 742, frames over twice the typical time 7 → 2. No shader had to be prepared during the flight.
 
 **Tested**: take-off and landing in both directions (landing grades GOOD and BUTTER, no damage), the whole scramble (9 phases), sound in quiet times and during the event, everybody standing on solid ground, no errors on three r170 and r128.
+
+## The Coastal Carrier
+
+Code: js/loc-carrier.js (the plain ship of js/carrier.js stays as the far version). Pictures: [before and after](carrier-before-after.jpg).
+
+- Detailed hull with open hangar bays, boats, catwalks, painted deck, island with bridge windows, radars and mast, an escort frigate, parked jets with folded wings, about 80 people in coloured deck jerseys, boats, gulls and dolphins.
+- **Event: Flight operations**. Two jets are led to the starboard catapult, launched, fly a circuit and land on the wires. The port catapult and the landing lane stay free for you.
+- Tested: your own catapult start (75 m/s after 3.4 s) and landings on wires 2 and 3 with return to the catapult, as before; whole event; sound; r170 and r128.
+- Speed, ms per frame before → after (relative only). Medium: catapult 850 → 822, deck 1040 → 1011, final approach 772 → 775. Low: catapult 403 → 333, deck 391 → 330.
+
+## Sandstone, Ironwood and the Hidden Airbase
+
+Code: js/loc-fields.js. Pictures: [before and after](bases-before-after.jpg).
+
+- **Sandstone**: mud-brick fort with market court, sun roofs over the flight line, aircraft graveyard, palms, water tower, tents, horses. Event **Desert supply drop**: a transport drops nine loads on parachutes, crews collect them.
+- **Ironwood**: timber hangars, log lodge with camp fire, fire watch tower, sawmill, water bombers, deer. Event **Forest fire**: fire engines roll out, two bombers drop red retardant, a helicopter empties its bucket.
+- **Hidden Airbase**: three halls under rock with thick doors, camouflage nets, radar domes, guards. Event **Prototype flight**: a round pad opens, the lift brings up a flying wing, it floats, circles the valley and is gone.
+- Runways, taxiways, their lights and the start positions are unchanged. Wild grass no longer grows through the Hidden Airbase's runway and ramp.
+- Tested: take-off and landing from both ends of each runway; people on solid ground; all three events to the end; r170 and r128. **Known, not new:** an 81 m high billboard base stands 400 to 1100 m before Ironwood runway 18, so a flat approach from that side hits it. It did so before this work as well.
+
+| ms per frame before → after (relative only) | Medium | Low |
+|---|---|---|
+| Sandstone runway / ramp | 1008 → 973 / 886 → 846 | 447 → 447 / 318 → 273 |
+| Ironwood runway / ramp | 923 → 895 / 722 → 740 | 424 → 420 / 307 → 258 |
+| Hidden runway / ramp | 1226 → 1102 / 1053 → 865 | 494 → 496 / 372 → 301 |

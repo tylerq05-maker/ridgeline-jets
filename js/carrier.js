@@ -37,7 +37,7 @@
     // catapult tracks and the bow number
     for (const ct of K.CATS) { line(ct.x, ct.z, ct.x, -160, "#2a2c2e", 4); line(ct.x, ct.z, ct.x, -160, "#ffd34d", 1, [4, 8]); }
     line(4, 20, 4, -160, "#e8e2c8", 1.5, [10, 12]);
-    g.save(); g.translate(X(0), Z(-140)); g.fillStyle = "#e9e9e2"; g.font = "bold 46px sans-serif"; g.textAlign = "center"; g.scale(1, 1.6); g.fillText("77", 0, 0); g.restore();
+    g.save(); g.translate(X(0), Z(-140)); g.fillStyle = "#e9e9e2"; g.font = "bold 46px sans-serif"; g.textAlign = "center"; g.scale(1, 1.6); g.fillText("84", 0, 0); g.restore();
     // elevator outlines on the starboard side
     g.strokeStyle = "rgba(230,200,60,0.6)"; g.lineWidth = 1.5;
     for (const z0 of [-80, -30, 70]) g.strokeRect(X(23), Z(z0), 14 * sx, 22 * sz);
@@ -98,7 +98,7 @@
     box(1.4, 16, 1.4, 0, 33, -2, dark); box(6, 0.6, 0.6, 0, 37, -2, dark);
     K.radar = box(7, 2.2, 0.5, 0, 41.5, -2, dark);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1.6, 12, 8), new THREE.MeshStandardMaterial({ color: 0xd8d8d2, roughness: 0.5 })); dome.position.set(0, 30, 6); isl.add(dome);
-    const num = document.createElement("canvas"); num.width = 128; num.height = 64; const ng = num.getContext("2d"); ng.fillStyle = "#e8e8e2"; ng.font = "bold 52px sans-serif"; ng.textAlign = "center"; ng.fillText("77", 64, 52);
+    const num = document.createElement("canvas"); num.width = 128; num.height = 64; const ng = num.getContext("2d"); ng.fillStyle = "#e8e8e2"; ng.font = "bold 52px sans-serif"; ng.textAlign = "center"; ng.fillText("84", 64, 52);
     const nm = new THREE.Mesh(new THREE.PlaneGeometry(8, 4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(num), transparent: true })); nm.position.set(-5.1, 16, 8); nm.rotation.y = -Math.PI / 2; isl.add(nm);
     // arresting wires
     const dx = -Math.sin(K.ANG), dz = -Math.cos(K.ANG), px = -dz, pz = dx;
@@ -134,6 +134,8 @@
         grp.add(m);
       } catch (e) { console.warn(e); }
     });
+    // the plain ship is the far version: js/loc-carrier.js hides it while the detailed one is shown. Lights and landing aid stay
+    const old = new THREE.Group(); for (const c of grp.children.slice()) if (c !== li && c !== ols) old.add(c); grp.add(old); K.old = old;
     grp.updateMatrixWorld(true);
     K.group = grp; K.site = site;
     return grp;
@@ -191,7 +193,7 @@
     if (!K.group) return;
     K.radar.rotation.y += dt * 2.4;
     const W = RJ.world, night = RJ.clamp(1 - RJ.smooth(-3, 10, W.sunElev), 0, 1);
-    K.lightM.color.setRGB(2.4, 2.2, 1.6).multiplyScalar(0.15 + night * 0.9);
+    K.lightM.color.setRGB(2.4, 2.2, 1.6).multiplyScalar(0.15 + night * 0.9); if (night < 0.05) K.lightM.color.setRGB(0.62, 0.62, 0.58); // plain white lamp housings by day
     // meatball: ball rides above the datum when high, below when low
     let err = 0;
     if (player && player.alive) {

@@ -46,10 +46,10 @@ Notes on the four locations:
 | Location | Look | Life | Event | Sound | Speed |
 |---|---|---|---|---|---|
 | Home airbase (js/loc-airbase.js, js/airfield-kit.js; docs/transform/airbases) | [x] | [x] | [x] | [x] | [x] |
-| The Hidden Airbase | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Sandstone Air Base | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Ironwood Air Base | [ ] | [ ] | [ ] | [ ] | [ ] |
-| The Coastal Carrier | [ ] | [ ] | [ ] | [ ] | [ ] |
+| The Hidden Airbase (js/loc-fields.js) | [x] | [x] | [x] | [ ] | [x] |
+| Sandstone Air Base (js/loc-fields.js) | [x] | [x] | [x] | [ ] | [x] |
+| Ironwood Air Base (js/loc-fields.js) | [x] | [x] | [x] | [ ] | [x] |
+| The Coastal Carrier (js/loc-carrier.js) | [x] | [x] | [x] | [x] | [x] |
 | City airports (Dubai, Chicago, Hong Kong, Rio and the living-world ones) | [ ] | [ ] | [ ] | [ ] | [ ] |
 | Lukla Mountain Strip | [ ] | [ ] | [ ] | [ ] | [ ] |
 | Gull Cay Reef Strip | [ ] | [ ] | [ ] | [ ] | [ ] |
