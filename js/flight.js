@@ -10,7 +10,7 @@
   const V3 = RJ.V3, DEG = RJ.DEG;
   const AX = V3(1, 0, 0), AY = V3(0, 1, 0), AZ = V3(0, 0, 1), UP = V3(0, 1, 0);
   const WXA = {};
-  const tq = new THREE.Quaternion(), tq2 = new THREE.Quaternion();
+  const fallE = new THREE.Euler(), tq = new THREE.Quaternion(), tq2 = new THREE.Quaternion();
   const tv = V3(), tv2 = V3(), tv3 = V3();
 
   let uid = 1;
@@ -492,9 +492,9 @@
       this.stats.dmgTaken += amount;
       if (attacker && attacker !== this) { this.lastHitBy = attacker; this.lastHitAt = this.time; attacker.stats.dmgDealt += amount; }
       RJ.emit("damage", { ac: this, amount, attacker, kind });
-      // the hit itself: a shower of sparks and a puff of torn skin where the rounds or the warhead struck
-      if (amount > 0 && RJ.fx && RJ.fx.spark && this.mesh && this.mesh.visible && !this.lodFar) {
-        const n = Math.min(14, 4 + Math.round(amount / 4)), r = this.radius * 0.5;
+      // the hit itself: a shower of sparks and a puff of torn skin where the warhead struck (rounds: combat.js, at the very point)
+      if (amount > 0 && kind !== "gun" && RJ.fx && RJ.fx.spark && this.mesh && this.mesh.visible && !this.lodFar) {
+        const n = Math.min(8, 3 + Math.round(amount / 8)), r = this.radius * 0.5;
         for (let i = 0; i < n; i++) RJ.fx.spark(tv.set(this.pos.x + RJ.rand(-r, r), this.pos.y + RJ.rand(-r * 0.4, r * 0.4), this.pos.z + RJ.rand(-r, r)), tv2.copy(this.vel).multiplyScalar(0.8));
         RJ.fx.smoke(this.pos, tv2.copy(this.vel).multiplyScalar(0.3), 1.5 + this.radius * 0.1, 0.25, 1.2, 0.5);
       }
@@ -523,8 +523,7 @@
       this.mesh.visible = false;
       const s = 1.4 + this.radius / 10;
       RJ.fx.explosion(this.pos, s, null);
-      if (cause === "water" || this.pos.y < 3) { RJ.fx.splash(this.pos, s * 0.8); RJ.emit("splash", { pos: this.pos.clone() }); }
-      else RJ.fx.dust(this.pos, s * 0.8);
+      if (cause === "water" || this.pos.y < 3) RJ.emit("splash", { pos: this.pos.clone() }); // earth or water thrown up: fx.groundBlast, from the blast itself
       RJ.emit("explosion", { pos: this.pos.clone(), big: 1.4 });
     }
 
@@ -533,14 +532,13 @@
       this.vel.y -= RJ.G0 * dt;
       this.vel.multiplyScalar(Math.pow(0.92, dt));
       this.pos.addScaledVector(this.vel, dt);
-      this.q.multiply(tq.setFromEuler(new THREE.Euler(this.spin.x * dt, this.spin.y * dt, this.spin.z * dt)));
+      this.q.multiply(tq.setFromEuler(fallE.set(this.spin.x * dt, this.spin.y * dt, this.spin.z * dt)));
+      // the fire and smoke are fx.js's (tickWreck); wrecks it is not drawing (far crowds) still get a little
       this.fxT += dt;
-      if (this.fxT > 0.03) {
+      if (this.fxT > 0.06 && !(RJ.fx.time - this._dmgFx < 0.3)) {
         this.fxT = 0;
-        RJ.fx.fire(this.pos, this.vel.clone().multiplyScalar(0.2), 5 + this.radius * 0.3);
-        RJ.fx.smoke(this.pos, this.vel.clone().multiplyScalar(0.1), (4 + this.radius * 0.3) * (0.7 + Math.random() * 0.6), 0.14, 6, 0.42);
-        // burning fuel streaming off the wreck
-        if (this.fallT < 6) RJ.fx.fireP.spawn(this.pos.x, this.pos.y, this.pos.z, this.vel.x * 0.55, this.vel.y * 0.55 + 3, this.vel.z * 0.55, 0.5 + Math.random() * 0.4, 3 + this.radius * 0.2, 9 + this.radius * 0.5, 1, 0.5, 0.15, 0.85, 3, 1.2);
+        RJ.fx.fire(this.pos, tv2.copy(this.vel).multiplyScalar(0.4), 3 + this.radius * 0.2);
+        RJ.fx.smoke(this.pos, tv2.copy(this.vel).multiplyScalar(0.1), (4 + this.radius * 0.3) * (0.7 + Math.random() * 0.6), 0.14, 6, 0.42);
       }
       const gnd = RJ.world.ground(this.pos.x, this.pos.z);
       if (this.pos.y < gnd + 1 || this.fallT > 14) { this.pos.y = Math.max(this.pos.y, gnd); this.finalBlast(gnd <= 0.5 ? "water" : "terrain"); }
@@ -688,7 +686,7 @@
       // battle damage, in stages: a thin grey haze, then a fuel leak streaming off one wing, then black smoke and a
       // flickering engine fire with sparks. Which engine and wing is hit is fixed per aircraft so the trail stays put.
       const hpF = this.hp / this.maxHp;
-      if (hpF < 0.8 && this.alive) {
+      if (hpF < 0.8 && this.alive && !(RJ.fx.time - this._dmgFx < 0.3)) { // fx.js (tickDamage) draws it for jets near the camera
         const dmg = 1 - hpF, side = (this.uid || 0) % 2;
         const n = vis.nozzles[side % Math.max(1, vis.nozzles.length)] || V3(0, 0, 4);
         const p = m.localToWorld(tv.copy(n));

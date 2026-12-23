@@ -870,10 +870,16 @@
   }
   const distGain = (d) => 1 / (1 + d / 350);
 
+  /** A blast, heard when its sound gets here (340 m/s). Close by: a hard crack, a chest thump and debris pattering
+   * down; far off the air has eaten the crack and only a dull roll is left. */
   AU.explosion = (dist = 0, big = 1) => {
-    const g = distGain(dist) * big, delay = Math.min(2.5, dist / 340);
-    burst({ brown: true, f0: 1200, f1: 60, dur: 1.6 * Math.sqrt(big), gain: Math.min(1.2, 0.9 * g), delay });
+    const g = distGain(dist) * big, delay = Math.min(2.5, dist / 340), near = RJ.clamp(1 - dist / 900, 0, 1);
+    burst({ brown: true, f0: 350 + 1100 * near, f1: 55, dur: 1.7 * Math.sqrt(big) + (1 - near) * 0.5, gain: Math.min(1.2, 0.9 * g), delay, attack: near > 0.2 ? 0.005 : 0.04 });
     thump(70, 0.9, Math.min(0.9, 0.7 * g), delay);
+    if (near > 0.1) {
+      burst({ f0: 5200, f1: 900, dur: 0.11, gain: Math.min(0.5, 0.4 * g * near), delay, attack: 0.001 });
+      burst({ f0: 2600, f1: 1500, dur: 0.8, gain: 0.09 * g * near, delay: delay + 0.25, attack: 0.15, type: "bandpass", q: 1.5 });
+    }
   };
   AU.missileLaunch = () => {
     // release clunk, then the motor's crack and a roar that tears away into the distance
@@ -906,7 +912,13 @@
   };
   AU.flare = () => { burst({ f0: 2500, f1: 800, dur: 0.25, gain: 0.25, type: "bandpass", q: 1 }); };
   AU.hit = () => { burst({ f0: 2200, dur: 0.12, gain: 0.35, type: "bandpass", q: 3 }); thump(140, 0.15, 0.3); };
-  AU.hitMarker = () => { burst({ f0: 4200, dur: 0.05, gain: 0.12, type: "bandpass", q: 6, bus: AU.uiBus }); };
+  let hitT = -1;
+  AU.hitMarker = () => { // a crisp tick; a long burst ticks at most 14 times a second
+    if (!AU.ctx || (AU.ctx.currentTime - hitT < 0.07 && AU.ctx.currentTime >= hitT)) return; hitT = AU.ctx.currentTime;
+    burst({ f0: 4200, dur: 0.05, gain: 0.12, type: "bandpass", q: 6, bus: AU.uiBus });
+  };
+  /** Your kill: two short, lower notes after the last tick. */
+  AU.killMarker = () => { burst({ f0: 2100, dur: 0.07, gain: 0.2, type: "bandpass", q: 7, bus: AU.uiBus }); burst({ f0: 1250, dur: 0.13, gain: 0.24, type: "bandpass", q: 7, bus: AU.uiBus, delay: 0.085 }); };
   /** The boom as an observer hears it when the Mach cone passes: an N-wave (two pressure jumps a fraction of a
    *  second apart, the gap growing with aircraft length and distance), its ground reflection, sub-bass, and the
    *  rumble rolling back off the terrain. Distance takes the high end (air absorption) and the level (~r^-3/4). */

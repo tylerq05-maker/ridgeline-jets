@@ -155,13 +155,7 @@
   WK.panel = function (ac) {
     if (!ac || !ac.mesh || ac.lodFar || WK.parts.length > 10) return;
     if (!RJ.camera || ac.pos.distanceTo(RJ.camera.position) > 1500) return;
-    const col = (ac.spec.colors && ac.spec.colors.body) || 0x888888;
-    const s = Math.max(0.6, ac.vis.dims.span * 0.07);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(s * 1.6, 0.05, s), new THREE.MeshStandardMaterial({ color: col, roughness: 0.55, metalness: 0.35 }));
-    mesh.position.copy(ac.pos).addScaledVector(ac.up, 0.8);
-    RJ.scene.add(mesh);
-    WK.parts.push({ obj: mesh, vel: ac.vel.clone().multiplyScalar(0.7).addScaledVector(ac.up, RJ.rand(6, 14)).addScaledVector(ac.right, R(12)), spin: V3(R(9), R(9), R(9)),
-      life: 9, fxT: 0, kind: "panel", size: s, smoke: 0, geo: true });
+    if (RJ.missileFx && RJ.missileFx.debris) RJ.missileFx.debris(tv.copy(ac.pos).addScaledVector(ac.up, 0.8), tv2.copy(ac.vel).multiplyScalar(1.4), 1, false, ac); // from the shared pool
   };
 
   WK.update = function (dt) {

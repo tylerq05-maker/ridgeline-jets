@@ -163,19 +163,29 @@
     if ((ac._smk = (ac._smk || 0) + 1) % 2 === 0) fx.smokeP.spawn(p.x, p.y, p.z, v.x * 0.92 + (Math.random() - 0.5) * 3, v.y * 0.92 + (Math.random() - 0.5) * 3, v.z * 0.92 + (Math.random() - 0.5) * 3, 0.7 + Math.random() * 0.5, 0.8 * big, 4.5 * big, 0.72, 0.72, 0.74, 0.32, 0, 2.5);
     if ((ac.isPlayer || d < 400) && fx.lightLevel < 0.75) { fx.light.position.copy(p); fx.light.color.setHex(0xffc27a); fx.lightLevel = 0.55 + Math.random() * 0.25; }
   }
-  /* Impacts. On a jet: a white flash, a spray of sparks that fall, flecks of skin and a puff of dark smoke.
+  /* Impacts. On a jet: a small white pop on the skin where the round struck, sparks glancing off along the bullet's path,
+   * now and then a scrap of panel, and a puff of torn paint and soot. A miss shows none of this: the tracer flies on.
    * On the ground: a dust kick with dirt thrown up; on water: a white splash column. Capped per frame. */
   let fxBudget = 0;
-  function hitFx(p, vel) {
-    const fx = RJ.fx, cam = RJ.camera;
-    if (fxBudget <= 0 || (cam && cam.position.distanceToSquared(p) > 9e6)) { fx.spark(p, vel); return; }
-    fxBudget--;
-    fx.fireP.spawn(p.x, p.y, p.z, vel.x, vel.y, vel.z, 0.07, 2.2, 5.5, 1, 0.95, 0.8, 1, 0, 0);
-    fx.fireP.spawn(p.x, p.y, p.z, vel.x, vel.y, vel.z, 0.14, 1.2, 3, 1, 0.6, 0.25, 0.8, 0, 0);
-    for (let i = 0; i < 9; i++) fx.fireP.spawn(p.x, p.y, p.z, vel.x + (Math.random() - 0.5) * 90, vel.y + (Math.random() - 0.5) * 90, vel.z + (Math.random() - 0.5) * 90, 0.25 + Math.random() * 0.35, 0.45, 0.15, 1, 0.8 + Math.random() * 0.2, 0.45, 1, -9.8, 1.2);
-    for (let i = 0; i < 3; i++) fx.smokeP.spawn(p.x, p.y, p.z, vel.x * 0.9 + (Math.random() - 0.5) * 30, vel.y * 0.9 + (Math.random() - 0.5) * 30, vel.z * 0.9 + (Math.random() - 0.5) * 30, 0.5 + Math.random() * 0.4, 0.25, 0.4, 0.18, 0.18, 0.2, 0.9, -9.8, 1.5); // skin flecks
-    fx.smokeP.spawn(p.x, p.y, p.z, vel.x * 0.85, vel.y * 0.85, vel.z * 0.85, 1.1, 1.0, 5, 0.22, 0.21, 0.2, 0.55, 0, 2.2);
-    if (cam && cam.position.distanceToSquared(p) < 1.44e6 && fx.lightLevel < 0.6) { fx.light.position.copy(p); fx.light.color.setHex(0xffd090); fx.lightLevel = 0.6; }
+  const _hk = V3(), _hd = V3();
+  function hitFx(p, ac, dir) {
+    const fx = RJ.fx, cam = RJ.camera, vel = ac.vel;
+    if (RJ.missileFx && RJ.missileFx.skinPoint) p = RJ.missileFx.skinPoint(ac, p, _hk);
+    const d2 = cam ? cam.position.distanceToSquared(p) : 0;
+    if (fxBudget <= 0 || d2 > 9e6) { fx.spark(p, vel); return; }
+    fxBudget -= 2;
+    // rounds arrive far faster than the eye can count: every other one pops, one in four smokes, all of them spark
+    const n = (ac._hitN = (ac._hitN || 0) + 1), full = n % 2 === 1;
+    const v = _hd.copy(dir).normalize();
+    fx.sparks(p, full ? 7 : 4, vel.x * 0.95, vel.y * 0.95, vel.z * 0.95, 95, v, 0.95, 0.36, 0.3);
+    if (!full) return;
+    fx.fireP.spawn(p.x, p.y, p.z, vel.x, vel.y, vel.z, 0.075, 1.8, 4.8, 1, 0.95, 0.8, 1, 0, 0);
+    fx.fireP.spawn(p.x, p.y, p.z, vel.x, vel.y, vel.z, 0.17, 1.5, 2.6, 1, 0.55, 0.2, 0.9, 0, 0);
+    if (n % 4 !== 1) return;
+    const g = 0.2 + Math.random() * 0.2;
+    fx.smokeP.spawn(p.x, p.y, p.z, vel.x * 0.82, vel.y * 0.82, vel.z * 0.82, 0.7 + Math.random() * 0.4, 0.9, 3.8, g, g * 0.97, g * 0.92, 0.6, 0, 2.2);
+    if (d2 < 1.5e6 && n % 12 === 1 && !ac.beastPart && RJ.missileFx && RJ.missileFx.debris) RJ.missileFx.debris(p, vel, 1, false, ac);
+    if (d2 < 1.44e6 && fx.lightLevel < 0.45) { fx.light.position.copy(p); fx.light.color.setHex(0xffd090); fx.lightLevel = 0.45; }
   }
   function groundFx(p) {
     const fx = RJ.fx, cam = RJ.camera;
@@ -265,7 +275,7 @@
           b.life = 0;
           if (!(b.owner && b.owner.remote)) ac.damage(b.dmg, b.owner, "gun"); // a remote shooter's game scores its own hits
           if (b.owner) { b.owner.stats.hits++; if (b.owner.isPlayer) RJ.emit("hitmarker", ac); }
-          hitFx(tv.set(p0x + sx * t, p0y + sy * t, p0z + sz * t), ac.vel);
+          hitFx(tv.set(p0x + sx * t, p0y + sy * t, p0z + sz * t), ac, b.v);
           break;
         }
       }

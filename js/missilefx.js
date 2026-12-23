@@ -143,6 +143,16 @@
     const rg = new THREE.BufferGeometry();
     for (const [k, n] of [["position", 3], ["born", 1], ["side", 1], ["life", 1], ["alpha0", 1]]) rg.setAttribute(k, new THREE.BufferAttribute(new Float32Array(3 * n), n));
     g.add(new THREE.Mesh(rg, ribbonMaterial()));
+    // everything a first hit, kill or crash draws: burning wreck trail, contrail, fireball, shock ring, debris, scorch mark
+    g.add(new THREE.Mesh(rg, wreckMaterial())); g.add(new THREE.Mesh(rg, contrailMaterial()));
+    for (let i = RIB_FREE.length; i < 12; i++) RIB_FREE.push(makeRibbon());
+    const far = V3(0, -60000, 0);
+    for (let i = BALLS.length; i < BALL_MAX; i++) { for (const x of BALLS) x.k = 0; MF.fireball(far, 0.01, 1, null); }
+    for (const x of BALLS) { x.k = 1; x.m.visible = false; } g.add(new THREE.Mesh(ballGeo, BALLS[0].m.material));
+    for (let i = RINGS.length; i < 5; i++) { for (const x of RINGS) x.k = 0; MF.shockRing(far, 0.01); }
+    for (const x of RINGS) { x.k = 1; x.s.visible = false; } g.add(new THREE.Sprite(RINGS[0].s.material));
+    debrisPool(); for (const m of DK) { const im = new THREE.InstancedMesh(m.geometry, m.material, 1); im.setColorAt(0, _dc.set(0x888888)); im.setMatrixAt(0, _dm.makeTranslation(0, 0, 0)); g.add(im); }
+    if (RJ.fx.warmMesh) g.add(RJ.fx.warmMesh());
     flarePool();
     const v = FPOOL[0]; for (const k of ["ball", "bloom", "core"]) { const s = new THREE.Sprite(v[k].material); g.add(s); }
     g.traverse((o) => { o.layers.set(RJ.LATE); o.frustumCulled = false; });
@@ -224,9 +234,9 @@
         "#endif",
         "#elif defined(WRECK)",
         "  col = col * 0.3 + vec3(0.025, 0.022, 0.02);",                         // oily black smoke pouring off a burning wreck
-        "  float heat = exp(-vAge * 1.7);",
-        "  vec3 fire = mix(vec3(0.9, 0.28, 0.05), vec3(1.7, 1.0, 0.45), exp(-vAge * 5.0)) * 2.2;",
-        "  col = mix(col, fire, heat * 0.92 * edge); alpha = max(alpha, heat * edge * 0.9);",
+        "  float heat = exp(-vAge * 5.0);",
+        "  vec3 fire = mix(vec3(0.9, 0.28, 0.05), vec3(1.7, 1.0, 0.45), exp(-vAge * 9.0)) * 1.5;",
+        "  col = mix(col, fire, heat * 0.92 * edge); alpha = max(alpha, heat * edge * 0.7);",
         "#else",
         "  float heat = exp(-vAge * 9.0);",                                      // white-hot exhaust right behind the motor
         "  col = mix(col, hot * 3.2, heat * 0.85); alpha = max(alpha, heat * edge * 0.95 * vA0 * 1.6);",
@@ -253,24 +263,30 @@
     if (!tintMats[hex]) { const b = ribbonMaterial(); tintMats[hex] = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: Object.assign({}, b.uniforms, { tint: { value: new THREE.Color(hex) } }), vertexShader: b.vertexShader, fragmentShader: b.fragmentShader, defines: { CONTRAIL: 1, TINT: 1 } }); }
     return tintMats[hex];
   }
-  function newRibbon(T, contrail, tint, mat) {
+  const RIB_FREE = [], PT_FREE = []; // finished ribbons and trail points wait here to be used again
+  let ribIdx = null;
+  function makeRibbon() {
     const g = new THREE.BufferGeometry(), N = RIB_N * 2;
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
-    g.setAttribute("born", new THREE.BufferAttribute(new Float32Array(N), 1));
-    g.setAttribute("side", new THREE.BufferAttribute(new Float32Array(N), 1));
-    g.setAttribute("life", new THREE.BufferAttribute(new Float32Array(N), 1));
-    g.setAttribute("alpha0", new THREE.BufferAttribute(new Float32Array(N), 1));
-    const idx = [];
-    for (let i = 0; i < RIB_N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    g.setIndex(idx);
+    for (const [k, n] of [["position", 3], ["born", 1], ["side", 1], ["life", 1], ["alpha0", 1]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(N * n), n));
+    if (!ribIdx) { const idx = new Uint16Array((RIB_N - 1) * 6); for (let i = 0; i < RIB_N - 1; i++) { const a = i * 2; idx.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], i * 6); } ribIdx = new THREE.BufferAttribute(idx, 1); }
+    g.setIndex(ribIdx); // the same for every ribbon
     for (let i = 0; i < N; i++) g.attributes.side.array[i] = i % 2 ? 1 : -1;
-    const mesh = new THREE.Mesh(g, mat || (tint != null ? tintMaterial(tint) : contrail ? contrailMaterial() : ribbonMaterial()));
-    mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.layers.set(RJ.LATE);
+    const mesh = new THREE.Mesh(g, ribbonMaterial());
+    mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.layers.set(RJ.LATE); mesh.visible = false;
     RJ.scene.add(mesh);
-    const r = { mesh, g, pts: [], T, dead: false, contrail: !!contrail };
+    return { mesh, g, pts: [], T: null, dead: false, contrail: false };
+  }
+  function newRibbon(T, contrail, tint, mat) {
+    const r = RIB_FREE.pop() || makeRibbon();
+    r.mesh.material = mat || (tint != null ? tintMaterial(tint) : contrail ? contrailMaterial() : ribbonMaterial());
+    r.mesh.visible = true; r.g.setDrawRange(0, 0); r.T = T; r.dead = false; r.contrail = !!contrail; r._f = 0;
     if (contrail) MF.nCon = (MF.nCon || 0) + 1;
     RIBBONS.push(r);
     return r;
+  }
+  function freeRibbon(r) {
+    while (r.pts.length) PT_FREE.push(r.pts.pop());
+    if (RIB_FREE.length < 40) { r.mesh.visible = false; RIB_FREE.push(r); } else { RJ.scene.remove(r.mesh); r.g.dispose(); }
   }
   const _d = V3(), _s = V3(), _c = V3();
   function drawRibbon(r, now, cam) {
@@ -309,8 +325,8 @@
     for (let i = RIBBONS.length - 1; i >= 0; i--) {
       const r = RIBBONS[i];
       // drop points that have fully faded; free the ribbon once its missile is gone and the smoke has cleared
-      while (r.pts.length && now - r.pts[r.pts.length - 1].t > r.T.trail.life * r.pts[r.pts.length - 1].l) r.pts.pop();
-      if (r.dead && !r.pts.length) { RJ.scene.remove(r.mesh); r.g.dispose(); RIBBONS.splice(i, 1); if (r.contrail) MF.nCon--; continue; }
+      while (r.pts.length && now - r.pts[r.pts.length - 1].t > r.T.trail.life * r.pts[r.pts.length - 1].l) PT_FREE.push(r.pts.pop());
+      if (r.dead && !r.pts.length) { freeRibbon(r); RIBBONS.splice(i, 1); if (r.contrail) MF.nCon--; continue; }
       const h = r.pts[0];
       if (h && (r._f = (r._f || 0) + 1) % 3 && RJ.camera.position.distanceToSquared(tv.set(h.x, h.y, h.z)) > 9e6) continue; // far: refresh every 3rd frame
       drawRibbon(r, now, RJ.camera.position);
@@ -318,8 +334,10 @@
   };
   function ribbonPush(r, p, wind, w) {
     const now = RJ.fx.time || 0;
-    r.pts.unshift({ x: p.x, y: p.y, z: p.z, t: now, wx: wind.x + R(0.8), wy: wind.y + R(0.4), wz: wind.z + R(0.8), w: w * (0.85 + Math.random() * 0.3), l: 0.85 + Math.random() * 0.3 });
-    if (r.pts.length > RIB_N) r.pts.length = RIB_N;
+    const q = PT_FREE.pop() || {};
+    q.x = p.x; q.y = p.y; q.z = p.z; q.t = now; q.wx = wind.x + R(0.8); q.wy = wind.y + R(0.4); q.wz = wind.z + R(0.8); q.w = w * (0.85 + Math.random() * 0.3); q.l = 0.85 + Math.random() * 0.3;
+    r.pts.unshift(q);
+    while (r.pts.length > RIB_N) PT_FREE.push(r.pts.pop());
   }
   MF.release = function (msl) { if (msl.rib) { msl.rib.dead = true; msl.rib = null; } if (msl.mesh) RJ.scene.remove(msl.mesh); };
 
@@ -374,7 +392,7 @@
         if (T.ion && Math.random() < 0.9) { const a = msl.t * 30 + n; fx.fireP.spawn(p.x + Math.cos(a) * 0.9, p.y + Math.sin(a) * 0.9, p.z, R(2), R(2), R(2), 0.6 + Math.random() * 0.4, 1.4, 0.3, T.ion[0], T.ion[1], T.ion[2], 1, 0, 0.5); }
       }
       if (r && r.pts.length) { const h = r.pts[0]; h.x = tail.x; h.y = tail.y; h.z = tail.z; h.t = RJ.fx.time || 0; }
-      msl.prevTail = tail.clone();
+      if (msl.prevTail) msl.prevTail.copy(tail); else msl.prevTail = tail.clone();
       // glowing exhaust right behind the nozzle
       const hot = T.ion || [1, 0.62, 0.28];
       fx.fireP.spawn(tail.x, tail.y, tail.z, msl.vel.x * 0.7 + R(4), msl.vel.y * 0.7 + R(4), msl.vel.z * 0.7 + R(4), 0.07 + Math.random() * 0.06, 1.6 * T.boom, 3.5 * T.boom, hot[0], hot[1], hot[2], 0.9, 0, 0.8);
@@ -392,9 +410,10 @@
   function ownedTrail(ac, key, p, T, tint, mat) {
     let r = ac[key];
     if (!p) { if (r) { r.dead = true; ac[key] = null; } return; }
-    if (!r) { r = ac[key] = newRibbon(T, true, tint, mat); ribbonPush(r, p, CWIND, 1); ribbonPush(r, p, CWIND, 1); }
+    if (!r && T === WRECK_T && RIBBONS.length > 44) return; // a mass of wrecks: the smoke puffs alone will do
+    if (!r) { r = ac[key] = newRibbon(T, true, tint, mat); r.n = 0; ribbonPush(r, p, CWIND, 0.02); ribbonPush(r, p, CWIND, 0.05); }
     const h = r.pts[0], q = r.pts[1];
-    if (q && (p.x - q.x) ** 2 + (p.y - q.y) ** 2 + (p.z - q.z) ** 2 > T.trail.step ** 2) ribbonPush(r, p, CWIND, 1); // fix the old head, start a new one
+    if (q && (p.x - q.x) ** 2 + (p.y - q.y) ** 2 + (p.z - q.z) ** 2 > T.trail.step ** 2) ribbonPush(r, p, CWIND, Math.min(1, 0.1 + ++r.n * 0.08)); // fix the old head, start a new one; the first few widen from a point
     else if (h) { h.x = p.x; h.y = p.y; h.z = p.z; h.t = RJ.fx.time || 0; }
   }
   MF.contrail = (ac, p) => ownedTrail(ac, "_crib", p, CON_T);
@@ -405,106 +424,145 @@
   MF.smoke = (ac, p, tint) => ownedTrail(ac, "_srib", p, SMOKE_T, tint);
 
   /* ---------------- impact ---------------- */
-  MF.impact = function (msl, hit) {
-    const T = TYPES[msl.type] || TYPES.radar, s = T.boom * (hit ? 1.25 : 0.9), vel = hit ? hit.vel : msl.vel.clone().multiplyScalar(0.2);
-    MF.explosion(msl.pos, s, vel, T);
-    const cam = RJ.camera, near = !cam || cam.position.distanceTo(msl.pos) < 7000;
-    if (!near) return;
-    // a real 3D fireball and a pressure shell even when the target survives; torn panels fly off it
-    MF.fireball(msl.pos, 6.5 * s, 0.9, vel, 1.1, hit || null);
-    MF.shockRing(msl.pos, 16 * s);
-    if (hit) MF.debris(msl.pos, hit.vel, 3 + Math.round(s * 2), true);
+  const _dir = V3(), _rel = V3(), _hp = V3(), _ax = V3(), _bx = V3();
+  /** The nearest point on a jet's own skin to p: rounds and warheads are scored against a sphere around the jet, but the
+   * sparks belong on the metal. A box for the fuselage and a flat slab for the wings, in the airframe's own space. */
+  MF.skinPoint = function (ac, p, out) {
+    const d = ac.vis && ac.vis.dims, m = ac.mesh;
+    if (!d || !m || ac.beastPart || ac.lodFar) return out.copy(p);
+    m.worldToLocal(out.copy(p));
+    const tip = ac.vis.tips && ac.vis.tips[0], hs = tip ? Math.abs(tip.x) : d.span * 0.5, tz = tip ? tip.z : d.len * 0.1, body = d.len * 0.05;
+    out.x = RJ.clamp(out.x, -hs * 0.85, hs * 0.85);
+    const k = RJ.clamp((Math.abs(out.x) - body) / Math.max(1, hs - body), 0, 1); // 0 at the fuselage, 1 at the wing tip
+    if (k > 0) { const c = d.len * (0.2 - 0.14 * k); out.z = RJ.clamp(out.z, tz * k - c, tz * k + d.len * 0.14); } else out.z = RJ.clamp(out.z, -d.len * 0.42, d.len * 0.42);
+    out.y = RJ.clamp(out.y, k > 0 ? -0.15 : -0.7, k > 0 ? 0.3 : 0.9);
+    return m.localToWorld(out);
   };
-  /** Layered blast: white flash → expanding fireball → sparks and flaming debris → dark rolling smoke, plus a
-   * shockwave (refraction ring + bright shell), a light that lights nearby aircraft and terrain, and camera shake. */
-  MF.explosion = function (p, s, vel, T) {
-    const fx = RJ.fx, vx = vel ? vel.x * 0.3 : 0, vy = vel ? vel.y * 0.3 : 0, vz = vel ? vel.z * 0.3 : 0;
-    const tint = T && T.ion ? T.ion : null;
-    // 1 flash: a few huge, very short-lived white-hot particles
-    for (let i = 0; i < 4; i++) fx.fireP.spawn(p.x, p.y, p.z, vx, vy, vz, 0.09 + i * 0.03, 14 * s, 46 * s, 1, 0.97, tint ? 1 : 0.9, 1, 0, 0);
-    // 2 fireball: hot core, then orange billows that rise
-    for (let i = 0; i < 22 * Math.sqrt(s); i++) { const v = tv.set(R(1), R(1), R(1)).normalize().multiplyScalar(6 + Math.random() * 18 * s); fx.fireP.spawn(p.x + R(2 * s), p.y + R(2 * s), p.z + R(2 * s), vx + v.x, vy + v.y + 3, vz + v.z, 0.35 + Math.random() * 0.5, 5 * s, 22 * s, 1, tint ? tint[1] : 0.9, tint ? tint[2] : 0.6, 1, 4, 2.5); }
-    for (let i = 0; i < 26 * Math.sqrt(s); i++) { const v = tv.set(R(1), R(1), R(1)).normalize().multiplyScalar(4 + Math.random() * 12 * s); fx.fireP.spawn(p.x + R(4 * s), p.y + R(4 * s), p.z + R(4 * s), vx + v.x, vy + v.y + 5, vz + v.z, 0.7 + Math.random() * 1.0, 7 * s, 30 * s, 1, 0.55, 0.22, 0.9, 6, 2.0); }
-    // 3 sparks and burning fragments
-    for (let i = 0; i < 40 * s; i++) { const v = tv.set(R(1), R(1), R(1)).normalize().multiplyScalar(40 + Math.random() * 90 * s); fx.fireP.spawn(p.x, p.y, p.z, vx + v.x, vy + v.y + 8, vz + v.z, 0.5 + Math.random() * 0.9, 1.3, 0.4, 1, 0.82, 0.45, 1, -20, 0.5); }
-    // 4 smoke: grey-black, rolling up and spreading, lingers long after the fire
-    // (spread out, translucent and varied, so it billows like a cloud instead of reading as one dark ball)
-    for (let i = 0; i < 10 * Math.sqrt(s); i++) { const d = 0.13 + Math.random() * 0.22, v = tv.set(R(1), R(1), R(1)).normalize().multiplyScalar(5 + Math.random() * 14 * s); fx.smokeP.spawn(p.x + R(8 * s), p.y + R(8 * s), p.z + R(8 * s), vx + v.x, vy + v.y + 3, vz + v.z, 4 + Math.random() * 6, 8 * s, (30 + Math.random() * 30) * s, d * 1.05, d, d * 0.95, 0.42 + Math.random() * 0.2, 2.5, 0.7); }
-    // the fire's own smoke: born as each billow cools (0.2-0.9 s), out where the fireball reached, fire-stained
-    // brown at first then near black, rolling upward and leaning downwind for many seconds
-    const wd = fx.wind || tv3.set(0, 0, 0);
-    for (let i = 0, n = Math.min(60, 30 * Math.sqrt(s)); i < n; i++) {
-      const dir = tv.set(R(1), R(1) * 0.8 + 0.15, R(1)).normalize(), rr = (3 + Math.random() * 8) * s, out = (2 + Math.random() * 6) * Math.sqrt(s);
-      const d = 0.05 + Math.random() * 0.12, warm = !tint && i < n * 0.35;
-      fx.smokeP.spawn(p.x + dir.x * rr, p.y + dir.y * rr, p.z + dir.z * rr, vx * 0.6 + dir.x * out + wd.x, vy * 0.6 + dir.y * out + 4 + Math.random() * 4, vz * 0.6 + dir.z * out + wd.z,
-        6 + Math.random() * 7, 10 * s, (40 + Math.random() * 40) * s, d * (warm ? 1.5 : 1), d * (warm ? 1.12 : 1), d * 1.02, 0.55 + Math.random() * 0.25, 1.2, 0.5, 0.2 + Math.random() * 0.7);
+  /** A warhead goes off. Straight into the jet: it bursts on the skin and torn metal sprays out of the far side, the way
+   * the missile was going. A near miss or a proximity fuse: a hard grey airburst that throws a flat ring of fragments
+   * square to its path. Both show a short shock ring. (A kill adds the jet's own explosion: MF.jetBlast.) */
+  MF.impact = function (msl, hit) {
+    const fx = RJ.fx, T = TYPES[msl.type] || TYPES.radar, s = T.boom, cam = RJ.camera, q = RJ.settings.quality === "low" ? 0.6 : 1, ion = !!T.ion;
+    const dist = cam ? cam.position.distanceTo(msl.pos) : 0;
+    _dir.copy(msl.vel); if (_dir.lengthSq() < 1) _dir.set(0, 0, -1); _dir.normalize();
+    let direct = false; _hp.copy(msl.pos);
+    if (hit) { // how far past the jet's centre would it have gone?
+      _rel.copy(msl.vel).sub(hit.vel); const rl = _rel.length(); if (rl > 1) _rel.divideScalar(rl);
+      _ax.copy(hit.pos).sub(msl.pos); const along = _ax.dot(_rel);
+      direct = !!hit.beastPart || (along > -2 && _ax.addScaledVector(_rel, -along).length() < hit.radius * 0.6);
+      if (direct && !hit.beastPart) MF.skinPoint(hit, _ax.copy(msl.pos).addScaledVector(_rel, Math.max(0, along)), _hp);
     }
-    // 5 shockwave: screen-space refraction ring (shared with the sonic boom) and a light flash
-    if (RJ.sonic && RJ.sonic.shocks) { RJ.sonic.shocks.push({ pos: p.clone(), t: 0, R0: 6 * s, vis: 0.7 }); if (RJ.sonic.shocks.length > 3) RJ.sonic.shocks.shift(); }
-    fx.light.position.copy(p); fx.light.color.setHex(tint ? 0x8fdcff : 0xffb070); fx.lightLevel = Math.max(fx.lightLevel, Math.min(2.4, 1.1 * s));
-    // 6 at or near ground level: dirt fountain (or a water column), scorch mark and a fire that burns on
-    const g = RJ.world.ground(p.x, p.z);
-    if (fx.groundBlast && isFinite(g) && p.y - g < 10 + 8 * s) fx.groundBlast(tv.set(p.x, g, p.z), s, p.y - g);
+    const g = RJ.world.ground(_hp.x, _hp.z);
+    if (ion || s > 2 || (isFinite(g) && _hp.y - g < 10 + 8 * s)) MF.explosion(_hp, s, direct ? hit.vel : null, T); // energy shots and hits on the ground: the full blast
+    else {
+      const v = direct ? hit.vel : tv3.copy(msl.vel).multiplyScalar(0.15), vx = v.x, vy = v.y, vz = v.z, w = fx.wind;
+      fx.flash(_hp, s * (direct ? 0.8 : 0.65), vx * 0.7, vy * 0.7, vz * 0.7);
+      if (direct) {
+        fx.sparks(_hp, Math.round(24 * q), vx * 0.8, vy * 0.8, vz * 0.8, 170, _dir, 0.38, 0.75, 0.5);
+        fx.sparks(_hp, Math.round(8 * q), vx * 0.9, vy * 0.9, vz * 0.9, 55, null, 0, 0.4, 0.35);
+        for (let i = 0, n = Math.round(7 * q); i < n; i++) { const sp = 12 + i * 9, d = 0.12 + Math.random() * 0.08; fx.smokeP.spawn(_hp.x + R(1), _hp.y + R(1), _hp.z + R(1), vx * 0.55 + _dir.x * sp + R(9), vy * 0.55 + _dir.y * sp + R(9) + 2, vz * 0.55 + _dir.z * sp + R(9), 1.3 + Math.random() * 0.9, 3 * s, (8 + Math.random() * 5) * s, d, d, d, fx.burn(0.88, 8 + Math.random() * 6), 1, 1.6); }
+        if (dist < 3500) MF.debris(_hp, _ax.copy(hit.vel).addScaledVector(_dir, 90), Math.round(3 * q) + 1, true, hit);
+      } else {
+        _ax.set(0, 1, 0); if (Math.abs(_dir.y) > 0.9) _ax.set(1, 0, 0); _ax.cross(_dir).normalize(); _bx.crossVectors(_dir, _ax);
+        for (let i = 0, n = Math.round(22 * q); i < n; i++) { const a = (i / n) * 6.283 + R(0.12), ca = Math.cos(a), sa = Math.sin(a), sp = 120 + Math.random() * 50; fx.fireP.spawn(_hp.x, _hp.y, _hp.z, vx + (_ax.x * ca + _bx.x * sa) * sp + _dir.x * 45, vy + (_ax.y * ca + _bx.y * sa) * sp + _dir.y * 45, vz + (_ax.z * ca + _bx.z * sa) * sp + _dir.z * 45, 0.3 + Math.random() * 0.25, 0.45, 0.2, 1, 0.85, 0.55, fx.STREAK + 1, -8, 1.2); }
+        for (let i = 0, n = Math.round(9 * q); i < n; i++) { const L = tv.set(R(1), R(1), R(1)).normalize(), sp = 10 + Math.random() * 16, d = 0.2 + Math.random() * 0.12; fx.smokeP.spawn(_hp.x + L.x, _hp.y + L.y, _hp.z + L.z, vx + L.x * sp + w.x, vy + L.y * sp, vz + L.z * sp + w.z, 2.2 + Math.random() * 1.8, 3 * s, (8 + Math.random() * 6) * s, d, d * 0.98, d * 0.95, i < 4 ? fx.burn(0.8, 3) : 0.62, 0.3, 2); }
+      }
+      shock(_hp, 5 * s, 0.6);
+      fx.light.position.copy(_hp); fx.light.color.setHex(0xffb070); fx.lightLevel = Math.max(fx.lightLevel, Math.min(2, s));
+    }
+    if (dist < 7000) MF.shockRing(_hp, 13 * s);
+  };
+  /** The screen-space ripple shared with the sonic boom; at most three at once, and the entries are used again. */
+  const SHOCKS = [0, 1, 2, 3].map(() => ({ pos: V3(), t: 0, R0: 0, vis: 0 })); let shockI = 0;
+  function shock(p, R0, vis) {
+    const A = RJ.sonic && RJ.sonic.shocks; if (!A) return;
+    const e = SHOCKS[shockI = (shockI + 1) % 4], k = A.indexOf(e); if (k >= 0) A.splice(k, 1);
+    e.pos.copy(p); e.t = 0; e.R0 = R0; e.vis = vis; A.push(e); if (A.length > 3) A.shift();
+  }
+  /** A full blast (FX.blast) with the screen-space shock ripple. */
+  const ION = { ion: true };
+  MF.explosion = function (p, s, vel, T) {
+    RJ.fx.blast(p, s, vel, T && T.ion ? ION : null);
+    shock(p, 6 * s, 0.7);
   };
 
-  /* ---------------- debris: real tumbling fragments with smoke and flame trails ----------------
-   * Pooled meshes (never more than DEB_MAX live): torn skin panels in airframe grey, dark structure, and pieces of
-   * glowing hot metal that cool to soot. Burning ones trail flame and black smoke; they bounce once off the ground,
-   * then lie smouldering for a few seconds. */
-  const DEB = [], DEB_FREE = [], DEB_MAX = 64; let debMats = null, debGeo = null;
-  MF.debris = function (p, vel, n = 10, burning = true) {
-    if (!debMats) {
-      debMats = {
-        skin: new THREE.MeshStandardMaterial({ color: 0x8d939a, roughness: 0.55, metalness: 0.55 }),
-        dark: new THREE.MeshStandardMaterial({ color: 0x2e3135, roughness: 0.8, metalness: 0.5 }),
-        hot: new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.7, metalness: 0.4, emissive: 0xff5a12, emissiveIntensity: 1.4 })
-      };
-      debGeo = [new THREE.BoxGeometry(1, 0.06, 0.7), new THREE.BoxGeometry(0.5, 0.3, 0.9), new THREE.TetrahedronGeometry(0.6), new THREE.BoxGeometry(1.6, 0.05, 0.45), new THREE.CylinderGeometry(0.18, 0.22, 1.2, 6)];
-    }
+  /* ---------------- debris: real tumbling pieces with fire and smoke trails ----------------
+   * Skin panels in the jet's own paint, dark structure and lumps of engine, all drawn by two instanced meshes (two draw
+   * calls however many are in the air; no shadows). A few of the pieces burn and trail smoke. They bounce once off the
+   * ground, then lie smouldering for a few seconds. The pool is fixed: the oldest piece makes room. */
+  const DEB = [], DEB_FREE = [], DEB_MAX = 44; let DK = null;
+  const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _de = new THREE.Euler(), _ds = V3(), _dc = new THREE.Color();
+  function debrisPool() {
+    if (DK) return;
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.45, side: THREE.DoubleSide });
+    // a bent, torn sheet and a jagged lump
+    const sheet = new THREE.PlaneGeometry(1.5, 0.9, 3, 2); sheet.rotateX(-Math.PI / 2);
+    const lump = new THREE.BoxGeometry(0.55, 0.4, 0.9, 1, 1, 2);
+    const tear = (g, k, seed) => { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), n = (a) => { const q = Math.sin(x * 12.9 * a + y * 78.2 + z * 37.7 + seed) * 43758.5; return q - Math.floor(q) - 0.5; }; P.setXYZ(i, x + n(1) * k, y + n(2) * k * 0.7 + (g === sheet ? x * x * 0.22 : 0), z + n(3) * k); } g.computeVertexNormals(); return g; };
+    tear(sheet, 0.3, 3); tear(lump, 0.26, 8);
+    DK = [sheet, lump].map((g) => { const m = new THREE.InstancedMesh(g, mat, DEB_MAX); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < DEB_MAX; i++) m.setColorAt(i, _dc.set(0x888888)); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; RJ.scene.add(m); return m; });
+  }
+  /** n pieces from p; vel is carried along; burning: some trail fire and smoke; ac: whose paint they wear. */
+  MF.debris = function (p, vel, n = 10, burning = true, ac = null) {
+    debrisPool();
+    const cam = RJ.camera, paint = ac && ac.spec && ac.spec.colors && ac.spec.colors.body, nT = burning ? (RJ.settings.quality === "low" ? 3 : 6) : 0;
+    let trailing = 0; for (const d of DEB) if (d.burn) trailing++;
     for (let i = 0; i < n; i++) {
-      let m;
-      if (DEB.length >= DEB_MAX) { const o = DEB.shift(); m = o.m; }
-      else m = DEB_FREE.pop() || null;
-      const burn = burning && Math.random() < 0.6, kind = burn && Math.random() < 0.5 ? "hot" : i % 3 === 0 ? "dark" : "skin";
-      if (!m) { m = new THREE.Mesh(debGeo[i % debGeo.length], debMats[kind]); m.castShadow = true; RJ.scene.add(m); }
-      else { m.geometry = debGeo[i % debGeo.length]; m.material = debMats[kind]; }
-      m.visible = true;
-      // mostly small bits, a few big panels
-      m.scale.setScalar(Math.random() < 0.15 ? 2 + Math.random() * 1.5 : 0.5 + Math.random() * 1.2);
-      m.position.copy(p).add(tv.set(R(2), R(2), R(2)));
-      const v = tv.set(R(1), R(1) + 0.4, R(1)).normalize().multiplyScalar(25 + Math.random() * 55).addScaledVector(vel || tv2.set(0, 0, 0), 0.5);
-      DEB.push({ m, v: v.clone(), w: V3(R(9), R(9), R(9)), t: 0, life: 6 + Math.random() * 4, burn, hot: kind === "hot", fxT: 0, bounced: false, rest: false });
+      const d = DEB.length >= DEB_MAX ? DEB.shift() : DEB_FREE.pop() || { p: V3(), v: V3(), w: V3(), r: V3(), c: new THREE.Color(), prev: V3() };
+      d.kind = i % 3 === 2 ? 1 : 0;
+      d.burn = i < nT && trailing + i < nT * 3;
+      d.s = d.burn ? 1 + Math.random() * 0.9 : Math.random() < 0.15 ? 1.8 + Math.random() : 0.4 + Math.random() * 0.9;
+      const g = 0.75 + Math.random() * 0.5; d.c.set(d.kind ? 0x3a3c40 : paint != null ? paint : 0x8d939a).multiplyScalar(g);
+      d.p.copy(p); d.p.x += R(2); d.p.y += R(1.5); d.p.z += R(2); d.prev.copy(d.p);
+      d.v.set(R(1), R(1) + 0.35, R(1)).normalize().multiplyScalar(d.burn ? 35 + Math.random() * 45 : 20 + Math.random() * 60); if (vel) d.v.addScaledVector(vel, 0.5 + Math.random() * 0.15);
+      d.w.set(R(9), R(9), R(9)); d.r.set(R(3), R(3), R(3));
+      d.t = 0; d.life = d.burn ? 5 + Math.random() * 3 : 4 + Math.random() * 3; d.acc = 0; d.bounced = d.rest = false;
+      DEB.push(d);
     }
   };
+  function dropDebris(i) { DEB_FREE.push(DEB[i]); DEB.splice(i, 1); }
   function tickDebris(dt) {
-    const fx = RJ.fx, low = RJ.settings.quality === "low", cam = RJ.camera;
+    if (!DEB.length) { if (DK && DK[0].count + DK[1].count) for (const m of DK) { m.count = 0; m.visible = false; } return; }
+    const fx = RJ.fx, low = RJ.settings.quality === "low", cam = RJ.camera, drag = Math.pow(0.86, dt), W = RJ.world;
     for (let i = DEB.length - 1; i >= 0; i--) {
-      const d = DEB[i], m = d.m; d.t += dt;
-      if (d.hot && d.t > 3.5) { m.material = debMats.dark; d.hot = false; } // cooled to soot
+      const d = DEB[i]; d.t += dt;
       if (!d.rest) {
-        d.v.y -= RJ.G0 * dt; d.v.multiplyScalar(Math.pow(0.96, dt)); // light air drag (panels flutter, chunks don't)
-        m.position.addScaledVector(d.v, dt);
-        m.rotation.x += d.w.x * dt; m.rotation.y += d.w.y * dt; m.rotation.z += d.w.z * dt;
+        d.v.y -= RJ.G0 * dt; d.v.multiplyScalar(drag); d.p.addScaledVector(d.v, dt);
+        d.r.x += d.w.x * dt; d.r.y += d.w.y * dt; d.r.z += d.w.z * dt;
       }
-      const far = cam && cam.position.distanceToSquared(m.position) > 36e6;
-      d.fxT -= dt;
-      if (d.fxT <= 0 && d.t < (d.burn ? 9 : 3.5) && !far) {
-        d.fxT = low ? 0.09 : 0.05;
-        // a smoke trail that thickens as it falls; burning bits trail flame and blacker smoke
-        fx.smoke(m.position, tv.set(0, 1, 0), (d.burn ? 1.6 : 1.1) + Math.min(d.t, 5) * 0.5, d.burn ? 0.08 : 0.16, d.burn ? 5 : 3, d.rest ? 0.4 : 0.55);
-        if (d.burn && d.t < 5) fx.fire(m.position, tv.copy(d.v).multiplyScalar(0.1), (d.rest ? 1.1 : 1.8) - Math.min(d.t, 5) * 0.2);
+      if (d.burn && d.t < 4.5 && (!cam || cam.position.distanceToSquared(d.p) < 16e6)) {
+        // a tail laid by distance flown: burning at the piece, thinning to smoke behind it
+        const step = low ? 8 : 5.5; d.acc += d.rest ? dt * 9 : d.prev.distanceTo(d.p);
+        if (d.acc >= step) { d.acc = d.acc > step * 2 ? 0 : d.acc - step; const c = 0.12 + Math.random() * 0.1, k = 1 - d.t / 6; fx.smokeP.spawn(d.p.x + R(0.3), d.p.y + R(0.3), d.p.z + R(0.3), d.v.x * 0.08 + R(0.5), d.v.y * 0.08 + R(0.5), d.v.z * 0.08 + R(0.5), 1.3 + Math.random() * 1.1, fx.laid(1.6 * k + 0.3, d.rest ? 0 : step * 2.2), 5.5 * k + 1, c, c * 0.97, c * 0.94, fx.burn(0.55 * k, 2 + 4 * k), 0.5, 0.6); }
+        d.prev.copy(d.p);
       }
-      const W = RJ.world, g = W.ground(m.position.x, m.position.z);
-      if (!d.rest && m.position.y < g + 0.3) {
-        const water = g < 0.6 && W.isWaterAt(m.position.x, m.position.z);
-        if (water) { fx.splash(m.position, 0.12); d.t = 1e9; }
-        else if (!d.bounced && d.v.y < -10) { // skip off the ground once, kicking up dirt
-          d.bounced = true; m.position.y = g + 0.3; d.v.y = -d.v.y * 0.3; d.v.x *= 0.5; d.v.z *= 0.5; d.w.multiplyScalar(0.5);
-          if (!far) fx.dust(m.position, 0.18);
-        } else { d.rest = true; m.position.y = g + 0.15; d.life = d.t + (d.burn ? 6 : 3); }
+      if (!d.rest && d.p.y < 9000) {
+        const g = W.ground(d.p.x, d.p.z);
+        if (d.p.y < g + 0.3) {
+          const near = cam && cam.position.distanceToSquared(d.p) < 4e6;
+          if (g < 0.6 && W.isWaterAt(d.p.x, d.p.z)) { if (near) fx.splash(d.p, 0.12); d.t = 1e9; }
+          else if (!d.bounced && d.v.y < -10) { // skip off the ground once, kicking up dirt
+            d.bounced = true; d.p.y = g + 0.3; d.v.y = -d.v.y * 0.3; d.v.x *= 0.5; d.v.z *= 0.5; d.w.multiplyScalar(0.5);
+            if (near) fx.dust(d.p, 0.1);
+          } else { d.rest = true; d.p.y = g + 0.15; d.life = d.t + (d.burn ? 6 : 3); }
+        }
       }
-      if (d.t > d.life + (d.rest ? 0 : 4)) { m.visible = false; DEB_FREE.push(m); DEB.splice(i, 1); }
+      if (d.t > d.life + (d.rest ? 0 : 3)) dropDebris(i);
     }
+    MF._debDirty = true;
+  }
+  /** Once per drawn frame: put the pieces where they are now. */
+  function drawDebris() {
+    if (!DK || !MF._debDirty) return;
+    MF._debDirty = false; let a = 0, b = 0;
+    for (const d of DEB) {
+      const m = DK[d.kind], i = d.kind ? b++ : a++;
+      _dm.compose(d.p, _dq.setFromEuler(_de.set(d.r.x, d.r.y, d.r.z)), _ds.setScalar(d.s)); m.setMatrixAt(i, _dm);
+      _dc.copy(d.c); if (d.burn && d.t < 3) { const h = 1 - d.t / 3; _dc.r += 2.2 * h; _dc.g += 0.6 * h; _dc.b += 0.08 * h; } // still glowing
+      m.setColorAt(i, _dc);
+    }
+    DK[0].count = a; DK[1].count = b;
+    for (const m of DK) { m.visible = m.count > 0; if (m.visible) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } }
   }
   /* ---------------- jet kills: volumetric fireball, shock ring, secondary blasts ----------------
    * A real 3D fireball (noise-displaced sphere whose colour runs white-hot → orange → dull red → black smoke as it
@@ -515,7 +573,7 @@
     "  return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),",
     "             mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }"
   ].join("\n");
-  let ballGeo = null;
+  let ballGeo = null; const BALL_MAX = 8;
   const BALLS = [], RINGS = [], POPS = [], WRECKS = [];
   const WRECK_T = { trail: { life: 16, s0: 3, s1: 34, step: 7, gray: 0.2, alpha: 0.5 } };
   function fireballMat() {
@@ -548,12 +606,12 @@
   /** One fireball: p position, R final radius, life seconds, vel drift (m/s), heat 0..1 (cooler = more smoke). */
   MF.fireball = function (p, R, life, vel, heat = 1, follow = null) {
     if (!ballGeo) ballGeo = new THREE.IcosahedronGeometry(1, 4);
-    let b = BALLS.find((x) => x.k >= 1);
+    let b = null; for (const x of BALLS) if (x.k >= 1) { b = x; break; }
     if (!b) {
-      if (BALLS.length >= 14) b = BALLS.reduce((a, x) => (x.k > a.k ? x : a));
-      else { const m = new THREE.Mesh(ballGeo, fireballMat()); m.layers.set(RJ.LATE); m.renderOrder = 9; m.frustumCulled = false; b = { m }; BALLS.push(b); RJ.scene.add(m); }
+      if (BALLS.length >= BALL_MAX) { b = BALLS[0]; for (const x of BALLS) if (x.k > b.k) b = x; }
+      else { const m = new THREE.Mesh(ballGeo, fireballMat()); m.layers.set(RJ.LATE); m.renderOrder = 6.5; m.frustumCulled = true; b = { m, k: 1, v: V3() }; BALLS.push(b); RJ.scene.add(m); }
     }
-    b.k = 0; b.t = 0; b.life = life; b.R = R; b.v = (vel ? vel.clone() : V3()).multiplyScalar(0.3); b.follow = follow;
+    b.k = 0; b.t = 0; b.life = life; b.R = R; if (vel) b.v.copy(vel).multiplyScalar(0.35); else b.v.set(0, 0, 0); b.follow = follow;
     b.m.position.copy(p); b.m.visible = true; b.m.rotation.set(Math.random() * 6, Math.random() * 6, 0);
     const U = b.m.material.uniforms; U.seed.value = Math.random() * 50; U.heat.value = heat;
     return b;
@@ -563,46 +621,30 @@
     if (!ringTex) {
       const c = document.createElement("canvas"); c.width = c.height = 128;
       const x = c.getContext("2d"), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.72, "rgba(255,240,215,0)"); g.addColorStop(0.86, "rgba(255,235,200,0.9)"); g.addColorStop(1, "rgba(255,220,180,0)");
+      g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.8, "rgba(255,240,215,0)"); g.addColorStop(0.93, "rgba(255,240,215,0.75)"); g.addColorStop(0.96, "rgba(255,240,215,0.3)"); g.addColorStop(1, "rgba(255,220,180,0)");
       x.fillStyle = g; x.fillRect(0, 0, 128, 128); ringTex = new THREE.CanvasTexture(c);
     }
-    let r = RINGS.find((x) => x.k >= 1);
+    let r = null; for (const x of RINGS) if (x.k >= 1) { r = x; break; }
     if (!r) {
-      if (RINGS.length >= 8) r = RINGS[0];
+      if (RINGS.length >= 5) r = RINGS[0];
       else { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.layers.set(RJ.LATE); s.renderOrder = 10; r = { s }; RINGS.push(r); RJ.scene.add(s); }
     }
     r.k = 0; r.R = R; r.s.position.copy(p); r.s.visible = true;
   };
-  /** A jet destroyed in the air: the full show. */
+  /** A jet destroyed in the air: the full show, scaled to the airframe. */
   MF.jetBlast = function (ac) {
-    const p = ac.pos, s = 1.3 + ac.radius / 10, cam = RJ.camera, far = cam && cam.position.distanceTo(p) > 9000;
+    const p = ac.pos, s = 1.05 + Math.min(1.6, ac.radius / 13), cam = RJ.camera, dist = cam ? cam.position.distanceTo(p) : 0, low = RJ.settings.quality === "low";
     MF.explosion(p, s, ac.vel);
-    MF.debris(p, ac.vel, (RJ.settings.quality === "low" ? 6 : 12) + Math.round(ac.radius / 2));
     // the wreck trails a thick black smoke ribbon with a burning head all the way down (readable from 10 km)
     if (WRECKS.indexOf(ac) < 0) { if (WRECKS.length >= 8) { const o = WRECKS.shift(); ownedTrail(o, "_wrib", null); } WRECKS.push(ac); }
-    if (far) return; // beyond 9 km the particle blast reads the same; skip the meshes
-    RJ.fx.smokeColumn && RJ.fx.smokeColumn(p, s * 0.8);
-    MF.fireball(p, 12 * s, 1.6, ac.vel, 1.15);
-    MF.fireball(p.clone().add(V3(R(4), R(4), R(4))), 8 * s, 2.2, ac.vel, 0.85); // a slower second lobe that rolls out of the first
-    MF.shockRing(p, 30 * s);
+    if (dist > 9000) return; // beyond 9 km the particle blast reads the same; skip the meshes
+    MF.debris(p, ac.vel, (low ? 6 : 10) + Math.min(6, Math.round(ac.radius / 3)), true, ac);
+    MF.fireball(p, 9.5 * s, 0.85, ac.vel, 1.1); // the solid heart of the fire, inside the boiling puffs
+    MF.shockRing(p, 26 * s);
     // fuel tanks and ordnance cooking off on the falling wreck
-    const n = 2 + Math.floor(Math.random() * 2);
-    for (let i = 0; i < n; i++) POPS.push({ ac, t: 0.35 + i * RJ.rand(0.35, 0.6), s: s * RJ.rand(0.45, 0.7) });
+    const n = 1 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) POPS.push({ ac, t: 0.45 + i * RJ.rand(0.4, 0.8), s: s * RJ.rand(0.4, 0.65) });
   };
-  /** Cannon strike that doesn't kill: a flash, a spray of sparks and a puff of torn metal and smoke. */
-  MF.hitFlash = function (ac) {
-    const fx = RJ.fx, p = ac.pos, v = ac.vel;
-    const o = V3(R(ac.radius * 0.4), R(ac.radius * 0.2), R(ac.radius * 0.4)).add(p);
-    fx.fireP.spawn(o.x, o.y, o.z, v.x, v.y, v.z, 0.07, 3, 7, 1, 0.9, 0.6, 1, 0, 0);
-    for (let i = 0; i < 7; i++) fx.fireP.spawn(o.x, o.y, o.z, v.x * 0.9 + R(30), v.y * 0.9 + R(30), v.z * 0.9 + R(30), 0.3 + Math.random() * 0.3, 0.8, 0.25, 1, 0.8, 0.45, 1, -12, 0.8);
-    fx.smokeP.spawn(o.x, o.y, o.z, v.x * 0.6, v.y * 0.6, v.z * 0.6, 1.4, 2, 7, 0.2, 0.19, 0.18, 0.6, 1, 1.5);
-  };
-  RJ.on("damage", (e) => {
-    const ac = e.ac;
-    if (e.kind !== "gun" || !ac.alive || !RJ.camera || ac.pos.distanceTo(RJ.camera.position) > 4000) return;
-    if ((ac._hitFx || 0) > ac.time - 0.1) return; // a burst of hits = a few flashes, not one per round
-    ac._hitFx = ac.time; MF.hitFlash(ac);
-  });
   function tickBlasts(dt) {
     for (let i = WRECKS.length - 1; i >= 0; i--) {
       const ac = WRECKS[i];
@@ -621,9 +663,9 @@
     }
     for (const r of RINGS) {
       if (r.k >= 1) continue;
-      r.k = Math.min(1, r.k + dt / 0.45);
+      r.k = Math.min(1, r.k + dt / 0.3);
       r.s.scale.setScalar(r.R * (0.2 + 1.8 * Math.sqrt(r.k)));
-      r.s.material.opacity = 0.85 * (1 - r.k) * (1 - r.k);
+      r.s.material.opacity = 0.5 * (1 - r.k) * (1 - r.k);
       if (r.k >= 1) r.s.visible = false;
     }
     for (let i = POPS.length - 1; i >= 0; i--) {
@@ -632,14 +674,15 @@
       POPS.splice(i, 1);
       if (q.ac.state !== "falling") continue;
       const p = q.ac.pos, fx = RJ.fx, v = q.ac.vel;
-      MF.fireball(p, 8 * q.s, 1.1, v, 0.9);
-      for (let k = 0; k < 14; k++) fx.fireP.spawn(p.x, p.y, p.z, v.x * 0.4 + R(45 * q.s), v.y * 0.4 + R(45 * q.s) + 6, v.z * 0.4 + R(45 * q.s), 0.4 + Math.random() * 0.6, 1.1, 0.35, 1, 0.8, 0.45, 1, -18, 0.5);
+      for (let k = 0, n = RJ.settings.quality === "low" ? 3 : 5; k < n; k++) { const d = 0.1 + Math.random() * 0.08; fx.smokeP.spawn(p.x + R(1.5), p.y + R(1.5), p.z + R(1.5), v.x * 0.6 + R(16 * q.s), v.y * 0.6 + R(16 * q.s) + 5, v.z * 0.6 + R(16 * q.s), 1.3 + Math.random(), 3.5 * q.s, (12 + Math.random() * 6) * q.s, d, d, d, fx.burn(0.9, 9 + Math.random() * 6), 2, 1.6); }
+      fx.sparks(p, 10, v.x * 0.5, v.y * 0.5 + 6, v.z * 0.5, 80 * q.s, null, 0, 0.8, 0.35);
       fx.light.position.copy(p); fx.light.color.setHex(0xffa060); fx.lightLevel = Math.max(fx.lightLevel, 1.1 * q.s);
       if (RJ.camera && RJ.camera.position.distanceTo(p) < 1500) RJ.camKick(0.15);
     }
   }
 
   MF.tick = function (dt) {
+    if (RJ.fx.time !== MF._debNow) { MF._debNow = RJ.fx.time; drawDebris(); }
     MF.tickRibbons(dt);
     tickBlasts(dt);
     tickDebris(dt);
@@ -755,8 +798,8 @@
   MF.clear = function () {
     for (const f of FAKE) MF.flareEnd(f); FAKE.length = 0;
     for (const b of BALLS) { b.k = 1; b.m.visible = false; } for (const r of RINGS) { r.k = 1; r.s.visible = false; } POPS.length = 0;
-    for (const d of DEB) { d.m.visible = false; DEB_FREE.push(d.m); } DEB.length = 0;
-    for (const r of RIBBONS) { RJ.scene.remove(r.mesh); r.g.dispose(); } RIBBONS.length = 0; MF.nCon = 0;
+    while (DEB.length) dropDebris(DEB.length - 1); if (DK) for (const m of DK) { m.count = 0; m.visible = false; }
+    for (const r of RIBBONS) freeRibbon(r); RIBBONS.length = 0; MF.nCon = 0;
     for (const ac of WRECKS) ac._wrib = null; WRECKS.length = 0;
   };
 })(window.RJ);

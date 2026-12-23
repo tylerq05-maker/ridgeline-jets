@@ -1172,7 +1172,7 @@
     RJ.on("explosion", (e) => {
       const d = e.pos.distanceTo(camera.position);
       RJ.audio.explosion(d, e.big);
-      if (d < 600) cam.kick((1 - d / 600) * 1.2 * e.big);
+      if (d < 900) { const k = 1 - d / 900; cam.kick(k * k * 1.3 * e.big); } // falls off with distance; the shake itself always dies back to exactly nothing
     });
     RJ.on("missile", (e) => { if (e.by.isPlayer) { RJ.audio.missileLaunch(); RJ.ui.flash(RJ.bfm && RJ.bfm.missileKind(e.msl) === "ir" ? "FOX TWO" : "FOX THREE", null, 0.7); } });
     RJ.on("flares", (ac) => { if (ac.isPlayer) RJ.audio.flare(); });

@@ -17,6 +17,12 @@
   };
   H.clear = function () { x.setTransform(DPR, 0, 0, DPR, 0, 0); x.clearRect(0, 0, W, Hh); };
   H.hitFlash = 0;
+  /* Kill confirmation: when your shot brings a jet down, the hit cross snaps outward once in amber and is gone in half a second. */
+  let killAt = -9; const nowS = () => performance.now() / 1000;
+  RJ.on("destroyed", (d) => {
+    if (!d.by || !d.by.isPlayer || d.by.remote || d.ac === d.by || (RJ.game.mode && RJ.game.mode.spectator)) return;
+    killAt = nowS(); if (RJ.audio.killMarker) RJ.audio.killMarker();
+  });
 
   const pA = V3(), pB = V3();
   function proj(p, cam) {
@@ -185,7 +191,13 @@
       radar(pl, s, C, small);
       health(pl, C, small);
     }
-    if (H.hitFlash > 0) {
+    const kt = (nowS() - killAt) / 0.5;
+    if (kt >= 0 && kt < 1) {
+      const e = 1 - Math.pow(1 - kt, 3), r0 = 9 + 13 * e, r1 = r0 + 13 - 5 * e;
+      x.strokeStyle = "#ffb03a"; x.lineWidth = 3; x.globalAlpha = 1 - kt * kt;
+      x.beginPath(); for (let i = 0; i < 4; i++) { const sx = i & 1 ? 1 : -1, sy = i & 2 ? 1 : -1; x.moveTo(cx + sx * r0, cy + sy * r0); x.lineTo(cx + sx * r1, cy + sy * r1); } x.stroke();
+      x.globalAlpha = 1;
+    } else if (H.hitFlash > 0) {
       x.strokeStyle = "#ffffff"; x.lineWidth = 2; x.globalAlpha = Math.min(1, H.hitFlash * 3);
       x.beginPath(); x.moveTo(cx - 14, cy - 14); x.lineTo(cx - 6, cy - 6); x.moveTo(cx + 14, cy - 14); x.lineTo(cx + 6, cy - 6);
       x.moveTo(cx - 14, cy + 14); x.lineTo(cx - 6, cy + 6); x.moveTo(cx + 14, cy + 14); x.lineTo(cx + 6, cy + 6); x.stroke();
