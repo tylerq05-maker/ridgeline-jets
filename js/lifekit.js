@@ -184,23 +184,24 @@
   /** After a location is built: join its fixed buildings and cut them into squares of site.cells metres. Fine detail shows only
    *  round you, hidden squares cost nothing, and from far away the whole place is one mesh. */
   async function join(S) {
-    const src = S.lods.filter((e) => e.join); if (!S.cells || src.length < 2) return; const cs = LK.q() ? S.cells : Math.min(150, S.cells), C = new Map(), cross = [], far = [], g = new THREE.Group(); let cnt = 0;
+    const src = S.lods.filter((e) => e.join); if (!S.cells || src.length < 2) return; const mix = !LK.q(), cs = mix ? Math.min(150, S.cells) : S.cells, LV = mix ? [0, 1, 2] : [0, 1], // Low also shows single squares in the far version
+      C = new Map(), cross = [], far = [], g = new THREE.Group(); let cnt = 0;
     for (const e of src) { const c = Math.cos(e.g.rotation.y), n = Math.sin(e.g.rotation.y), o = e.g.position;
       for (let l = 0; l < 3; l++) { const q = e.M[l].geometry, P = q.attributes.position.array, N = q.attributes.normal.array, I = q.index.array;
         for (let i = 0; i < P.length; i += 3) { const x = P[i], z = P[i + 2]; P[i] = x * c + z * n + o.x; P[i + 1] += o.y; P[i + 2] = z * c - x * n + o.z; } if (n) for (let i = 0; i < N.length; i += 4) { const x = N[i], z = N[i + 2]; N[i] = Math.round(x * c + z * n); N[i + 2] = Math.round(z * c - x * n); }
-        if (l === 2) { far.push([q, I]); continue; } const own = new Map(), add = (k, i) => { let t = own.get(k); if (!t) own.set(k, (t = [])); t.push(I[i], I[i + 1], I[i + 2]); };
+        if (l === 2) { far.push([q, I]); if (!mix) continue; } const own = new Map(), add = (k, i) => { let t = own.get(k); if (!t) own.set(k, (t = [])); t.push(I[i], I[i + 1], I[i + 2]); };
         for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, d = I[i + 2] * 3, X = P[a] + P[b] + P[d], Z = P[a + 2] + P[b + 2] + P[d + 2], F = (v) => Math.floor(v / cs), u0 = Math.min(P[a], P[b], P[d]), u1 = Math.max(P[a], P[b], P[d]), w0 = Math.min(P[a + 2], P[b + 2], P[d + 2]), w1 = Math.max(P[a + 2], P[b + 2], P[d + 2]);
           // big triangles that differ between near and middle belong to every square they reach, or neighbours at another level would leave holes
           if ((u1 - u0 > 3 || w1 - w0 > 3) && (F(u0) !== F(u1) || F(w0) !== F(w1))) { const h = Math.round(X * 8) * 73856093 ^ Math.round((P[a + 1] + P[b + 1] + P[d + 1]) * 8) * 19349663 ^ Math.round(Z * 8) * 83492791; (cross[l] || (cross[l] = [])).push([h, q, i, F(X / 3) * 4096 + F(Z / 3), F(u0), F(u1), F(w0), F(w1)]); continue; }
           add(F(X / 3) * 4096 + F(Z / 3), i); }
-        for (const [k, t] of own) { if (!C.has(k)) C.set(k, [[], []]); C.get(k)[l].push([q, t]); } if ((cnt += I.length) > 3e5) { cnt = 0; await K.breathe(true); } } }
-    const same = [0, 1].map((l) => new Set((cross[l] || []).map((c) => c[0])));
-    for (const l of [0, 1]) for (const [h, q, i, k0, x0, x1, z0, z1] of cross[l] || []) { const I = q.index.array, put = (k) => { if (!C.has(k)) C.set(k, [[], []]); const L = C.get(k)[l]; let t = L.find((c) => c[0] === q); if (!t) L.push((t = [q, []])); t[1].push(I[i], I[i + 1], I[i + 2]); }; if (same[1 - l].has(h)) put(k0); else for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) put(x * 4096 + z); }
+        for (const [k, t] of own) { if (!C.has(k)) C.set(k, LV.map(() => [])); C.get(k)[l].push([q, t]); } if ((cnt += I.length) > 3e5) { cnt = 0; await K.breathe(true); } } }
+    const same = LV.map((l) => new Set((cross[l] || []).map((c) => c[0])));
+    for (const l of LV) for (const [h, q, i, k0, x0, x1, z0, z1] of cross[l] || []) { const I = q.index.array, put = (k) => { if (!C.has(k)) C.set(k, LV.map(() => [])); const L = C.get(k)[l]; let t = L.find((c) => c[0] === q); if (!t) L.push((t = [q, []])); t[1].push(I[i], I[i + 1], I[i + 2]); }; if (same.every((m) => m.has(h))) put(k0); else for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) put(x * 4096 + z); }
     const make = (list, l) => { if (!list.length) return null; const A = { position: [3, Float32Array], normal: [4, Int8Array, true], uv: [2, Float32Array], aM: [4, Uint8Array, true], color: [4, Uint8Array, true] }, maps = []; let nv = 0, ni = 0;
       for (const [q, I] of list) { const m = new Int32Array(q.attributes.position.count).fill(-1), from = []; for (const v of I) if (m[v] < 0) { m[v] = nv + from.length; from.push(v); } maps.push([m, from, nv]); nv += from.length; ni += I.length; }
       const G = new THREE.BufferGeometry(), ix = new (nv > 65535 ? Uint32Array : Uint16Array)(ni); for (const k in A) { const [z, T, nm] = A[k], a = new T(nv * z); list.forEach(([q], w) => { const s = q.attributes[k].array, [, from, at] = maps[w]; for (let i = 0; i < from.length; i++) for (let j = 0; j < z; j++) a[(at + i) * z + j] = s[from[i] * z + j]; }); G.setAttribute(k, new THREE.BufferAttribute(a, z, !!nm)); }
       let at = 0; list.forEach(([, I], w) => { const m = maps[w][0]; for (const v of I) ix[at++] = m[v]; }); G.setIndex(new THREE.BufferAttribute(ix, 1)); G.computeBoundingSphere(); const m = new THREE.Mesh(G, LK.material(l > 0)); m.castShadow = m.receiveShadow = l === 0; m.visible = false; g.add(m); cnt += ni; return m; };
-    const e = { g, C: [], M: [null, null, make(far, 2)], w: cs / 2, D: [[16, 140, 200, 220][LK.q()], LK.q() ? 1200 : 900, 1e5], x: 0, y: 0, z: 0, r: 0, cur: -2 };
+    const e = { g, C: [], M: [null, null, make(far, 2)], w: cs / 2, D: [[12, 105, 200, 220][LK.q()], LK.q() ? 1200 : 900, 1e5], x: 0, y: 0, z: 0, r: 0, cur: -2 };
     for (const [k, q] of C) { const M = q.map(make), kx = Math.round(k / 4096), kz = k - kx * 4096; let y0 = 1e9, y1 = -1e9; for (const m of M) if (m) { m.geometry.computeBoundingBox(); y0 = Math.min(y0, m.geometry.boundingBox.min.y); y1 = Math.max(y1, m.geometry.boundingBox.max.y); } e.C.push({ M, x: (kx + 0.5) * cs, y: (y0 + y1) / 2, z: (kz + 0.5) * cs, h: (y1 - y0) / 2, d: 0, cur: -2 }); if (cnt > 3e5) { cnt = 0; await K.breathe(true); } }
     for (const q of src) { S.group.remove(q.g); q.M.forEach((m) => m.geometry.dispose()); } S.lods = S.lods.filter((q) => !q.join); S.lods.push(e); S.group.add(g);
   }
@@ -254,7 +255,7 @@
     const lq = LK.q(), Q = [0.6, 0.85, 1, 1.35][lq], N = lq ? 1 : 0.45, T = Math.tan((cam.fov || 60) * 0.00873) / 0.577, C = _l.copy(cam.position), l = S.local(C.x, C.z), y = C.y - S.y; // zoomed-in cameras see further detail
     for (const e of S.lods) {
       if (e.C) { let m = 1e9; for (const c of e.C) m = Math.min(m, (c.d = (Math.hypot(Math.max(0, Math.abs(l[0] - c.x) - e.w), Math.max(0, Math.abs(y - c.y) - c.h), Math.max(0, Math.abs(l[1] - c.z) - e.w)) * T) / Q)); const far = m >= e.D[1] * N; e.M[2].visible = far;
-        for (const c of e.C) { const k = far ? -1 : c.d < e.D[0] ? 0 : 1; if (k !== c.cur) { c.cur = k; c.M.forEach((q, i) => { if (q) q.visible = i === k; }); } } continue; }
+        for (const c of e.C) { const k = far ? -1 : c.d < e.D[0] ? 0 : c.d < e.D[1] * N ? 1 : c.M.length - 1; if (k !== c.cur) { c.cur = k; c.M.forEach((q, i) => { if (q) q.visible = i === k; }); } } continue; }
       const d = (Math.max(0, Math.hypot(l[0] - e.x, y - e.y, l[1] - e.z) - e.r * 0.6)) * T / Q; let k = d < e.D[0] * N ? 0 : d < e.D[1] * N ? 1 : d < e.D[2] ? 2 : -1; if (k >= 0) { while (k < e.M.length && !e.M[k]) k++; if (k >= e.M.length) k = d < e.D[2] ? e.M.length - 1 : -1; }
       if (k !== e.cur) { e.M.forEach((m, i) => { if (m) m.visible = i === k; }); e.cur = k; }
       if (k >= 0 && !e.M[0]?.frustumCulled) { S.world(e.x, e.y, e.z, _s.center); _s.radius = e.r; e.g.visible = _f.intersectsSphere(_s); } }
