@@ -45,6 +45,7 @@
           "  yard = mix(yard, vec3(0.055, 0.095, 0.03), smoothstep(0.58, 0.72, gn(vWp * 0.21 + 9.0))); yard *= (0.75 + 0.45 * n2) * mix(1.35, 1.0, mid);",
           "  float fnc = max(1.0 - smoothstep(0.05, 0.12 + aa, abs(fract(vU.x / 7.6) - 0.5 + 0.5 * sign(0.5 - fract(vU.x / 7.6))) * 7.6), 1.0 - smoothstep(0.08, 0.14 + aa, abs(vU.y))) * mid; yard = mix(yard, vec3(0.17, 0.12, 0.08), fnc * 0.8);",
           "  vec3 c = mix(walk, yard, smoothstep(7.9, 8.1 + aa, d));",
+          "  { float inr = step(8.0, e.x) * bx(e.y, 8.0, 24.0, aa); if (inr > 0.0) { float rh = fcH(vec2(floor(vU.x / 7.6) + vB.x * 19.0, vB.y * 5.0 + step(0.0, vU.y))); vec3 rc = rh < 0.86 ? mix(vec3(0.13, 0.13, 0.135), vec3(0.46, 0.45, 0.42), rh * rh * 1.35) : rh < 0.94 ? vec3(0.30, 0.13, 0.09) : vec3(0.17, 0.21, 0.19); c = mix(c, rc, inr); } }",
           "  float road = 1.0 - smoothstep(4.9 - aa, 4.9 + aa, d); c = mix(c, asph, road); c *= 1.0 - 0.35 * bx(d, 4.86, 5.02, 0.02 + aa) * mid;",
           "  gWet = (1.0 - smoothstep(7.9, 8.1, d)); gEm = vec3(0.0);",
           "  float open = step(12.0, o);", // away from the crossing
@@ -71,20 +72,21 @@
   }
   /** blocks: { x, z, bw, bd, i, j } with houses on them. G: ground height. */
   H.ground = function* (grp, blocks, G) {
-    const T = new Map(), nx = Q() ? 5 : 3, nz = Q() ? 4 : 3, out = [];
+    const T = new Map(), nx = 4, nz = 2, out = []; // every block: 4 × 2 squares near, 2 × 1 far (the second half of the index)
     for (const b of blocks) { const k = Math.floor(b.x / 2000) + "," + Math.floor(b.z / 2000) + "," + b.bw; let t = T.get(k); if (!t) T.set(k, (t = { x: (Math.floor(b.x / 2000) + 0.5) * 2000, z: (Math.floor(b.z / 2000) + 0.5) * 2000, bw: b.bw, bd: b.bd, L: [] })); t.L.push(b); }
     for (const t of T.values()) {
-      const n = t.L.length, nv = (nx + 1) * (nz + 1), P = new Float32Array(n * nv * 3), N = new Float32Array(n * nv * 3), U = new Int16Array(n * nv * 2), B = new Uint8Array(n * nv * 4), I = new (n * nv > 65535 ? Uint32Array : Uint16Array)(n * nx * nz * 6), hy = new Float32Array(nv);
+      const n = t.L.length, nv = (nx + 1) * (nz + 1), P = new Float32Array(n * nv * 3), N = new Float32Array(n * nv * 3), U = new Int16Array(n * nv * 2), B = new Uint8Array(n * nv * 4), I = new (n * nv > 65535 ? Uint32Array : Uint16Array)(n * nx * nz * 6 + n * nx * nz * 1.5), hy = new Float32Array(nv);
       let v = 0, q = 0, lo = 1e9, hi = -1e9;
       for (const b of t.L) { yield; const v0 = v, sx = b.bw / nx, sz = b.bd / nz;
         for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) hy[j * (nx + 1) + i] = G(b.x - b.bw / 2 + i * sx, b.z - b.bd / 2 + j * sz);
         for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++, v++) { const at = (a, c) => hy[c * (nx + 1) + a], i0 = Math.max(0, i - 1), i1 = Math.min(nx, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(nz, j + 1);
-          const gx = (at(i1, j) - at(i0, j)) / ((i1 - i0) * sx), gz = (at(i, j1) - at(i, j0)) / ((j1 - j0) * sz), l = Math.hypot(gx, gz, 1), y = at(i, j) + 0.7; lo = Math.min(lo, y); hi = Math.max(hi, y);
+          const gx = (at(i1, j) - at(i0, j)) / ((i1 - i0) * sx), gz = (at(i, j1) - at(i, j0)) / ((j1 - j0) * sz), l = Math.hypot(gx, gz, 1), y = at(i, j) + 0.9; lo = Math.min(lo, y); hi = Math.max(hi, y);
           P[v * 3] = b.x - b.bw / 2 + i * sx - t.x; P[v * 3 + 1] = y; P[v * 3 + 2] = b.z - b.bd / 2 + j * sz - t.z; N[v * 3] = -gx / l; N[v * 3 + 1] = 1 / l; N[v * 3 + 2] = -gz / l; U[v * 2] = Math.round((i / nx - 0.5) * b.bw * 10); U[v * 2 + 1] = Math.round((j / nz - 0.5) * b.bd * 10); B[v * 4] = b.i & 255; B[v * 4 + 1] = b.j & 255; }
         for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = v0 + j * (nx + 1) + i, c = a + nx + 1; I[q++] = a; I[q++] = c; I[q++] = a + 1; I[q++] = a + 1; I[q++] = c; I[q++] = c + 1; } }
+      const fine = q; for (let b = 0; b < n; b++) for (let i = 0; i < 2; i++) { const a = b * nv + i * 2, c = a + 2 * (nx + 1); I[q++] = a; I[q++] = c; I[q++] = a + 2; I[q++] = a + 2; I[q++] = c; I[q++] = c + 2; }
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("aU", new THREE.BufferAttribute(U, 2)); g.setAttribute("aB", new THREE.BufferAttribute(B, 4)); g.setIndex(new THREE.BufferAttribute(I, 1));
       g.boundingSphere = new THREE.Sphere(V3(0, (lo + hi) / 2, 0), 1540 + (hi - lo) / 2);
-      const m = new THREE.Mesh(g, groundMat(t.bw / 2, t.bd / 2)); m.position.set(t.x, 0, t.z); m.receiveShadow = true; m.layers.set(5); m.userData.tile = t; m.name = "sfBlocks"; grp.add(m); out.push(m);
+      const m = new THREE.Mesh(g, groundMat(t.bw / 2, t.bd / 2)); m.position.set(t.x, 0, t.z); m.receiveShadow = true; m.layers.set(5); m.userData.tile = t; t.L = null; t.near = [0, fine]; t.far = [fine, q - fine]; m.name = "sfBlocks"; grp.add(m); out.push(m);
     }
     H.grounds = out; return out;
   };
@@ -147,12 +149,14 @@
       const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.layers.set(5); m.visible = false; m.name = "sfFronts"; grp.add(m); M.push({ m, g, A, B, dir, n: 0 }); }
     H.F = { M, R, N, x: 1e9, z: 1e9 };
   };
+  /** How far a tile of houses (kind 0), flats (1) or towers is drawn. */
+  H.far = (kind, y) => (kind ? (kind < 2 ? [5200, 7000, 9000, 12000] : [9000, 10000, 12000, 14000]) : [3600, 4600, 7000, 11000])[Q()] + y * (kind ? 1 : 0.3);
   const CELL = 200, cells = new Map();
   /** A terrace of k lots: remembered so that its fronts can be built when you come close. */
   H.terrace = (x, base, z, h, k, dir) => { const c = Math.floor(x / CELL) * 8192 + Math.floor(z / CELL); let L = cells.get(c); if (!L) cells.set(c, (L = [])); L.push(x, base, z, h, k, dir); };
   H.update = function (cam, G) {
     const P = cam.position; if (H.treeTiles) { const R = [1100, 1900, 3000, 4200][Q()], up = P.y < 1400; for (const m of H.treeTiles) { const t = m.userData.tile; m.visible = up && Math.max(Math.abs(P.x - t.x), Math.abs(P.z - t.z)) < R; } }
-    if (H.grounds) for (const m of H.grounds) { const t = m.userData.tile; m.visible = Math.hypot(P.x - t.x, P.z - t.z) < 11000 + P.y * 1.5; }
+    if (H.grounds) for (const m of H.grounds) { const t = m.userData.tile; const d = Math.hypot(P.x - t.x, P.z - t.z), far = d > 2600 + P.y; m.visible = d < 11000 + P.y * 1.5; if (t.lf !== far) { t.lf = far; const r = far ? t.far : t.near; m.geometry.setDrawRange(r[0], r[1]); } }
     const F = H.F; if (!F) return; const on = P.y - G(P.x, P.z) < F.R; if (!on) { if (F.on) { F.on = false; F.x = 1e9; for (const q of F.M) q.m.visible = false; } return; }
     if (Math.hypot(P.x - F.x, P.z - F.z) < 45) return; F.on = true; F.x = P.x; F.z = P.z; for (const q of F.M) q.n = 0;
     const ci = Math.floor(P.x / CELL), cj = Math.floor(P.z / CELL), r = Math.ceil(F.R / CELL), O = H.order || (H.order = []); if (!O.length) { for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) O.push([i, j]); O.sort((a, b) => a[0] * a[0] + a[1] * a[1] - b[0] * b[0] - b[1] * b[1]); }

@@ -564,7 +564,7 @@
       }
     }
     if (blocks.length) { yield* RJ.sfHomes.ground(grp, blocks, G); yield* RJ.sfHomes.trees(grp, blocks, G); RJ.sfHomes.fronts(grp); }
-    const geoBox = new THREE.BoxGeometry(1, 1, 1); geoBox.translate(0, 0.5, 0);
+    const geoBox = new THREE.BoxGeometry(1, 1, 1); geoBox.translate(0, 0.5, 0); { const I = geoBox.index.array, k = []; for (let i = 0; i < 36; i++) if (i < 18 || i > 23) k.push(I[i]); geoBox.setIndex(k); geoBox.clearGroups(); } // no undersides
     const MATS = [rowFacade(),
       facade({ color: 0xffffff, rough: 0.85, wx: 3.2, wy: 3.5, ww: 0.5, wh: 0.58, streak: 0.14 }),
       facade({ color: 0xffffff, rough: 0.28, metal: 0.45, wx: 1.6, wy: 3.9, ww: 0.86, wh: 0.8, glass: "0.15, 0.21, 0.26", lit: 0.45 }),
@@ -578,7 +578,7 @@
         const o = i * 8; _m4.compose(_p.set(L[o], L[o + 1], L[o + 2]), _q.setFromAxisAngle(V3(0, 1, 0), L[o + 6]), _s.set(L[o + 3], L[o + 4] + 2, L[o + 5]));
         im.setMatrixAt(i, _m4); im.setColorAt(i, _c.setHex(L[o + 7]));
       }
-      im.castShadow = true; im.receiveShadow = true; im.userData.tile = t; bound(im, 1500); grp.add(im); out.push(im);
+      im.castShadow = true; im.receiveShadow = true; im.userData.tile = t; im.userData.kind = kind; bound(im, 60); grp.add(im); out.push(im);
       if (t.fb) fbOut.push(im);
     }
     if (osmOn) tallest = tallest.filter((v) => !covered(v.x, v.z));
@@ -833,7 +833,7 @@
     SF.pivot.rotation.y = SF.t * 0.9;
     SF.beam.material.opacity = 0.03 + nk * 0.22;
     // distant districts switch off (the terrain's own city colouring takes over)
-    for (const im of SF.tiles) { const t = im.userData.tile; im.visible = Math.hypot(cam.position.x - t.x, cam.position.z - t.z) < 10000 + cam.position.y * 1.5; }
+    for (const im of SF.tiles) { const t = im.userData.tile; im.visible = Math.hypot(cam.position.x - t.x, cam.position.z - t.z) < RJ.sfHomes.far(im.userData.kind, cam.position.y); }
     RJ.sfHomes.update(cam, G);
     if (SF.osm) { try { SF.osm.update(cam); } catch (e) { console.warn("SF OSM", e); } }
     // sea mist through the Golden Gate and around the island, low over the water
