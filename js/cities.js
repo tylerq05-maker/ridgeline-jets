@@ -30,10 +30,10 @@
   const OSMP = {
     tokyo: { origin: [35.6586, 139.7454], sea: 125, anchor: [450, -1100], extra: 2600 }, // Tokyo Tower
     dubai: { origin: [25.1972, 55.2744], sea: 315, anchor: [-800, 0], extra: 1200 },   // Burj Khalifa
-    rio: { origin: [-22.948, -43.182], sea: 150, extra: 1500 },
+    rio: { origin: [-22.948, -43.182], sea: 150, extra: 1500, crop: [-1845, -2950, 1743, 2250] }, // the game's own mountains stand north and south of it
     hk: { origin: [22.283, 114.159], sea: 0, extra: 600 },
-    chicago: { origin: [41.8789, -87.6359], sea: 90, extra: 300 },
-    tampa: { origin: [27.9506, -82.4572], sea: 180, extra: 300 }
+    chicago: { origin: [41.8789, -87.6359], sea: 90, extra: 300, river: [[1480, 1060], [150, 960]] },
+    tampa: { origin: [27.9506, -82.4572], sea: 180, extra: 300, river: [[-239, -535], [-700, -100]] }
   };
   CI.osmZone = function (id, S, c, T) {
     const D = OSMP[id], O = RJ.osm;
@@ -42,10 +42,10 @@
     const b = D.sea * Math.PI / 180, rot = Math.atan2(S.sz, S.sx) - Math.atan2(-Math.cos(b), Math.sin(b));
     const pl = O.placement(0, 0, ax, az, rot), lat0 = D.origin[0], lon0 = D.origin[1], mE = 111320 * Math.cos(lat0 * Math.PI / 180), mN = 110950;
     const R = Math.min(SPEC[id].R + D.extra, (T && T.outer ? T.outer * 0.85 : 1e9));
-    const bb = O.DEF[id].bboxes[0], box = [(bb[1] - lon0) * mE, (bb[0] - lat0) * mN, (bb[3] - lon0) * mE, (bb[2] - lat0) * mN];
+    const bb = O.DEF[id].bboxes[0], box = [(bb[1] - lon0) * mE, (bb[0] - lat0) * mN, (bb[3] - lon0) * mE, (bb[2] - lat0) * mN]; if (D.crop && RJ.cityEdge) for (let k = 0; k < 4; k++) box[k] = k < 2 ? Math.max(box[k], D.crop[k]) : Math.min(box[k], D.crop[k]);
     const free = !!RJ.cityEdge; // the outskirts are map tiles as well (js/cityedge.js): the real map keeps its whole rectangle
     const inside = (x, z) => { if (!free && (x - S.x) ** 2 + (z - S.z) ** 2 > R * R) return false; const [e, n] = pl.toLocal(x, z); return e > box[0] && e < box[2] && n > box[1] && n < box[3]; };
-    return { id, ax, az, rot, R: free ? 1e5 : R, box, pl, in: inside };
+    return { id, ax, az, rot, R: free ? 1e5 : R, box, pl, crop: !!(D.crop && free), river: D.river, in: inside };
   };
   if (RJ.atlas && RJ.atlas.DEFS) for (const id in SPEC) if (!RJ.atlas.DEFS.some((d) => d.id === id)) RJ.atlas.DEFS.push({ id, name: SPEC[id].name, sub: SPEC[id].sub, icon: SPEC[id].icon, r: 6000, xp: SPEC[id].xp });
 
@@ -142,6 +142,30 @@
     return g;
   }
 
+  let hillMat = null;
+  /** Wooded slopes with rock where they are steep: vertex colours, with the tree crowns and the grain of the rock added in the shader. */
+  const hillMaterial = () => { if (hillMat) return hillMat; hillMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    hillMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vHW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvHW = (modelMatrix * vec4(position, 1.0)).xyz;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vHW;\nfloat hh2(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat hn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh2(i), hh2(i + vec2(1.0, 0.0)), f.x), mix(hh2(i + vec2(0.0, 1.0)), hh2(i + vec2(1.0, 1.0)), f.x), f.y); }")
+        .replace("#include <color_fragment>", "#include <color_fragment>\n{ float hd = length(vHW - cameraPosition), wood = smoothstep(0.02, 0.09, diffuseColor.g - diffuseColor.r), n1 = hn2(vHW.xz * 0.012), n2 = hn2(vHW.xz * 0.05), n3 = mix(hn2(vHW.xz * 0.16), 0.5, smoothstep(1500.0, 5000.0, hd)); float rk = 0.6 * hn2(vec2(vHW.x + vHW.z, vHW.y * 0.5) * 0.03) + 0.4 * n3; diffuseColor.rgb *= mix(0.72 + 0.5 * rk, (0.62 + 0.45 * n1 + 0.3 * n2) * (0.55 + 0.9 * n3), wood); }"); };
+    hillMat.customProgramCacheKey = () => "rjHill1"; return hillMat; };
+  /** A hill standing on the real ground: a grid that starts level with the ground at its foot, with spurs and gullies.
+   *  o: { x, z, R, top (height of the summit), hp(u) → 1…0, ground(x, z), rough, rock (from which share of the height it is bare) }
+   *  → { mesh, at(x, z) } where at() is the drawn surface itself, so streets and houses can climb it. */
+  function* hill(grp, o) {
+    const n = 2 * Math.ceil(o.R / 46) + 1, d = 2 * o.R / (n - 1), x0 = o.x - o.R, z0 = o.z - o.R, Y = new Float32Array(n * n), g0 = o.ground(o.x, o.z), H = o.top - g0, rough = o.rough == null ? 0.16 : o.rough, sm = RJ.smooth, ph = o.x % 7;
+    for (let j = 0; j < n; j++) { if ((j & 3) === 0) yield; for (let i = 0; i < n; i++) { const x = x0 + i * d, z = z0 + j * d, dx = x - o.x, dz = z - o.z, u = Math.hypot(dx, dz) / o.R, g = o.ground(x, z); if (u >= 1) { Y[j * n + i] = g - 6; continue; }
+      const a = Math.atan2(dz, dx), w = Math.sin(a * 3 + ph) * 0.8 + Math.sin(a * 7 + u * 3 + ph * 2) * 0.7 + Math.sin(a * 13 - u * 5) * 0.45 + Math.sin(a * 23 + u * 9) * 0.22, v = u * (1 + rough * w * sm(0.04, 0.35, u) * (1 - sm(0.8, 1, u)));
+      Y[j * n + i] = g + H * o.hp(Math.min(1, Math.max(0, v))) - 5 * sm(0.95, 1, u); } }
+    const at = (x, z) => { const u = (x - x0) / d, v = (z - z0) / d; if (u < 0 || v < 0 || u >= n - 1 || v >= n - 1 || (x - o.x) ** 2 + (z - o.z) ** 2 > o.R * o.R) return -Infinity; const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * n + i; return a + b < 1 ? Y[k] + (Y[k + 1] - Y[k]) * a + (Y[k + n] - Y[k]) * b : Y[k + n + 1] + (Y[k + n] - Y[k + n + 1]) * (1 - a) + (Y[k + 1] - Y[k + n + 1]) * (1 - b); };
+    const P = new Float32Array(n * n * 3), N = new Float32Array(n * n * 3), Co = new Float32Array(n * n * 3), I = [];
+    for (let j = 0; j < n; j++) { if ((j & 7) === 0) yield; for (let i = 0; i < n; i++) { const k = j * n + i, y = Y[k], hx = (Y[j * n + Math.min(n - 1, i + 1)] - Y[j * n + Math.max(0, i - 1)]) / (2 * d), hz = (Y[Math.min(n - 1, j + 1) * n + i] - Y[Math.max(0, j - 1) * n + i]) / (2 * d), l = 1 / Math.hypot(hx, 1, hz), t = (y - g0) / H, bare = Math.max(sm(0.95, 1.5, Math.hypot(hx, hz)), sm(o.rock || 0.95, (o.rock || 0.95) + 0.12, t));
+      P[k * 3] = i * d - o.R; P[k * 3 + 1] = y; P[k * 3 + 2] = j * d - o.R; N[k * 3] = -hx * l; N[k * 3 + 1] = l; N[k * 3 + 2] = -hz * l; Co[k * 3] = 0.075 + bare * 0.24; Co[k * 3 + 1] = 0.15 + bare * 0.15; Co[k * 3 + 2] = 0.045 + bare * 0.23;
+      if (i < n - 1 && j < n - 1) { const ii = i + 0.5 - (n - 1) / 2, jj = j + 0.5 - (n - 1) / 2; if (Math.hypot(ii, jj) * d < o.R + d) I.push(k, k + n, k + 1, k + 1, k + n, k + n + 1); } } }
+    const G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.BufferAttribute(P, 3)); G.setAttribute("normal", new THREE.BufferAttribute(N, 3)); G.setAttribute("color", new THREE.BufferAttribute(Co, 3)); G.setIndex(I); G.computeBoundingSphere();
+    const mesh = new THREE.Mesh(G, hillMaterial()); mesh.name = "city-hill"; mesh.position.set(o.x, 0, o.z); mesh.receiveShadow = true; grp.add(mesh); return { mesh, at };
+  }
+
   /* ======================= city designs ======================= */
   // Every city: palette (stone / glass / window warm / cool / crown light), block size and street width, flat core
   // radius, height field (base by distance + district bumps), the skyscraper canyon, a slalom row, hero towers,
@@ -206,7 +230,7 @@
       P: { stone: [0xc9c6bf, 0xb2b6ba, 0xe0dcd3, 0x9aa1a8, 0xd4c9b6], glass: [0x6f8aa0, 0x5a7690, 0x8ea6b8, 0x47627a], warm: 0xfff0d2, cool: 0xd6eaff, crown: 0x3bd1ff, styles: [4, 4, 4, 5, 1, 0, 3], gstyles: [2, 2, 6, 1], forms: ["setback", "oct", "notch", "podium", "taper", "cyl", "tri", "slab", "skygarden", "deck"], crownP: 0.65, metal: 0xc8ccd0, roof: 0x55595e, roof2: 0x7a6a5a },
       trees: { kind: "tree", cols: [0x2f6a2c, 0x3d7a33] }, parks: [{ s: -700, p: 1000, rs: 170, rp: 210, name: "Hong Kong Park" }],
       highway: [[450, -3600, 450, 3600]],
-      block: 58, street: 11, aveEvery: 4, outer: 5600, base: (d) => RJ.lerp(170, 55, RJ.smooth(400, 4500, d)), spikes: 0.14, spikeMax: 480,
+      fade: 0.75, block: 58, street: 11, aveEvery: 4, outer: 5600, base: (d) => RJ.lerp(170, 55, RJ.smooth(400, 4500, d)), spikes: 0.14, spikeMax: 480,
       metro: 12500, rail: { A: -600, B: 1300 },
       districts: [{ s: -7200, p: -5200, r: 1500, kind: "newtown" }, { s: -6200, p: 6600, r: 1500, kind: "newtown" }, { s: -9800, p: 300, r: 1800, kind: "newtown" }, { s: 1500, p: -8800, r: 2000, kind: "industrial" }],
       metroStyle: { house: [8, 11], houseH: [6, 9], perBlock: 4, res: [40, 110], resForms: ["slab", "box", "oct"], green: 0.55 },
@@ -226,12 +250,12 @@
       P: { stone: [0xb9b2a6, 0x8e8a84, 0xcfc7b8, 0x6f6a64, 0xd9d3c6], glass: [0x3f4a55, 0x55626e, 0x2f3740, 0x6a7a88], warm: 0xffe4b8, cool: 0xdce8f2, crown: 0xffffff, styles: [0, 3, 1, 0, 5, 3], gstyles: [2, 1, 2, 6], forms: ["setback", "box", "podium", "notch", "stepped", "stepped", "taper", "ellipse"], crownP: 0.4, metal: 0xb0b4b8, roof: 0x4a4c50, roof2: 0x6a4a3a, tank: 0x6a5a48 },
       trees: { kind: "tree", cols: [0x4f7a34, 0x5f8a3a, 0x8a7a30] }, parks: [{ s: "coast", p: -1000, rs: 230, rp: 620, name: "Grant Park" }],
       highway: [[-2500, -4200, -2500, 4200]],
-      block: 100, street: 20, aveEvery: 2, outer: 6400, base: (d) => RJ.lerp(60, 10, RJ.smooth(500, 6000, d)),
+      fade: 0.28, block: 100, street: 20, aveEvery: 2, outer: 6400, base: (d) => RJ.lerp(60, 10, RJ.smooth(500, 6000, d)),
       metro: 16000, rail: { A: -2400, B: 1500 },
       districts: [{ s: -7200, p: -7200, r: 1200, kind: "cbd", h: [100, 210] }, { s: 800, p: -11200, r: 3200, kind: "industrial" }, { s: -5000, p: 5000, r: 2400, kind: "residential" }, { s: -11000, p: 0, r: 4500, kind: "suburb" }],
       metroStyle: { house: [9, 12], houseH: [7, 10], perBlock: 6, res: [12, 30], resForms: ["box", "box", "slab"], green: 0.6 },
       bumps: [{ s: -600, p: 0, r: 1100, h: 300 }, { s: -300, p: 1400, r: 600, h: 200 }],
-      canyon: { s: -1000, half: 2200, width: 160, h: [200, 340] }, slalom: { n: 6, gap: 380, off: 0.27, h: [300, 420], w: 34 },
+      canyon: { s: -1000, half: 2200, width: 160, h: [200, 340] }, slalom: { n: 6, gap: 380, off: 0.27, h: [230, 330], w: 34 },
       neon: [],
       river: { p: 300, from: 0, to: -3600, width: 75 },
       heroes: [
@@ -252,7 +276,7 @@
       trees: { kind: "mix", cols: [0x3f7a2e, 0x4f8a36, 0x6a9a40] },
       parks: [{ s: "coast", p: -1700, rs: 110, rp: 1100, name: "Bayshore Boulevard" }, { s: "coast", p: -250, rs: 150, rp: 220, name: "Curtis Hixon Waterfront Park" }],
       highway: [[-2400, -4200, -2400, 4200]],
-      block: 90, street: 20, aveEvery: 2, outer: 6000, base: (d) => RJ.lerp(42, 8, RJ.smooth(400, 4500, d)),
+      fade: 0.45, block: 90, street: 20, aveEvery: 2, outer: 6000, base: (d) => RJ.lerp(42, 8, RJ.smooth(400, 4500, d)),
       metro: 16000, rail: { A: -1600, B: 1400 },
       districts: [{ s: -4200, p: -6200, r: 1300, kind: "cbd", h: [50, 120] }, { s: 300, p: 4600, r: 2600, kind: "industrial" }, { s: -1500, p: 2400, r: 1300, kind: "residential" }, { s: -9000, p: 0, r: 5200, kind: "suburb" }, { s: -6000, p: 6500, r: 3000, kind: "suburb" }],
       metroStyle: { house: [10, 14], houseH: [5, 8], perBlock: 6, res: [10, 24], resForms: ["box", "box", "slab"], green: 0.7 },
@@ -332,7 +356,7 @@
     // ---------- the metro road and rail network (in s/p): a ring road round the core, radial expressways out to the
     // suburbs, two elevated rail lines on street lines; dry runs only (short water gaps are bridged) ----------
     const MR = T.metro || T.outer, foreign = (x, z) => S.others && S.others.some((o) => o.city ? Math.hypot(o.x - x, o.z - z) < Math.hypot(S.x - x, S.z - z) : Math.hypot(o.x - x, o.z - z) < o.r + 2000);
-    const dryAt = (ss, pp) => { const [x, z] = c(ss, pp); return groundAt(x, z) > 1.2 && peakH(x, z) < groundAt(x, z) + 30 && !foreign(x, z) && !(OZ && OZ.in(x, z)); };
+    const dryAt = (ss, pp) => { const [x, z] = c(ss, pp), y = groundAt(x, z); return y > 1.2 && y < S.elev + 70 && y > S.elev - 60 && !(OZ && RJ.cityEdge && RJ.cityEdge.wet(id, OZ, x, z)) && peakH(x, z) < groundAt(x, z) + 30 && !foreign(x, z) && !(OZ && OZ.in(x, z)); };
     const runsOf = (poly, minLen) => { // split a polyline into dry runs, bridging water gaps under 500 m
       const pts = []; for (let i = 0; i < poly.length - 1; i++) { const [s0, p0] = poly[i], [s1, p1] = poly[i + 1], L = Math.hypot(s1 - s0, p1 - p0); for (let t = 0; t < L; t += 60) pts.push([s0 + (s1 - s0) * t / L, p0 + (p1 - p0) * t / L]); } pts.push(poly[poly.length - 1]);
       const ok = pts.map(([a, b]) => dryAt(a, b)), n = pts.length;
@@ -353,36 +377,38 @@
     for (const R of railRuns) for (let i = 0; i < R.length - 1; i++) addSeg(R[i][0], R[i][1], R[i + 1][0], R[i + 1][1], 8);
     const nearHw = (s, p, m) => { const L = SEG.get(segKey(Math.floor(s / SH), Math.floor(p / SH))); if (!L) return false; return L.some(([s0, p0, s1, p1, mm]) => { const dx = s1 - s0, dp = p1 - p0, t = RJ.clamp(((s - s0) * dx + (p - p0) * dp) / (dx * dx + dp * dp || 1), 0, 1); return Math.hypot(s - s0 - dx * t, p - p0 - dp * t) < m - 12 + mm; }); };
     X.lm.network = { roadRuns, railRuns, c };
+    const climb = []; // buildings on the slopes, set once the outskirts are laid out
     // Victoria Peak behind Hong Kong
     if (T.peak) {
       const [px, pz] = c(T.peak.s, T.peak.p), py = Math.max(groundAt(px, pz), S.elev);
-      const hp = (u) => Math.pow(1 - u, 1.5);
-      const geo = (function () { const pts = []; for (let i = 0; i <= 30; i++) { const u = i / 30; pts.push(new THREE.Vector2(Math.max(u * T.peak.R, 0.01), hp(u) * T.peak.H)); } const lg = new THREE.LatheGeometry(pts.reverse(), 48); lg.computeVertexNormals(); return lg; })();
-      const pm = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x3f5e36, roughness: 0.95 })); pm.position.set(px, py - 5, pz); pm.castShadow = pm.receiveShadow = true; grp.add(pm);
-      X.peaks.push({ x: px, z: pz, R: T.peak.R, H: T.peak.H, hp, base: py - 5, sx: 1, sz: 1 });
-      // towers climbing the Peak's lower slopes
-      for (let i = 0; i < 500; i++) { yield;
-        const a = r() * TAU, rr = RJ.lerp(0.45, 0.85, r()) * T.peak.R, x = px + Math.cos(a) * rr, z = pz + Math.sin(a) * rr;
-        if (Math.cos(a) * S.sx + Math.sin(a) * S.sz < 0.2) continue;
-        const y = Math.max(peakH(x, z), groundAt(x, z)); if (y < 2) continue;
-        K.tower(B, { x, z, y: y - 4, w: RJ.lerp(22, 32, r()), d: RJ.lerp(22, 32, r()), h: RJ.lerp(60, 170, r()), ry: yaw, glassP: 0.2, P: Pal, form: "box" }, r);
-      }
+      const hp = (u) => Math.pow(1 - u, 1.5), hl = yield* hill(grp, { x: px, z: pz, R: T.peak.R, top: py - 5 + T.peak.H, hp, ground: groundAt, rock: 1.2 });
+      X.peaks.push({ x: px, z: pz, R: T.peak.R, H: T.peak.H, hp, base: py - 5, sx: 1, sz: 1, at: hl.at });
+      // towers climbing the Peak's lower slopes, in clusters along the roads that wind up it
+      for (let q = 0; q < 34; q++) { const a = r() * TAU, rr = RJ.lerp(0.5, 0.86, r()) * T.peak.R, h0 = RJ.lerp(60, 150, r()); for (let i = 0; i < 6; i++) { yield;
+        const t = a + (i - 2.5) * 46 / rr, x = px + Math.cos(t) * rr, z = pz + Math.sin(t) * rr; if (Math.cos(t) * S.sx + Math.sin(t) * S.sz < 0.05) continue;
+        const h = h0 * RJ.lerp(0.85, 1.1, r()), w = RJ.lerp(20, 26, r()); if (RJ.cityEdge && OZ) climb.push([x, z, w, w * RJ.lerp(0.9, 1.2, r()), h, r() < 0.5 ? 4 : 7]);
+        else K.tower(B, { x, z, y: hl.at(x, z) - 4, w, d: w, h, ry: yaw, glassP: 0.2, P: Pal, form: "box" }, r); } }
     }
     const special = []; // park / plaza / parking blocks, filled after the towers
     // the town around the real map: map tiles too (js/cityedge.js), so it has the same facades, streets, traffic and people
     const toSP = (x, z) => { const dx = x - S.x, dz = z - S.z; return [dx * S.sx + dz * S.sz, dx * S.px + dz * S.pz]; };
     const nearKeep = (x, z, m) => keep.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < kr + m), others = (x, z, d) => S.others && S.others.some((o) => o.city ? Math.hypot(o.x - x, o.z - z) < d : Math.hypot(o.x - x, o.z - z) < o.r + 2000);
-    const EDGE = OZ && RJ.cityEdge && T.metro ? (X.lm.edge = RJ.cityEdge(id, { c, toSP, OZ, g, street: T.street, aveEvery: T.aveEvery, coreR, MR, M: T.metroStyle, canyon: { s: cs, w: cw }, ground: groundAt, kindAt: (s, p, d) => edgeKind(s, p, d),
+    // the hills are ground to the town: streets and houses climb them as far as they are not too steep
+    const hillAt = (x, z) => { let h = -Infinity; for (const p of X.peaks) if (p.at) h = Math.max(h, p.at(x, z)); return h; }, gHill = (x, z) => Math.max(groundAt(x, z), hillAt(x, z));
+    const EDGE = OZ && RJ.cityEdge && T.metro ? (X.lm.edge = RJ.cityEdge(id, { c, toSP, OZ, g, street: T.street, aveEvery: T.aveEvery, coreR, MR, M: T.metroStyle, canyon: { s: cs, w: cw }, ground: gHill, kindAt: (s, p, d) => edgeKind(s, p, d),
       free: (s, p, x, z, rad) => {
-        const gy = groundAt(x, z); if (gy < 1.5 || riverAt(s, p) || inPort(s, p) || nearKeep(x, z, rad)) return false; const hp = peakH(x, z); if (hp > gy - 3 && hp > -1e9) return false;
-        if (!rad) { let lo = gy, hi = gy; for (const [a, b] of [[-40, -40], [40, -40], [40, 40], [-40, 40]]) { const y = groundAt(...c(s + a, p + b)); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo < 15 && !others(x, z, Math.hypot(s, p)) && !luSkip(x, z, true); }
+        const gy = gHill(x, z); if (gy < 1.5 || riverAt(s, p) || inPort(s, p) || nearKeep(x, z, rad)) return false; const hp = peakH(x, z, true); if (hp > gy - 3 && hp > -1e9) return false;
+        if (!rad) { let lo = gy, hi = gy; for (const [a, b] of [[-40, -40], [40, -40], [40, 40], [-40, 40]]) { const y = gHill(...c(s + a, p + b)); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo < 15 && !others(x, z, Math.hypot(s, p)) && !luSkip(x, z, true); }
         return !nearHw(s, p, rad + 3) && !(Math.abs(s - cs) < cw / 2 + rad * 0.8 && Math.hypot(s, p) < T.outer && !T.slalomAt(s, p));
       },
-      open: (s, p, x, z) => !riverAt(s, p) && !inPort(s, p) && !nearKeep(x, z, -10) && !(peakH(x, z) > groundAt(x, z) + 0.5) })) : null;
+      open: (s, p, x, z) => !riverAt(s, p) && !inPort(s, p) && !nearKeep(x, z, -10) && !(peakH(x, z, true) > groundAt(x, z) + 0.5) })) : null;
+    if (EDGE) for (const [x, z, w, d, h, form] of climb) { const [s, p] = toSP(x, z); EDGE.lot(s, p, w, d, h, form); }
+    if (X.lm.favela && EDGE) for (const [x, z, k] of X.lm.favela) { const q = toSP(x, z), k2 = (k * 7.3) % 1, C5 = [[0.72, 0.42, 0.24], [0.86, 0.66, 0.3], [0.32, 0.56, 0.62], [0.78, 0.74, 0.66], [0.58, 0.3, 0.24], [0.44, 0.6, 0.4], [0.84, 0.5, 0.46], [0.66, 0.4, 0.28]]; EDGE.lot(q[0], q[1], RJ.lerp(7, 9, k), RJ.lerp(7.5, 9.6, k2), RJ.lerp(5.5, 12, (k * 3.7) % 1), 0, { col: C5[Math.floor(k2 * 8)], kind: 1 }); }
     T.slalomAt = (s, p) => p > canyonEnd && p < canyonEnd + 250 + T.slalom.n * T.slalom.gap && Math.abs(Math.abs(s - cs) - cw * T.slalom.off) < 1 && Math.abs((p - canyonEnd - 250) / T.slalom.gap % 1) < 0.01;
-    if (T.river) T.river.from = S.coast + 30; // the river runs out into the lake
+    const RV = EDGE ? null : T.river; // with the real map its own river is there
+    if (RV) RV.from = S.coast + 30; // the river runs out into the lake
     // the bridge / island / river lanes are kept open
-    const riverAt = (s, p) => T.river && s < T.river.from + 50 && s > T.river.to && Math.abs(p - T.river.p) < T.river.width / 2 + 25;
+    const riverAt = (s, p) => RV && s < RV.from + 50 && s > RV.to && Math.abs(p - RV.p) < RV.width / 2 + 25;
     for (let i = -Math.ceil(T.outer / g); i <= T.outer / g; i++) for (let j = -Math.ceil(T.outer / g); j <= T.outer / g; j++) { yield;
       const bs = (i + 0.5) * g, bp = (j + 0.5) * g, bd = Math.hypot(bs, bp);
       if (bd > T.outer) continue;
@@ -423,7 +449,7 @@
         else if (T.bumps.some((b) => (s - b.s) ** 2 + (p - b.p) ** 2 < b.r * b.r * 1.4) && r() < (T.spikes || 0.07)) h = RJ.lerp(300, T.spikeMax || 560, Math.pow(r(), 0.8));
         const w = half * 2 * RJ.lerp(0.7, 0.95, r()), dd = half * 2 * RJ.lerp(0.7, 0.95, r());
         const tall = h > 160;
-        if (EDGE && !OZ.in(x, z)) { if (k > 1 || h > 55) EDGE.lot(s, p, tall ? Math.min(w, dd) * 0.95 : w, tall ? Math.min(w, dd) * 0.95 : dd, h); continue; }
+        if (EDGE && !OZ.in(x, z)) { if (h > 60) { const [e, n] = OZ.pl.toLocal(x, z), b = OZ.box, away = Math.hypot(Math.max(0, b[0] - e, e - b[2]), Math.max(0, b[1] - n, n - b[3])); h = 60 + (h - 60) * RJ.lerp(Math.min(0.9, (T.fade || 0.6) + 0.35), T.fade || 0.6, RJ.smooth(0, 1500, away)); } if (k > 1 || h > 55) EDGE.lot(s, p, tall ? Math.min(w, dd) * 0.95 : w, tall ? Math.min(w, dd) * 0.95 : dd, h); continue; }
         const base = (outer ? Math.min(gy, groundAt(x + half, z + half), groundAt(x - half, z - half)) : S.elev) - 1;
         lots.push({ s, p, x, z, y: base, w: tall ? Math.min(w, dd) * 0.95 : w, d: tall ? Math.min(w, dd) * 0.95 : dd, h, outer, gy, half });
       }
@@ -753,7 +779,8 @@
       }
     }
     // Chicago River with its low bridges (raised so you can fly the river), Navy Pier and its Ferris wheel
-    if (T.river) {
+    if (EDGE && OZ.river) { const [a, b] = OZ.river.map((q) => OZ.pl.toWorld(q[0], q[1])); X.river = { a: V3(a[0], groundAt(a[0], a[1]) + 24, a[1]), b: V3(b[0], groundAt(b[0], b[1]) + 24, b[1]) }; }
+    if (RV) {
       const [ax, az] = c(T.river.from, T.river.p), [bx, bz] = c(T.river.to, T.river.p), L = Math.hypot(bx - ax, bz - az);
       const rg = new THREE.PlaneGeometry(T.river.width, L); rg.rotateX(-Math.PI / 2);
       const rv = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ color: 0x2f6e6a, roughness: 0.15, metalness: 0.4, polygonOffset: true, polygonOffsetFactor: -4 }));
@@ -787,7 +814,7 @@
       keep.push([mx, mz, 200]);
     }
     // Dubai's Palm villas and Rio's favelas (planned with the landmarks)
-    if (X.lm.favela) for (const [x, z] of X.lm.favela) { yield; const y = peakH(x, z); if (y > 0) K.tower(B, { x, z, y: y - 1.5, w: RJ.lerp(5, 9, r()), d: RJ.lerp(5, 9, r()), h: RJ.lerp(4, 9, r()), ry: r() * TAU, glassP: 0, P: { stone: [0xe8b04a, 0xd9563a, 0x4f9ad8, 0x6fbf73, 0xe9e0cf, 0xc74a8e], glass: [0x888888] }, form: "box", st: 0, lit: 0.5 }, r); }
+    if (X.lm.favela && !EDGE) for (const [x, z] of X.lm.favela) { yield; const y = peakH(x, z); if (y > 0) K.tower(B, { x, z, y: y - 1.5, w: RJ.lerp(5, 9, r()), d: RJ.lerp(5, 9, r()), h: RJ.lerp(4, 9, r()), ry: r() * TAU, glassP: 0, P: { stone: [0xe8b04a, 0xd9563a, 0x4f9ad8, 0x6fbf73, 0xe9e0cf, 0xc74a8e], glass: [0x888888] }, form: "box", st: 0, lit: 0.5 }, r); }
     if (id === "dubai") for (const rc of X.rects) if (rc.top === 2 && rc.hw < 40) for (let k = -rc.hl + 20; k < rc.hl - 10; k += 34) for (const sg2 of [-1, 1]) K.tower(B, { x: rc.x + rc.ux * k - rc.uz * sg2 * 16, z: rc.z + rc.uz * k + rc.ux * sg2 * 16, y: 2, w: 12, d: 12, h: RJ.lerp(6, 10, r()), ry: Math.atan2(rc.ux, rc.uz), glassP: 0, P: { stone: [0xf2ebe0, 0xe8dcc8], glass: [0x9fb6c4] }, form: "box", st: 0 }, r);
 
     X.lm.stats = { special: special.length, port: !!T.port, marina: T.marina != null, hw: hws.length, rails: rails.length, metroBlocks: X.lm.metroBlocks, inst: Object.values(B.L).reduce((a, L) => a + L.length / 13, 0) };
@@ -974,10 +1001,9 @@
       const cg = new THREE.BufferGeometry().setFromPoints(lm.cable); grp.add(new THREE.Line(cg, new THREE.LineBasicMaterial({ color: 0x222222 })));
       // Corcovado: forested needle inland with bare rock near the top
       const [cx0, cz0] = c(-3300, -400), cy0 = Math.max(groundAt(cx0, cz0), S.elev);
-      const needle = (u) => Math.pow(1 - u, 2.2);
-      const cg2 = mountain(1700, 710, needle, (t, o) => o.setRGB(0.16, 0.3, 0.13).lerp(new THREE.Color(0.42, 0.4, 0.37), RJ.smooth(0.72, 0.9, t)), 0.08);
-      const cm = solid(new THREE.Mesh(cg2, vmat)); cm.position.set(cx0, cy0 - 10, cz0);
-      peak(cx0, cz0, 1700, 710, needle, cy0 - 10);
+      const needle = (u) => 0.72 * Math.pow(1 - u, 3) + 0.28 * Math.pow(1 - u * u, 2);
+      const cor = yield* hill(grp, { x: cx0, z: cz0, R: 1700, top: cy0 + 700, hp: needle, ground: groundAt, rock: 0.8, rough: 0.2 });
+      peaks.push({ x: cx0, z: cz0, R: 1700, H: 710, hp: needle, base: cy0 - 10, sx: 1, sz: 1, at: cor.at });
       // Christ the Redeemer on the summit, arms outstretched toward the bay
       const top = cy0 - 10 + 708, face = Math.atan2(S.sx, S.sz);
       box(9, 8, 9, cx0, top, cz0, 0xcfc8ba);
@@ -989,16 +1015,14 @@
       lm.christMesh = flush(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, emissive: 0xffffff, emissiveIntensity: 0 }));
       // favelas: dense small houses in bright colours climbing Corcovado's lower slopes
       lm.favela = [];
-      for (let i = 0; i < 900; i++) { yield;
-        const a = Math.random() * TAU, rr = RJ.rand(700, 1500), x = cx0 + Math.cos(a) * rr, z = cz0 + Math.sin(a) * rr;
-        if (Math.cos(a) * -S.sx + Math.sin(a) * -S.sz > 0.5) continue; // the seaward side toward the city
-        lm.favela.push([x, z]);
-      }
+      // packed on terraces, in five quarters on the side of the bay
+      const fr = (a, b) => { const q = Math.sin(a * 91.7 + b * 47.3) * 43758.5453; return q - Math.floor(q); }, ca = Math.atan2(S.sz, S.sx);
+      for (let q = 0; q < 5; q++) { const a = ca + (q - 2) * 0.55, rr = 980 + (q % 2) * 170, mx = cx0 + Math.cos(a) * rr, mz = cz0 + Math.sin(a) * rr; for (let i = -11; i <= 11; i++) { yield; for (let j = -8; j <= 8; j++) { if ((i / 11.5) ** 2 + (j / 8.5) ** 2 > 0.8 + 0.3 * fr(i + q * 40, j) || fr(i, j + q * 31) < 0.12) continue; const t = i * 9.4 + (j & 1) * 3, v = j * 10.4 + Math.sin(i * 0.6) * 5; lm.favela.push([mx - Math.sin(a) * t + Math.cos(a) * v, mz + Math.cos(a) * t + Math.sin(a) * v, fr(i * 3 + q, j * 7)]); } } }
       CI._peaks = peaks;
     }
 
     /* ---------- the city itself: districts, canyon, slalom, heroes, streets, traffic, neon (citykit.js) ---------- */
-    const peakH = (x, z) => { let h = -Infinity; for (const p of peaks) { const dx = (x - p.x) / p.sx, dz = (z - p.z) / p.sz, r = Math.hypot(dx, dz); if (r < p.R) h = Math.max(h, p.base + p.hp(r / p.R) * p.H); } return h; };
+    const peakH = (x, z, bare) => { let h = -Infinity; for (const p of peaks) { if (p.at) { if (!bare) h = Math.max(h, p.at(x, z)); continue; } const dx = (x - p.x) / p.sx, dz = (z - p.z) / p.sz, r = Math.hypot(dx, dz); if (r < p.R) h = Math.max(h, p.base + p.hp(r / p.R) * p.H); } return h; };
     const city = yield* buildCity(id, S, { grp, c, groundAt, keep, rects, peaks, peakH, lm, solids: lm.solids = lm.solids || [] });
     lm.count = city.count;
     /* ---------- the real city core from OpenStreetMap (osmcity.js), over the procedural outskirts ---------- */
@@ -1006,14 +1030,14 @@
     if (OZ) {
       const inRect = (x, z) => rects.some((q) => { const dx = x - q.x, dz = z - q.z, u = dx * q.ux + dz * q.uz, v = -dx * q.uz + dz * q.ux; return Math.abs(u) < q.hl + 8 && Math.abs(v) < q.hw + 8 && q.top > 3; });
       // terrain only: W.ground also asks every landmark (this city included) for its height, which would recurse
-      const tg = (x, z) => (RJ.living && RJ.living.blocked && RJ.living.blocked(x, z) ? -5 : W.gen.height(x, z));
+      const HL = lm.edge ? peaks.filter((p) => p.at) : [], tg = (x, z) => { if (RJ.living && RJ.living.blocked && RJ.living.blocked(x, z)) return -5; let h = W.gen.height(x, z); for (const p of HL) h = Math.max(h, p.at(x, z)); return h; };
       const attach = (data, bare) => {
         if (lm.osm || (CI.built[id] && CI.built[id] !== lm)) return;
         lm.osm = RJ.osm.city(id, data, {
-          toWorld: OZ.pl.toWorld, toLocal: OZ.pl.toLocal, ground: tg, water: (x, z) => tg(x, z) < 0.6, group: grp, look: id, nearLayer: 5, steep: 22, arena: lm.arena, extra: lm.edge || null, clip: lm.edge ? [OZ.box[0] - 4, OZ.box[1] - 4, OZ.box[2] + 4, OZ.box[3] + 4] : null, dropExtra: (b) => inRect(b.cx, b.cz) || (lm.solids.length > 0 && RJ.cityKit.inSolids(lm.solids, { x: b.cx, y: b.base + 6, z: b.cz })),
+          toWorld: OZ.pl.toWorld, toLocal: OZ.pl.toLocal, ground: tg, water: (x, z) => tg(x, z) < 0.6, group: grp, look: id, nearLayer: 5, steep: 22, arena: lm.arena, extra: lm.edge || null, dropRoad: OZ.crop ? (P) => !OZ.in(P[0], P[1]) || !OZ.in(P[P.length - 2], P[P.length - 1]) : null, clip: lm.edge ? [OZ.box[0] - 4, OZ.box[1] - 4, OZ.box[2] + 4, OZ.box[3] + 4] : null, dropExtra: (b) => inRect(b.cx, b.cz) || (lm.solids.length > 0 && RJ.cityKit.inSolids(lm.solids, { x: b.cx, y: b.base + 6, z: b.cz })),
           // the real buildings stay off the game's water, its hills, the landmarks (their own models) and the viaducts
           drop: (b) => !OZ.in(b.cx, b.cz) || tg(b.cx, b.cz) < 1.2 || keep.some(([kx, kz, kr]) => Math.hypot(kx - b.cx, kz - b.cz) < kr + 15) || inRect(b.cx, b.cz) ||
-            (peaks.length > 0 && peakH(b.cx, b.cz) > b.base + 2) || (lm.solids.length > 0 && RJ.cityKit.inSolids(lm.solids, { x: b.cx, y: b.base + 6, z: b.cz }))
+            (peaks.length > 0 && peakH(b.cx, b.cz, true) > b.base + 2) || (lm.solids.length > 0 && RJ.cityKit.inSolids(lm.solids, { x: b.cx, y: b.base + 6, z: b.cz }))
         });
         lm.osm.farSkyline(W.BACK, W.farMat, null);
         const zf = lm.zoneFb; if (bare) return; // retire the procedural stand-in

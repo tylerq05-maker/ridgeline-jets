@@ -181,7 +181,7 @@
   function clip(P, b) {
     for (let k = 0; k < 4 && P.length; k++) { const ax = k & 1, lim = b[k], sg = k < 2 ? 1 : -1, Q = [], n = P.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = (P[i * 2 + ax] - lim) * sg, c = (P[j * 2 + ax] - lim) * sg; if (a >= 0) Q.push(P[i * 2], P[i * 2 + 1]); if (a < 0 !== c < 0) { const t = a / (a - c); Q.push(P[i * 2] + (P[j * 2] - P[i * 2]) * t, P[i * 2 + 1] + (P[j * 2 + 1] - P[i * 2 + 1]) * t); } } P = Q; } return P;
   }
-  OSM.Buf = Buf; OSM.geo = { hash, area2, inPoly, simplify, earcut, shrink };
+  OSM.Buf = Buf; OSM.geo = { hash, area2, inPoly, simplify, earcut, shrink, clip };
 
   /* ======================= looks: facade families per city, district and height ======================= */
   const FLOOR = RJ.facade.FLOOR, BAY = RJ.facade.BAY;
@@ -552,11 +552,14 @@
     };
     /** Which trees of a tile to draw: one lump each from far off, whole crowns near by . */
     const crowns = (t, cp, q) => { const g = t.geometry, k = g.userData.mark || 0, dx = Math.max(0, Math.abs(t.position.x - cp.x) - 250), dz = Math.max(0, Math.abs(t.position.z - cp.z) - 250), near = !k || Math.hypot(dx, dz, cp.y - t.geometry.boundingSphere.center.y) < (q === "low" ? 160 : q === "medium" ? 260 : 700) * (g.userData.near ? 1.12 : 1); if (near !== g.userData.near) { g.userData.near = near; if (near) g.setDrawRange(k, Infinity); else g.setDrawRange(0, k); } };
+    /** The world's valley mist is for open country: puffs that drift over streets or the harbour are put away. */
+    const noMist = () => { const W = RJ.world, G = W.mistGeo, at = G && W.mist && W.mist.visible && G.getAttribute("offset"); if (!at) return; const a = at.array, w = W.windOff; let n = 0;
+      for (let i = 0; i < a.length; i += 3) { if (a[i + 1] < -9e4) continue; const x = a[i] + w.x, z = a[i + 2] + w.y; if (C.paved(x, z) || C.paved(x + 260, z) || C.paved(x - 260, z) || C.paved(x, z + 260) || C.paved(x, z - 260)) { a[i + 1] = -99999; n++; } } if (n) at.needsUpdate = true; };
     let tick = 0; const ready = (B) => { for (const q of B.mid) if (!q) return false; return true; };
     function update(cam) {
       const q = (RJ.settings && RJ.settings.quality) || "medium", R = RANGE[q] || RANGE.medium, cp = cam.position, budget = q === "low" ? 2 : q === "medium" ? 3 : 4; let best = null, bp = 1e9;
       const ask = (p, make, own) => { if (p < bp) { bp = p; best = { make, own }; } };
-      RJ.facade.update(1 / 60);
+      RJ.facade.update(1 / 60); if ((C.mt = (C.mt || 0) + 1) % 16 === 0) noMist();
       for (const B of C.blocks.values()) {
         const d = Math.max(0, Math.hypot(B.x - cp.x, B.z - cp.z) - 700), alt = Math.max(0, cp.y - (B.hmax + 40)), de = (B.de = Math.hypot(d, alt * 0.8)), hy = B.lod === 1 ? 1.12 : 1;
         const w = (B.want = de < R[0] * hy ? 1 : de < R[1] ? 2 : 3);
