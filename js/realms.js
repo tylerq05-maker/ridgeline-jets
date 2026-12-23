@@ -549,15 +549,15 @@
     // coral, kelp, colourful rocks
     const coralG = U().merge([0, 1, 2, 3, 4].map((i) => { const g = new THREE.CylinderGeometry(0.25, 0.45, 2 + i * 0.4, 6); g.translate(0, 1, 0); g.rotateZ((i - 2) * 0.35); g.rotateY(i * 1.3); return g; }));
     const nC = 900, coral = new THREE.InstancedMesh(coralG, std(0xffffff, 0.6), nC), cc = new THREE.Color();
-    const pal = [0xff6f91, 0xffa94d, 0xb197fc, 0x63e6be, 0xffd43b, 0xff8787];
+    const pal = [0xb8505c, 0xc07a3c, 0x7a5a8c, 0x4c8c7c, 0xb0924a, 0x9a4a3c];
     for (let i = 0; i < nC; i++) { const a = r() * TAU, d = i % 3 ? Math.sqrt(r()) * 420 : Math.sqrt(r()) * S0.r * 0.9, x = Math.cos(a) * d, z = Math.sin(a) * d; _m4.compose(_p.set(x, floor(S0.x + x, S0.z + z) - (built(x, z) ? 60 : 0), z), _q.setFromEuler(_e.set(0, r() * TAU, 0)), _s.setScalar(2 + r() * 4)); coral.setMatrixAt(i, _m4); coral.setColorAt(i, cc.setHex(pal[i % pal.length])); }
     grp.add(coral);
-    const kelpM = std(0x4c8a3a, 0.8, 0, { side: THREE.DoubleSide });
+    const kelpM = std(0x33501c, 0.8, 0, { side: THREE.DoubleSide });
     kelpM.onBeforeCompile = (sh) => { sh.uniforms.kt = RJ.realms.timeU; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float kt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat sw = position.y / 30.0; transformed.x += sin(kt * 1.3 + position.y * 0.15 + instanceMatrix[3].x * 0.05) * sw * 3.5; transformed.z += cos(kt * 1.1 + instanceMatrix[3].z * 0.05) * sw * 2.0;"); };
     kelpM.customProgramCacheKey = () => "rj-kelp";
-    const kelpG = new THREE.PlaneGeometry(1.6, 30, 1, 10); kelpG.translate(0, 15, 0);
+    const kelpG = new THREE.PlaneGeometry(0.9, 30, 1, 10); kelpG.translate(0, 15, 0);
     const nK = 1400, kelp = new THREE.InstancedMesh(kelpG, kelpM, nK);
-    for (let i = 0; i < nK; i++) { const cxk = Math.cos(i * 0.37) * (i % 2 ? 1600 : 420) * ((i % 7) / 7), czk = Math.sin(i * 0.53) * (i % 2 ? 1600 : 420) * ((i % 5) / 5); const x = cxk + (r() - 0.5) * 260, z = czk + (r() - 0.5) * 260; _m4.compose(_p.set(x, floor(S0.x + x, S0.z + z) - (built(x, z) ? 90 : 1), z), _q.setFromEuler(_e.set(0, r() * TAU, 0)), _s.set(1, 0.6 + r() * 1.6, 1)); kelp.setMatrixAt(i, _m4); }
+    for (let i = 0; i < nK; i++) { const cxk = Math.cos(i * 0.37) * (i % 3 ? 1600 : 420) * ((i % 7) / 7), czk = Math.sin(i * 0.53) * (i % 3 ? 1600 : 420) * ((i % 5) / 5); const x = cxk + (r() - 0.5) * 260, z = czk + (r() - 0.5) * 260; _m4.compose(_p.set(x, floor(S0.x + x, S0.z + z) - (built(x, z) ? 90 : 1), z), _q.setFromEuler(_e.set(0, r() * TAU, 0)), _s.set(1, 0.6 + r() * 1.6, 1)); kelp.setMatrixAt(i, _m4); }
     grp.add(kelp);
     // schools of fish
     const fishG = new THREE.ConeGeometry(0.5, 2.2, 5); fishG.rotateX(Math.PI / 2);
