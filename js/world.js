@@ -756,6 +756,7 @@
     const grp = new THREE.Group();
     grp.position.set(ab.x, ab.elev, ab.z);
     grp.rotation.y = ab.yaw;
+    const old = (grp.userData.old = new THREE.Group()); grp.add(old); // simple buildings: far version of a detailed airfield (js/loc-airbase.js), or all there is
     const L = ab.len, O = ab.opt || {}, S = O.S || 1, own = (grp.userData.tex = []);
     const T = (t) => (own.push(t), t); // textures this airfield owns (freed when it unloads)
     const mat = (c, r = 0.9, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
@@ -792,35 +793,35 @@
     const conMat = tx(new THREE.MeshStandardMaterial({ map: conTex, roughness: 0.9 }), "asphalt", 9);
     const hold = new THREE.MeshStandardMaterial({ map: T(holdShortTex()), roughness: 0.9, transparent: true, depthWrite: false });
     for (const z of [-L * 0.38, 0, L * 0.38]) { flatS(22, conL, RW / 2 + 4 + conL / 2, z, 0.29, conMat, Math.PI / 2); flatS(22, 4, RW / 2 + 4 + conL * 0.4, z, 0.33, hold, Math.PI / 2); }
-    flatS(AW, AL, AX, 0, 0.26, tx(mat(0x55585a, 0.9), "concrete", 6));
+    old.add(flatS(AW, AL, AX, 0, 0.26, tx(mat(0x55585a, 0.9), "concrete", 6)));
     // arched hangars
     const hangarMat = mat(0x6e756d, 0.7, 0.35), doorMat = mat(0x3a3d3f, 0.6, 0.4), nH = O.hangars != null ? O.hangars : 4;
     for (let i = 0; i < nH; i++) {
       // half cylinder lying along local X, open end facing the apron
       const h = new THREE.Mesh(new THREE.CylinderGeometry(22 * ts, 22 * ts, 60 * ts, 24, 1, false, 0, Math.PI), hangarMat);
       h.rotation.z = Math.PI / 2;
-      h.position.set(HX, 0, (-200 + i * 130) * S); h.castShadow = h.receiveShadow = true; grp.add(h);
-      const door = new THREE.Mesh(new THREE.PlaneGeometry(40 * ts, 18 * ts), doorMat); door.position.set(HX - 30.2 * ts, 9 * ts, (-200 + i * 130) * S); door.rotation.y = -Math.PI / 2; grp.add(door);
+      h.position.set(HX, 0, (-200 + i * 130) * S); h.castShadow = h.receiveShadow = true; old.add(h);
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(40 * ts, 18 * ts), doorMat); door.position.set(HX - 30.2 * ts, 9 * ts, (-200 + i * 130) * S); door.rotation.y = -Math.PI / 2; old.add(door);
     }
     // passenger terminal: a long glass hall along the apron with jet bridges (airports only)
     if (O.terminal) {
       const tl = AL * 0.48, glass = new THREE.MeshStandardMaterial({ color: 0x5a7d94, roughness: 0.08, metalness: 0.85, emissive: 0x1a2630 });
-      const hall = new THREE.Mesh(new THREE.BoxGeometry(34, 16, tl), glass); hall.position.set(HX + 20, 8, tl / 2 + 10); hall.castShadow = true; grp.add(hall);
-      const rf = new THREE.Mesh(new THREE.BoxGeometry(40, 2, tl + 8), mat(0xd8d8d2, 0.6)); rf.position.set(HX + 20, 17, tl / 2 + 10); grp.add(rf);
-      for (let k = 0; k < 4; k++) { const jb = new THREE.Mesh(new THREE.BoxGeometry(34, 3.2, 3.2), mat(0xb8bcc0, 0.5, 0.4)); jb.position.set(HX - 14, 5, 40 + k * tl / 4.2); grp.add(jb); }
+      const hall = new THREE.Mesh(new THREE.BoxGeometry(34, 16, tl), glass); hall.position.set(HX + 20, 8, tl / 2 + 10); hall.castShadow = true; old.add(hall);
+      const rf = new THREE.Mesh(new THREE.BoxGeometry(40, 2, tl + 8), mat(0xd8d8d2, 0.6)); rf.position.set(HX + 20, 17, tl / 2 + 10); old.add(rf);
+      for (let k = 0; k < 4; k++) { const jb = new THREE.Mesh(new THREE.BoxGeometry(34, 3.2, 3.2), mat(0xb8bcc0, 0.5, 0.4)); jb.position.set(HX - 14, 5, 40 + k * tl / 4.2); old.add(jb); }
     }
     // control tower
     const tH = O.tower || 32, tw = (v) => v * Math.min(1, 0.5 + S * 0.5);
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(tw(9), tH, tw(9)), mat(0xb9b6ad, 0.8)); tower.position.set(300 * S, tH / 2, 300 * S); tower.castShadow = true; grp.add(tower);
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(tw(9), tH, tw(9)), mat(0xb9b6ad, 0.8)); tower.position.set(300 * S, tH / 2, 300 * S); tower.castShadow = true; old.add(tower);
     const cab = new THREE.Mesh(new THREE.BoxGeometry(tw(14), 6, tw(14)), new THREE.MeshStandardMaterial({ color: 0x2b4a5c, roughness: 0.05, metalness: 0.9, emissive: 0x0c1c24 }));
-    cab.position.set(300 * S, tH + 3, 300 * S); grp.add(cab);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(tw(16), 1.2, tw(16)), mat(0x444444)); roof.position.set(300 * S, tH + 6.6, 300 * S); grp.add(roof);
-    for (let i = 0; i < (O.tanks != null ? O.tanks : 3); i++) { const tk = new THREE.Mesh(new THREE.CylinderGeometry(9 * ts, 9 * ts, 12 * ts, 20), mat(0xd8d8d0, 0.6, 0.3)); tk.position.set((420 + i * 24) * S, 6 * ts, 420 * S); tk.castShadow = true; grp.add(tk); }
+    cab.position.set(300 * S, tH + 3, 300 * S); old.add(cab);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(tw(16), 1.2, tw(16)), mat(0x444444)); roof.position.set(300 * S, tH + 6.6, 300 * S); old.add(roof);
+    for (let i = 0; i < (O.tanks != null ? O.tanks : 3); i++) { const tk = new THREE.Mesh(new THREE.CylinderGeometry(9 * ts, 9 * ts, 12 * ts, 20), mat(0xd8d8d0, 0.6, 0.3)); tk.position.set((420 + i * 24) * S, 6 * ts, 420 * S); tk.castShadow = true; old.add(tk); }
     // apron vehicles: fuel bowsers, tugs, a fire tender
     for (let i = 0; i < (O.vehicles || 0); i++) {
       const c = [0xf2c21b, 0xe8e8e8, 0xd03020, 0x2a5fa8][i % 4], big = i % 4 === 2;
       const v = new THREE.Mesh(new THREE.BoxGeometry(2.6, big ? 3.2 : 2.3, big ? 9 : 5.5), mat(c, 0.5, 0.2));
-      v.position.set(AX - AW * 0.42 + (i % 3) * 6, big ? 1.6 : 1.15, -AL * 0.4 + i * 17); v.castShadow = true; grp.add(v);
+      v.position.set(AX - AW * 0.42 + (i % 3) * 6, big ? 1.6 : 1.15, -AL * 0.4 + i * 17); v.castShadow = true; old.add(v);
     }
     // ---- lighting: edge (amber in the last 600 m), centreline (red/white then red at the far end), touchdown zone,
     // threshold green / runway-end red, and an approach light system with crossbar and red side rows at each end ----
@@ -893,7 +894,7 @@
       grp.add(loc);
     }
     // parked aircraft on the apron
-    if (RJ.buildAircraft && !O.lite) {
+    if (RJ.buildAircraft && !O.lite && !(RJ.airfieldSite && RJ.airfieldSite(ab))) {
       const ids = O.parked || ["f15c", "f16", "fa18e"], gap = O.parkGap || 55;
       ids.forEach((id, i) => {
         try {
@@ -905,7 +906,7 @@
           m.rotation.y = Math.PI / 2;
           m.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
           m.userData.flames.forEach((f) => { f.flame.visible = false; f.glow.visible = false; });
-          grp.add(m);
+          old.add(m);
         } catch (e) { console.warn(e); }
       });
     }

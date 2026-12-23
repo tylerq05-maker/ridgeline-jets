@@ -79,6 +79,8 @@
     let p = at(TX, 0); paved.push(rect(p[0], p[1], ux, uz, L * 0.4, 13));
     p = at(AX, 0); paved.push(rect(p[0], p[1], ux, uz, AL / 2, AW / 2));
     for (const zz of [-L * 0.38, 0, L * 0.38]) { p = at((RW / 2 + TX) / 2, -zz); paved.push(rect(p[0], p[1], ux, uz, 12, (TX - RW / 2) / 2 + 2)); }
+    // the detailed valley airfield (js/loc-airbase.js) has more ramps: [x0, x1, z0, z1] in its own metres
+    if (RJ.airfieldSite && RJ.airfieldSite(ab)) for (const [x0, x1, z0, z1] of RJ.airfieldSite.paved) { p = at((x0 + x1) / 2, -(z0 + z1) / 2); paved.push(rect(p[0], p[1], ux, uz, (z1 - z0) / 2, (x1 - x0) / 2)); }
     void O;
     return Object.assign({ id, name, short, kind, x: ab.x, z: ab.z, elev: ab.elev, ab, runways: [rw], paved, R: L / 2 + 700 }, extra || {});
   }
