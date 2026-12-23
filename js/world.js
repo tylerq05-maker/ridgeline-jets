@@ -648,7 +648,7 @@
     gen.setAirbase(W.airbase);
     if (W.airbaseGroup) { W.scene.remove(W.airbaseGroup); W.airbaseGroup = null; }
     resetChunks();
-    if (ab) { W.airbaseGroup = buildAirbase(ab); W.scene.add(W.airbaseGroup); W.airbaseLights = W.airbaseGroup.userData.lights; } else W.airbaseLights = null;
+    if (ab) { W.airbaseGroup = buildAirbase(ab); W.scene.add(W.airbaseGroup); W.airbaseLights = W.airbaseGroup.userData.lights; if (W.duskLights === false) W.airbaseLights.visible = false; } else W.airbaseLights = null;
   };
 
 
@@ -1522,7 +1522,7 @@
       FU.sunDir.value.copy(W.lightDir); FU.sunCol.value.copy(W.sun.color).multiplyScalar(W.sunIntensity);
       FU.skyAmb.value.copy(W.hemi.color).multiplyScalar(W.hemiIntensity * 2.3); FU.gndAmb.value.copy(W.hemi.groundColor).multiplyScalar(W.hemiIntensity * 2.3);
     }
-    if (W.airbaseLights) W.airbaseLights.visible = W.sunElev < 12 || wx.dark > 0.3;
+    W.duskLights = W.sunElev < 12 || wx.dark > 0.3; if (W.airbaseLights) W.airbaseLights.visible = W.duskLights;
     // cloud shadow projection along the sun
     const CS = W.cloudShadowU;
     const LD = W.lightDir, sy = Math.max(LD.y, 0.12);
