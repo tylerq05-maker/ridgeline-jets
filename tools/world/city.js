@@ -40,7 +40,8 @@ const PICK = (id) => {
   let all = {}; try { all = JSON.parse(fs.readFileSync(VF)); } catch (e) { /* first run */ }
   const save = (k, v) => { let j = {}; try { j = JSON.parse(fs.readFileSync(out)); } catch (e) { /* first */ } j[k] = v; fs.writeFileSync(out, JSON.stringify(j, null, 1)); };
   if (cross) {
-    const c = await p.evaluate((id) => CT.centre(id), id), v = all[id] && all[id].low500;
+    let c = all.centres && all.centres[id]; const v = all[id] && all[id].low500;
+    if (!c) { c = await p.evaluate((id) => CT.centre(id), id); all.centres = Object.assign(all.centres || {}, { [id]: c }); fs.writeFileSync(VF, JSON.stringify(all, null, 1)); if (id === "sf" || id === "nyc") { console.log("centre stored (asking for it builds this city at once): run again to measure"); await b.close(); return; } }
     const res = await p.evaluate(async ({ id, c, v }) => {
       const cam = RJ.camera, W = RJ.world, hub = { x: v.x - c.sx * 1300 + c.sz * 250, z: v.z - c.sz * 1300 - c.sx * 250 }, o = {}, nap = (t) => new Promise((r) => setTimeout(r, t));
       const place = (d) => { cam.position.set(hub.x + c.sx * d, c.y + 330, hub.z + c.sz * d); cam.rotation.order = "YXZ"; cam.rotation.set(-0.08, Math.atan2(c.sx, c.sz), 0); cam.updateMatrixWorld(); RJ.game.mode.player.pos.copy(cam.position); };

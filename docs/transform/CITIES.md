@@ -6,6 +6,7 @@
 | js/osmcity.js | The real street map (footprints, heights): far skyline, middle tiles, close-up cells within 225 to 450 m |
 | js/citydetail.js | Close-up geometry: shopfronts, awnings, fire escapes, balconies, roof gardens, water tanks, plant, helipads, cranes |
 | js/streets.js | Lanes, crossings, kerbs, sidewalks, trees, lamps, signals, parking, parks and squares |
+| js/sf-homes.js | San Francisco's housing districts beyond the street map: painted streets, yards, parked and moving cars, bay-window fronts close up |
 | js/citylife.js | Cars, buses, taxis with working signals, and people, in a bubble round the camera on the real streets |
 | js/cityevents.js, js/cityfire.js, js/cityshows.js | The shows: `CE.harbor` fireworks, `CE.parade`, `CE.fire`, `CE.concert`, `CE.race`, `CE.fountains`, `CE.droneShow`, `CE.stadium` … |
 
@@ -14,13 +15,27 @@ Start a show: fly near it and press `'` (or the button on the panel), `\` to wat
 Tools: `node tools/world/city.js shots|cost|cross …` (pictures, frame cost, longest frames), `node tools/world/citytest.js <url> <cities>` (gates, roofs, events, Defend New York). `R128=<three.min.js>` runs either on the older renderer.
 
 ## Speed
-Software renderer (no graphics card), so only the ratio before : after counts; repeated runs differ by up to 20%. Milliseconds per frame, average of two alternating rounds.
+Software renderer (no graphics card), so only the ratio before : after counts. The old and the new game stand open side by side and draw the same view in turn; milliseconds per frame, median of 5 to 8 rounds.
 
-| New York | 500 m | 150 m | street | 500 m night | street night |
+| Medium | 500 m | 150 m | street | street at night | 2,000 m |
 |---|---|---|---|---|---|
-| Medium before | 1150 | 985 | 733 | 1020 | 1041 |
-| Medium after | 824 | 883 | 767 | 955 | 862 |
-| Low before | 385 | 320 | 312 | | 330 |
-| Low after | 349 | 309 | 360 | | 360 |
+| New York before | 1490 | 1451 | 1531 | 1546 | |
+| New York after | **1229** | **1307** | **1220** | **1220** | |
+| San Francisco before | 1062 | 941 | 1068 | 1037 | 1191 |
+| San Francisco after | **1014** | **927** | 1280 | 1222 | **1036** |
 
-Longest freeze of the game's own work while crossing New York at 250 m/s on Medium: before 9.8 s (one frame: the neighbour cities were built in it), after 0.32 s (the first frame of the test), then under 0.05 s.
+| Low | 500 m | street | street at night | 2,000 m |
+|---|---|---|---|---|
+| New York before | | 559 | 560 | |
+| New York after | | **550** | **525** | |
+| San Francisco before | 516 | 500 | | 721 |
+| San Francisco after | 559 | 549 | | **593** |
+
+Missed: San Francisco at street level on Medium is 18 to 20 % slower than before (the old street was empty: no trees, people, parked cars or pavements), and 8 to 10 % slower on Low at 500 m and in the street, within the spread of the runs.
+
+Longest single step of the game's own work on the way in and across (250 m/s, Medium). The first frame after the test's jump to 12 km is left out:
+
+| | before | after |
+|---|---|---|
+| New York | 9.8 s in one frame | 0.11 s on the way in, 0.06 s across |
+| San Francisco | built in one go before the measured stretch | 0.02 to 0.06 s for the city itself, 0.15 s at worst with everything else on the way in; 0.02 s across |

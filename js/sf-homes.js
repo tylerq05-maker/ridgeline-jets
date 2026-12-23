@@ -64,11 +64,11 @@
           "    vec3 lc = vec3(1.0, 0.62, 0.28); gEm += (c * 2.4 + vec3(0.030, 0.026, 0.020)) * lc * pool * (0.75 + 0.5 * big);",
           "    float dr = mf * side * (alongX > 0.5 ? 1.0 : -1.0); float wide = 0.75 + w; gEm += mon * open * (vec3(1.0, 0.92, 0.75) * (exp(-pow((dr - 5.0) / 3.4, 2.0)) * 0.35 * step(2.0, dr) + 2.6 * exp(-pow((dr - 2.3) / wide, 2.0))) + vec3(1.0, 0.05, 0.02) * 1.6 * exp(-pow((dr + 2.3) / wide, 2.0))) * bx(d, 0.4, 2.6, 0.3) * (1.0 - smoothstep(4.0, 9.0, w));",
           "    gEm += vec3(1.0, 0.7, 0.4) * 0.02 * bx(d, 7.0, 9.0, 1.0); gEm *= rjNight; }",
-          "  diffuseColor.rgb = c * (1.0 - 0.4 * rjWet * gWet);", "}"].join("\n"))
+          "  c = mix(c * vec3(1.02, 1.0, 0.97), vec3(dot(c, vec3(0.4))) * 0.55 + c * 0.75 + vec3(0.02, 0.02, 0.023), smoothstep(1.4, 5.0, w)); diffuseColor.rgb = c * (1.0 - 0.4 * rjWet * gWet);", , "}"].join("\n")) // (from afar the pale fronts and roofs count in)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.22, rjWet * gWet * 0.85);")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEm;");
     };
-    m.customProgramCacheKey = () => "sfBlocks"; return (gMat[k] = m);
+    m.customProgramCacheKey = () => "sfBlocks3"; return (gMat[k] = m);
   }
   /** blocks: { x, z, bw, bd, i, j } with houses on them. G: ground height. */
   H.ground = function* (grp, blocks, G) {

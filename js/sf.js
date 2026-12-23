@@ -516,7 +516,8 @@
     const blocks = [], FLATS = [0xa8987c, 0x8f9aa0, 0xb0a488, 0x94705c, 0xa07e5c, 0x7d8a80];
     for (const A of areas) { yield;
       const x0 = lonX(A.lon0), x1 = lonX(A.lon1), z0 = latZ(A.lat1), z1 = latZ(A.lat0);
-      for (let x = x0; x < x1; x += A.bw) for (let z = z0; z < z1; z += A.bd) {
+      let nb = 0;
+      for (let x = x0; x < x1; x += A.bw) for (let z = z0; z < z1; z += A.bd) { if ((++nb & 1) === 0) yield; // (hundreds of height questions per block: a few blocks per frame)
         const lat = g.lat + (Z.z - z) / g.mN, lon = g.lon + (x - Z.x) / g.mE;
         const h0 = G(x, z); if (!A.test(lat, lon, h0)) continue;
         const df = Math.hypot(x - fidi[0], z - fidi[1]), ds = Math.hypot(x - soma[0], z - soma[1]);

@@ -232,7 +232,11 @@
     } catch (e) { /* compiles on first sight instead */ }
   };
   /** A finished city joins the scene once its shaders are ready (at once behind a loading screen). */
-  F.join = (grp, now) => { const add = () => { if (!grp.parent) RJ.world.scene.add(grp); }; if (now) add(); else F.warm(grp).then(add, add); };
+  const queue = [];
+  F.join = (grp, now) => { const add = () => { if (grp.parent) return;
+      if (!now) grp.traverse((m) => { if (m.geometry && m.geometry.attributes.position && m.layers.mask && !m.userData.held) { queue.push([m, m.layers.mask]); m.layers.mask = 0; } }); // (its meshes then appear, and reach the graphics card, a few per frame)
+      RJ.world.scene.add(grp); }; if (now) add(); else F.warm(grp).then(add, add); };
+  F.pump = () => { let left = 40000; while (queue.length && left > 0) { const [m, k] = queue.shift(); if (!m.layers.mask) m.layers.mask = k; const g = m.geometry; if (g && m.visible) left -= (g.attributes.position ? g.attributes.position.count : 0) + (m.isInstancedMesh ? m.count * 6 : 0) + 4000; } };
 
   /** Many small fixed meshes of a group become one per material: one upload and one draw instead of dozens. */
   F.fuse = function (g) {
@@ -338,7 +342,7 @@
     if (!bare) { bare = []; for (const o of RJ.world.scene.children) if (o.isInstancedMesh && !o.frustumCulled && o.count > 5000 && !o.name && (o.geometry.type === "IcosahedronGeometry" || o.geometry.attributes.aSl)) bare.push({ o, off: false, v: -1 }); if (!bare.length) { bare = null; return; } }
     for (const b of bare) { if (b.v !== b.o.instanceMatrix.version) { b.v = b.o.instanceMatrix.version; const A = b.o.instanceMatrix.array; b.off = true; for (let i = 0; i < A.length; i += 16) if (A[i] !== 0 || A[i + 1] !== 0 || A[i + 2] !== 0) { b.off = false; break; } } if (b.off) b.o.visible = false; }
   };
-  F.update = function (dt) {
+  F.update = function (dt) { F.pump();
     const W = RJ.world, now = performance.now(); if (now - lastT < 2) return; lastT = now; const el = W.sunElev == null ? 30 : W.sunElev;
     if (W.sunDir) F.U.uSun.value.copy(W.sunDir); const night = RJ.clamp(1 - RJ.smooth(-4, 6, el), 0, 1), dusk = RJ.clamp(1 - RJ.smooth(2, 14, el), 0, 1) * 0.35;
     F.U.uNight.value = Math.max(night, dusk * 0.6); F.U.uDay.value = RJ.smooth(-3, 12, el); F.U.uTime.value = (F.U.uTime.value + dt) % 7200; const md = RJ.settings.quality === "medium"; F.U.uDetail.value.set(md ? 225 : 330, md ? 320 : 450); F.U.uFine.value = RJ.settings.quality === "low" ? 0 : 1; F.bare();
