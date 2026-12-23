@@ -39,8 +39,8 @@
     const y0 = Math.round(C.opts.ground(cp0[0], cp0[1])) || 0, X = cp0[0], Z = cp0[1];
     const V = { C, cars: [], peds: [], sit: [], segs: [], on: false };
     const T = LK.site({ id: "city-" + id, name: L.NAMES[id] || id.toUpperCase(), x: X, y: y0, z: Z, rot: 0, r: Math.hypot(bx1 - bx0, bz1 - bz0) / 2 + 700, load: 5000, city: V,
-      async build(s) { const types = [...new Set(M.cars.split(" "))]; await LK.moves.ready(types); await fill(s, V, M); for (const f of L.extra[id] || []) { try { await f(s, V, C); } catch (e) { console.warn("City life " + id, e && e.stack || e); } } },
-      update(s, dt, cam) { step(s, V, dt, cam); for (const f of V.upd || []) f(dt, cam); } });
+      async build(s) { const types = [...new Set(M.cars.split(" "))]; await LK.moves.ready(types); await fill(s, V, M); V.snd = voices(s); for (const f of L.extra[id] || []) { try { await f(s, V, C); } catch (e) { console.warn("City life " + id, e && e.stack || e); } } },
+      update(s, dt, cam) { step(s, V, dt, cam); listen(s, V, dt, cam.position); for (const f of V.upd || []) f(dt, cam); } });
     T.quiet = true; T.crowdLod = 2.1; V.S = T; L.sites[id] = T; for (const f of L.places[id] || []) { try { f(C, V); } catch (e) { console.warn("City place " + id, e && e.stack || e); } } return T;
   }
   L.NAMES = { nyc: "NEW YORK", sf: "SAN FRANCISCO", tokyo: "TOKYO", dubai: "DUBAI", rio: "RIO DE JANEIRO", hk: "HONG KONG", chicago: "CHICAGO", tampa: "TAMPA" };
@@ -50,7 +50,7 @@
 
   async function fill(s, V, M) {
     const k = [0.5, 1, 1.35, 1.7][LK.q()], n = Math.round(84 * k), np = Math.round(180 * k), ns = Math.round(64 * k), names = M.cars.split(" ");
-    for (let i = 0; i < n; i++) { const t = names[i % names.length], m = LK.moves.add(s, t, M.c[t] != null ? { color: M.c[t] } : {}); m.hide = true; m.still = false; m.tick = still; m.car = { g: null }; V.cars.push(m); }
+    for (let i = 0; i < n; i++) { const t = names[i % names.length], m = LK.moves.add(s, t, M.c[t] != null ? { color: M.c[t] } : {}); m.hide = true; m.still = false; m.tick = still; m.car = { g: null, loud: /bus|truck|decker/.test(t) ? 1.8 : 1, cop: t === "police" || t === "ambulance" }; if (t === "scooter") LK.moves.board(m, 0, { kit: pick(M.kit), react: null }); V.cars.push(m); }
     for (let i = 0; i < np; i++) { const p = LK.people.add(s, { kit: pick(M.kit), x: 0, z: 0, y: -900, kids: 0.08 }); p.hide = true; p.next = 1e9; p.brain = walk; p.w = { V, g: null }; V.peds.push(p); if ((i & 31) === 31) await LK.breathe(); }
     for (let i = 0; i < ns; i++) { const p = LK.people.add(s, { kit: pick(M.kit), x: 0, z: 0, y: -900 }); p.hide = true; p.next = 1e9; V.sit.push(p); }
     for (let i = 0; i < ns / 3; i++) { const p = LK.people.add(s, { kit: "swimmer", x: 0, z: 0, y: -900 }); p.hide = true; p.next = 1e9; p.swimmer = true; V.sit.push(p); }
@@ -64,7 +64,7 @@
     if (!low) { if (V.on) { V.on = false; s.quiet = true; for (const m of V.cars) drop(m); for (const p of V.peds) { p.hide = true; p.w.g = null; p.next = 1e9; } for (const p of V.sit) { p.hide = true; p.spot = null; } LK.people.changed = true; } return; }
     if (!V.on) { V.on = true; V.fresh = 2; s.quiet = false; V.cx = 1e9; }
     dt = Math.min(dt, 0.1); const mv = Math.hypot(cp.x - V.cx, cp.z - V.cz);
-    if (mv > 150) V.fresh = 2; if (mv > 45 || V.fresh && !V.segs.length || (tick & 31) === 0 && V.walkLen < V.walkMax * 0.98) { V.cx = cp.x; V.cz = cp.z; gather(C, V, cp); }
+    if (mv > 150) V.fresh = 2; if (mv > 45 || V.fresh && !V.segs.length || (tick & 31) === 0 && (V.walkLen < V.walkMax * 0.98 || C.segCells && C.segCells.size !== V.cells)) { V.cells = C.segCells ? C.segCells.size : 0; V.cx = cp.x; V.cz = cp.z; gather(C, V, cp); }
     if (V.segs.length) { cars(s, V, dt, cp); people(s, V, cp); if (V.fresh && V.walkLen > 0) V.fresh--; }
   }
   const hereY = (C, cp) => C.opts.ground(cp.x, cp.z) || 0;
@@ -175,6 +175,27 @@
     if (now > ct || V.fresh) { ct = now + 0.35; let n = 0; for (const p of V.sit) if (p.spot) { const q = p.spot; if (!q.on || Math.hypot(q.x - cp.x, q.z - cp.z) > 190) { q.p = null; p.spot = null; p.hide = true; ch = true; } else n++; }
       if (C.near) for (const c of C.near) { if (!c.spots || !c.mesh) continue; for (const q of c.spots) { if (q.p || Math.hypot(q.x - cp.x, q.z - cp.z) > 165) continue; let p = null; for (const o of V.sit) if (!o.spot && !!o.swimmer === !!q.swim) { p = o; break; } if (!p) continue; q.p = p; q.on = true; p.spot = q; p.x = q.x - s.x; p.y = q.y - s.y; p.z = q.z - s.z; p.vx = p.vy = p.vz = 0; p.t0 = now; p.yaw = p.py = q.yaw; p.do(pick(q.acts)); p.hide = false; ch = true; n++; } } L.stats.sit = n; }
     if (ch) LK.people.changed = true;
+  }
+
+  /* ======================= what the streets sound like ======================= */
+  /** Traffic from the cars that really drive near the ear (one source to each side), voices where people walk, the roar of
+   * the town from above, wind between towers, now and then a car horn or a passing siren. */
+  function voices(s) {
+    const Z = LK.sound; if (!Z) return null; const mk = (kind, r, vol, rate) => { const q = Z.add(s, { kind, x: 0, y: 0, z: 0, r, vol, rate: rate || 1, lv: 0, to: 0, level: (o) => o.lv }); return q; };
+    return { side: [mk("traffic", 42, 0.62, 1.12), mk("traffic", 42, 0.62, 1), mk("traffic", 42, 0.62, 0.92), mk("traffic", 42, 0.62, 1.06)], talk: mk("murmur", 24, 0.55), town: mk("traffic", 300, 0.42, 0.8), wind: mk("wind", 60, 0.5), t: 0, toot: 6, siren: 40, sum: new Float32Array(16) };
+  }
+  function listen(s, V, dt, cp) {
+    const N = V.snd; if (!N) return; for (const q of s.sounds) if (q.to != null) q.lv += (q.to - q.lv) * Math.min(1, dt * 1.6);
+    if ((N.t -= dt) > 0) return; N.t = 0.3; const Z = LK.sound, C = V.C, gy = hereY(C, cp), up = cp.y - gy, A = N.sum.fill(0), ex = cp.x - s.x, ez = cp.z - s.z, low = up < 330 && V.on;
+    let one = null, cop = null, n = 0; if (low) for (const m of V.cars) { if (!m.car.g || m.hide) continue; const x = m.x - ex, z = m.z - ez, d = Math.hypot(x, z), w = (0.25 + Math.min(1, m.v / 8)) * m.car.loud / (1 + d / 40), k = (x > 0 ? 1 : 0) + (z > 0 ? 2 : 0), o = k * 4; A[o] += w; A[o + 1] += m.x * w; A[o + 2] += m.z * w; A[o + 3] += m.y * w; n++; if (d < 130 && m.v < 1 && R() * n < 1) one = m; if (d < 200 && m.v > 3 && m.car.cop) cop = m; }
+    for (let k = 0; k < 4; k++) { const q = N.side[k], w = A[k * 4]; q.to = Math.min(1, w / 2.4); if (w > 0.01) { q.x = A[k * 4 + 1] / w; q.z = A[k * 4 + 2] / w; q.y = A[k * 4 + 3] / w + 1; } }
+    let w = 0, px = 0, pz = 0; if (low && up < 160) for (const p of V.peds) if (p.w.g && !p.hide) { const x = p.x - ex, z = p.z - ez, d2 = x * x + z * z; if (d2 < 6400) { const v = 1 / (1 + d2 / 300); w += v; px += p.x * v; pz += p.z * v; } } N.talk.to = Math.min(1, w / 5); if (w > 0.01) { N.talk.x = px / w; N.talk.z = pz / w; N.talk.y = gy + 1.6 - s.y; }
+    // the town from above: at the nearest quarter with houses
+    let b = null, bd = 1e12; for (const B of C.blocks.values()) { const d = (B.x - cp.x) ** 2 + (B.z - cp.z) ** 2; if (d < bd) { bd = d; b = B; } } N.town.to = b ? clamp((up - 40) / 160, 0.12, 1) : 0; if (b) { const d = Math.sqrt(bd), f = d > 500 ? 500 / d : 1; N.town.x = cp.x + (b.x - cp.x) * (1 - f) - s.x; N.town.z = cp.z + (b.z - cp.z) * (1 - f) - s.z; N.town.y = gy - s.y; }
+    // wind in the canyons: how many walls stand higher than the ear
+    let hi = 0; if (up > 25 && up < 600 && C.heightAt) for (let i = 0; i < 4; i++) if (C.heightAt(cp.x + [55, -55, 0, 0][i], cp.z + [0, 0, 55, -55][i]) > cp.y - 10) hi++; N.wind.x = ex; N.wind.z = ez; N.wind.y = cp.y - s.y + 5; N.wind.to = hi * 0.25 * clamp((up - 25) / 60, 0, 1);
+    if (low && (N.toot -= 0.3) < 0 && one) { N.toot = 5 + R() * 16; Z.play(s, "toot", one.x, one.y + 1, one.z, 0.5, { r: 26, rate: 0.85 + R() * 0.4 }); if (R() < 0.3) Z.play(s, "toot", one.x, one.y + 1, one.z, 0.45, { r: 26, delay: 0.55 }); }
+    if (low && (N.siren -= 0.3) < 0 && cop) { N.siren = 90 + R() * 150; for (let i = 0; i < 3; i++) Z.play(s, "siren", cop.x + Math.sin(cop.yaw) * cop.v * 4 * i, cop.y + 2, cop.z + Math.cos(cop.yaw) * cop.v * 4 * i, 0.4, { r: 45, delay: i * 3.9, rate: 1 }); }
   }
 
   /* ======================= wiring ======================= */

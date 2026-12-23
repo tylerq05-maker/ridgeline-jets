@@ -20,7 +20,17 @@ const { chromium } = require("playwright");
     T.db = async (secs) => { const s = [0, 0], d = new Float32Array(32768); let n = 0; for (let i = 0; i < secs / 0.7; i++) { await new Promise((r) => setTimeout(r, 700)); an.forEach((a, k) => { a.getFloatTimeDomainData(d); let e = 0; for (const v of d) e += v * v; s[k] += e / d.length; }); n++; } return s.map((e) => Math.round(10 * Math.log10(e / n + 1e-10))); };
   });
   for (const pair of ids) {
-    const [site, ev] = pair.split("=");
+    const [site, ev] = pair.split("="), city = (/^(?:city-|fire-|concert-)?(nyc|sf|tokyo|dubai|hk|rio|chicago|tampa)(?:-|$)/.exec(site) || [])[1];
+    if (city) await p.evaluate(async (id) => { const C = id === "nyc" ? RJ.nyc : id === "sf" ? RJ.sf : RJ.cities; id === "nyc" || id === "sf" ? C.ensure() : C.ensure(id); for (let i = 0; i < 240 && !RJ.lifekit.sites.some((s) => s.id === "city-" + id); i++) await new Promise((r) => setTimeout(r, 500)); }, city);
+    if (ev === "street") { // the ear on the pavement of a city (view "street" of tools/world/city-views.json), 100 m and 500 m up, 4 km out
+      const w = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../world/city-views.json")))[city].street;
+      console.log(JSON.stringify(await p.evaluate(async ([w, city]) => {
+        const Z = RJ.lifekit.sound, wait = (ms) => new Promise((r) => setTimeout(r, ms)), S = RJ.lifekit.sites.find((s) => s.id === "city-" + city), r = { city }, put = (up) => { T.S = { x: w.x - 900, y: w.y + up - 1100, z: w.z - 700 }; };
+        put(70); for (let i = 0; i < 120 && !(S.on && S.state === 2 && S.city.cars.some((m) => m.car.g)); i++) await wait(1000); T.heard = {}; T.once = {}; T.at(w.x, w.y, w.z); await wait(15000);
+        r.cars = S.city.cars.filter((m) => m.car.g).length; r.people = S.city.peds.filter((q) => q.w.g).length; S.city.snd.toot = 0; S.city.snd.siren = 0; r.street = await T.db(12); r.heard = Object.keys(T.heard); r.single = Object.keys(T.once); r.voices = Z.voices.filter((v) => v.s).length;
+        T.heard = {}; T.at(w.x, w.y + 100, w.z); put(100); await wait(9000); r.up100 = await T.db(5); r.heard100 = Object.keys(T.heard); put(500); T.at(w.x, w.y + 500, w.z); await wait(9000); r.up500 = await T.db(5); T.S = null; put(500); T.at(w.x, w.y + 500, w.z + 30000); await wait(9000); r.far30km = await T.db(4); return r;
+      }, [w, city]))); continue;
+    }
     const o = await p.evaluate(async ([site, ev]) => {
       const L = RJ.lifekit, Z = L.sound, S = L.sites.find((s) => s.id === site), W = (s) => { const v = new THREE.Vector3(); S.world(s.x, s.y, s.z, v); return v; }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), r = { site, state: RJ.audio.ctx.state };
       T.S = S; T.heard = {}; T.once = {}; for (let i = 0; i < 90 && !(S.on && S.state === 2); i++) await wait(1000);
