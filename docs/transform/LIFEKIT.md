@@ -126,6 +126,16 @@ More: `X.pools` lamplight on ground and walls, `X.sheet` rushing water (`fade` b
 - Never create geometry, materials or arrays in `update`.
 - No transmissive materials. In your own GLSL avoid `r1`-style names (r128 macros) and use `LK.patch`, which supplies haze, cloud shadow and light.
 - Old landmark meshes stay as the far version and for collisions; hide them in `show(S, on)`.
-- Test on both three.js versions: `tools/world/lib.js` boots the game headless and takes pictures from any place.
+- Test on both three.js versions: `tools/world/lib.js` boots the game headless and takes pictures from any place. `tools/transform/play.js` tests an event in real play: panel, keys, watch camera.
+
+What people and vehicles cost (Medium, camera in the middle of a crowd, software renderer at 640x360, no graphics card):
+
+| | How many | Draw calls | Triangles | Processor time per frame |
+|---|---|---|---|---|
+| People, lighthouse harbour | 372 | 7 | 209,000 | about 0.1 ms |
+| People, bridge skywalk | 453 | 7 | 225,000 | about 0.1 ms |
+| Vehicles, boats, animals | 96 / 85 | 25 / 17 | 39,000 | 0.1 to 0.3 ms |
+
+At the harbour the crowd took about 10% and the traffic about 4% of the frame. 300 to 450 people and 80 to 150 movers per location are fine. Buildings cost more: give big ones `dist: [200 to 260, 1300, 1e5]`, so their full version is only drawn near by. On Low the kit swaps to the lighter versions at 55% of these distances by itself. Before you believe a timing, wait until the ground has loaded (`await V.set(...)`), and measure old and new in turns.
 
 First version: tested in a test yard on r170 and r128 with all outfits, actions, vehicles and animals. Sound was not yet listened to by a person. The API may grow; existing calls stay.

@@ -160,6 +160,9 @@
     if (far) return mFar || (mFar = LK.patch(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0, shininess: 1, name: "lifeFar" }), { key: "far", lite: 2, vsColor: VC, vsBody: VB, vsHead: VH + "varying vec3 vLs; varying vec3 vLa;\n" + K.LIGHT_VS,
       vsEnd: "{ vec3 nV = normalize(transformedNormal + vec3(0.0, 1e-5, 0.0)), nW = normalize((vec4(nV, 0.0) * viewMatrix).xyz); vLs = vSunAt(nV) * mix(1.0, aM.z, 0.4); vLa = (vSkyAt(nV) + vEnv * (0.62 + 0.38 * nW.y)) * 1.45 + vGlow(vWp, nW); vLa *= aM.z * vAvg[int(aM.x * 255.0 + 0.5)].x; }\n",
       fsHead: FH + "varying vec3 vLs; varying vec3 vLa;\n", fsMap: "float vLay = floor(vM.x * 255.0 + 0.5); diffuseColor.rgb *= texture(vAlb, vec3(vTuv, vLay)).rgb;\n", fsNormal: "", fsEmis: "tN = vec4(0.5); if (vM.y > 0.001) tN = texture(vNrm, vec3(vTuv, vLay));\n" + EM, fsLight: "reflectedLight.directDiffuse = diffuseColor.rgb * vLs * vHzA.w; reflectedLight.indirectDiffuse = diffuseColor.rgb * vLa;\n" }));
+    if (!LK.q()) return mNear || (mNear = LK.patch(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x1c1b19, shininess: 10, name: "lifeBuild" }), { key: "nearLow", lite: 1, vsHead: VH, vsColor: VC, // Low: no relief, no reflections
+      vsBody: VB + "if (aM.w > 0.2 && aM.w < 0.4) { float ph = vTime * 3.1 + position.x * 0.9 + position.z * 0.7 + vSeed * 40.0; transformed += normal * (sin(ph) * 0.12 + sin(ph * 2.3) * 0.05) * uv.y; }",
+      fsHead: FH, fsMap: "float vLay = floor(vM.x * 255.0 + 0.5); diffuseColor.rgb *= texture(vAlb, vec3(vTuv, vLay)).rgb;\n", fsNormal: "", fsEmis: "tN = vec4(0.5); if (vM.y > 0.001) tN = texture(vNrm, vec3(vTuv, vLay));\n" + EM, fsAO: "reflectedLight.indirectDiffuse *= vM.z;\n" }));
     return mNear || (mNear = LK.patch(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x3a3936, shininess: 16, name: "lifeBuild" }), { key: "near", sky: true, lite: 1, vsHead: VH, vsColor: VC,
       // tint 0.3: cloth that moves in the wind (flags, awnings, sails), looser towards v = 1
       vsBody: VB + "if (aM.w > 0.2 && aM.w < 0.4) { float ph = vTime * 3.1 + position.x * 0.9 + position.z * 0.7 + vSeed * 40.0; transformed += normal * (sin(ph) * 0.12 + sin(ph * 2.3) * 0.05) * uv.y; }",
@@ -225,8 +228,8 @@
   };
   const _l = new THREE.Vector3(), _f = new THREE.Frustum(), _m = new THREE.Matrix4(), _s = new THREE.Sphere();
   function levels(S, cam) {
-    const Q = [0.6, 0.85, 1, 1.35][LK.q()], T = Math.tan((cam.fov || 60) * 0.00873) / 0.577, C = _l.copy(cam.position), l = S.local(C.x, C.z), y = C.y - S.y; // zoomed-in cameras see further detail
-    for (const e of S.lods) { const d = (Math.max(0, Math.hypot(l[0] - e.x, y - e.y, l[1] - e.z) - e.r * 0.6)) * T / Q; let k = d < e.D[0] ? 0 : d < e.D[1] ? 1 : d < e.D[2] ? 2 : -1; if (k >= 0) { while (k < e.M.length && !e.M[k]) k++; if (k >= e.M.length) k = d < e.D[2] ? e.M.length - 1 : -1; }
+    const lq = LK.q(), Q = [0.6, 0.85, 1, 1.35][lq], N = lq ? 1 : 0.55, T = Math.tan((cam.fov || 60) * 0.00873) / 0.577, C = _l.copy(cam.position), l = S.local(C.x, C.z), y = C.y - S.y; // zoomed-in cameras see further detail
+    for (const e of S.lods) { const d = (Math.max(0, Math.hypot(l[0] - e.x, y - e.y, l[1] - e.z) - e.r * 0.6)) * T / Q; let k = d < e.D[0] * N ? 0 : d < e.D[1] * N ? 1 : d < e.D[2] ? 2 : -1; if (k >= 0) { while (k < e.M.length && !e.M[k]) k++; if (k >= e.M.length) k = d < e.D[2] ? e.M.length - 1 : -1; }
       if (k !== e.cur) { e.M.forEach((m, i) => { if (m) m.visible = i === k; }); e.cur = k; }
       if (k >= 0 && !e.M[0]?.frustumCulled) { S.world(e.x, e.y, e.z, _s.center); _s.radius = e.r; e.g.visible = _f.intersectsSphere(_s); } }
   }

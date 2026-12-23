@@ -310,7 +310,7 @@
   }
   const near = [], cmp = (a, b) => a.d - b.d;
   function tier(cam) {
-    const C = cam.position, zoom = Math.tan((cam.fov || 60) * 0.00873) / 0.577, D = [[26, 110, 1500], [42, 190, 2600], [64, 320, 3600], [90, 460, 4500]][LK.q()]; for (const e of pool) { e.n = 0; e.who.length = 0; } near.length = 0; lastC.copy(C);
+    const C = cam.position, zoom = Math.tan((cam.fov || 60) * 0.00873) / 0.577, D = [[24, 80, 900], [42, 190, 2600], [64, 320, 3600], [90, 460, 4500]][LK.q()]; for (const e of pool) { e.n = 0; e.who.length = 0; } near.length = 0; lastC.copy(C);
     org.set(Math.round(C.x / 512) * 512, 0, Math.round(C.z / 512) * 512); if (LK.near) org.y = Math.round(LK.near.y / 64) * 64; PP.pix.value = (1.15 / (RJ.renderer ? RJ.renderer.domElement.height || 720 : 720)) * 2 * Math.tan((cam.fov || 60) * 0.00873);
     for (const S of LK.sites) { if (!S.on || S.quiet) continue; const l = S.local(C.x, C.z), cy = C.y - S.y; for (const p of S.people) { p.slot = -1; if (p.hide) continue; const t = Math.max(0, LK.now - p.t0), dx = p.x + p.vx * t - l[0], dy = p.y + p.vy * t - cy, dz = p.z + p.vz * t - l[1]; p.d = Math.sqrt(dx * dx + dy * dy + dz * dz) * zoom; if (p.d < D[2] || (p.vip && p.d < D[2] * 2)) near.push(p); } }
     near.sort(cmp); for (const p of near) { let k = p.d < D[0] ? 0 : p.d < D[1] ? 1 : 2; while (k < 3 && pool[k].n >= pool[k].cap) k++; if (k > 2) continue; const e = pool[k]; p.lod = k; p.slot = e.n++; e.who.push(p); write(p, e, p.slot * FL); p.dirty = false; }
