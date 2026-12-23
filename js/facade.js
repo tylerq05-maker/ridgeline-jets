@@ -114,8 +114,8 @@
     "  bool ribs = style == 4.0 || style == 12.0;",
     "  float edge = min(u, fw - u); float pier = glassy || style == 3.0 ? 0.0 : 1.0 - smoothstep(0.55 - pw, 0.55 + pw, edge);",
     // stone, brick, boards, panels: fine grain close by, broad stains everywhere
-    "  float grain = 0.5, big = mix(fvn(vec2(u, v) * vec2(0.3, 0.22) + seed), 0.5, smoothstep(1.5, 5.0, pw)); if (pw < 0.35) grain = mix(fvn(vec2(u, v) * vec2(2.2, 5.0)), 0.5, smoothstep(0.08, 0.35, pw));",
-    "  if (!glassy) { wall *= 0.82 + grain * 0.12 + big * 0.24; float run = mix(fvn(vec2(u * 0.8, v * 0.04 + seed)), 0.5, smoothstep(0.4, 2.5, pw)); wall *= 1.0 - 0.16 * smoothstep(0.5, 0.9, run);",
+    "  float grain = 0.5, big = pw < 5.0 ? mix(fvn(vec2(u, v) * vec2(0.3, 0.22) + seed), 0.5, smoothstep(1.5, 5.0, pw)) : 0.5; if (pw < 0.35 && uFine > 0.5) grain = mix(fvn(vec2(u, v) * vec2(2.2, 5.0)), 0.5, smoothstep(0.08, 0.35, pw));",
+    "  if (!glassy) { wall *= 0.82 + grain * 0.12 + big * 0.24; float run = uFine > 0.5 && pw < 2.5 ? mix(fvn(vec2(u * 0.8, v * 0.04 + seed)), 0.5, smoothstep(0.4, 2.5, pw)) : 0.5; wall *= 1.0 - 0.16 * smoothstep(0.5, 0.9, run);",
     "    if (pw < 0.12) { float k = 1.0 - smoothstep(0.03, 0.12, pw);",
     "      if (tex == 1.0) { vec2 b = vec2(u / 0.22, v / 0.075); b.x += mod(floor(b.y), 2.0) * 0.5; vec2 e = abs(fract(b) - 0.5); float kf = 1.0 - smoothstep(0.006, 0.03, pw); wall *= mix(1.0, 0.86 + 0.28 * fh2(floor(b)), k); wall = mix(wall, vec3(0.6, 0.57, 0.52), max(smoothstep(0.44, 0.47, e.x), smoothstep(0.38, 0.43, e.y)) * 0.4 * kf); }",
     "      else if (tex == 2.0 || tex == 5.0) { vec2 b = tex == 2.0 ? vec2(u / 1.1, v / 0.52) : vec2(u / bw, (v - gH) / fhgt); if (tex == 2.0) b.x += mod(floor(b.y), 2.0) * 0.5; vec2 e = (0.5 - abs(fract(b) - 0.5)) * (tex == 2.0 ? vec2(1.1, 0.52) : vec2(bw, fhgt)); float j = 1.0 - smoothstep(0.012, 0.03 + pw, min(e.x, e.y)); wall *= (0.93 + 0.12 * fh2(floor(b) + seed)) * (1.0 - 0.22 * j * k); }",
@@ -280,7 +280,7 @@
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.0, envMapIntensity: 1.0, name: "facade" });
     m.extensions = { derivatives: true };
     m.userData.u = Object.assign({}, F.U, { uWet: RJ.cityKit ? RJ.cityKit.WET : { value: 0 }, uProbe: { value: null }, uProbeK: { value: 0 }, uBlast: RJ.blastU || (RJ.blastU = { value: new THREE.Vector4(0, 0, 0, 0) }) }, extra || {});
-    m.customProgramCacheKey = () => (leafy ? "rjFacade3L" : "rjFacade3"); // leafy: crowns of trees get a ragged edge (their own meshes: discard would slow the buildings)
+    m.customProgramCacheKey = () => (leafy ? "rjFacade4L" : "rjFacade4"); // leafy: crowns of trees get a ragged edge (their own meshes: discard would slow the buildings)
     if (leafy) m.side = THREE.DoubleSide; F.signs();
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, m.userData.u);
