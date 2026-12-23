@@ -257,7 +257,7 @@
   /** n walkers on a net. They keep to their side, stop now and then, turn at crossings and never all at once. o.stops: actions for the pauses. */
   PP.walkers = function (S, net, n, o) {
     o = o || {}; const R = RR, out = []; if (!net.N.length) return out; for (let i = 0; i < count(n); i++) { const a = pick(net.N, R), b = a.to.length ? pick(a.to, R) : a, t = R(), p = PP.add(S, Object.assign({}, o, { x: L(a.x, b.x, t), y: L(a.y, b.y, t), z: L(a.z, b.z, t) })); p.net = net; p.from = a; p.to = b; p.side = (0.25 + R() * 0.75) * (R() < 0.85 ? 1 : -1); p.stops = o.stops || ["stand", "photo", "phone", "lookup", "point"]; p.lazy = o.lazy == null ? 0.06 : o.lazy; p.next = LK.now + R() * 0.5; p.brain = roam; p.go(p.x + 0.01, p.y, p.z, p.speed); out.push(p);
-      if (o.pairs !== 0 && R() < (o.pairs || 0.35)) { const q = PP.add(S, Object.assign({}, o, { x: p.x, y: p.y, z: p.z })); Object.assign(q, { net, from: a, to: b, side: p.side - 0.62 / (a.w || 1), stops: p.stops, lazy: 0, next: p.next, brain: roam, speed: p.speed, lead: p }); out.push(q); } }
+      if (o.pairs !== 0 && R() < (o.pairs || 0.35)) { const q = PP.add(S, Object.assign({}, o, { x: p.x, y: p.y, z: p.z })); Object.assign(q, { net, from: a, to: b, side: p.side - Math.sign(p.side) * 0.62 / (a.w || 1), stops: p.stops, lazy: 0, next: p.next, brain: roam, speed: p.speed, lead: p }); out.push(q); } }
     return out;
   };
   function roam(p, now) {

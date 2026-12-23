@@ -9,7 +9,7 @@ const { chromium } = require("playwright");
   await p.goto(url + "?nointro", { waitUntil: "load", timeout: 300000 }); await p.waitForFunction(() => window.RJ && RJ.state && RJ.state.mode === "menu", null, { timeout: 300000 });
   await p.evaluate(() => RJ.startGame("free", { aircraft: "f22", activity: "roam", region: "mountains", time: "morning", weather: "clear", start: "air" })); await p.waitForFunction(() => RJ.state.mode === "playing", null, { timeout: 300000 });
   for (const id of ids) {
-    await p.evaluate((id) => RJ.lifekit.load(RJ.lifekit.sites.find((s) => s.id === id)), id);
+    await p.evaluate(async (id) => { await RJ.lifekit.load(RJ.lifekit.sites.find((s) => s.id === id)); }, id); await p.waitForTimeout(4000);
     const o = await p.evaluate((id) => {
 const L=RJ.lifekit,S=L.sites.find(s=>s.id===id);RJ.camera.position.set(S.x+100,S.y+150,S.z+100);RJ.camera.updateMatrixWorld();
 const cell=6,H=new Map(),v=new THREE.Vector3(),m4=new THREE.Matrix4(),inv=S.group.matrixWorld.clone().invert();const add=(geo,mat)=>{const a=geo.attributes.position,ix=geo.index;const P=new Float32Array(a.count*3);
