@@ -87,7 +87,7 @@
   function figure(lod) {
     const s = new LK.Shape(), n = lod === 0 ? 9 : 5; s.seg = n; s.lean = lod === 1; const B = (b, slot, part) => s.at(b, slot, part || 0, 0).c([1, 1, 1]), near = lod === 0;
     if (lod === 2) { // three soft blocks: legs, body, head
-      B(0, BOT); s.limb([[0, 0.02, 0, 0.11, 0.12], [0, 0.95, 0, 0.16, 0.13]], 4); B(1, TOP); s.limb([[0, 0.92, 0, 0.19, 0.14], [0, 1.4, 0, 0.27, 0.16], [0, 1.47, 0, 0.12, 0.09]], 4); B(2, HAIR); s.limb([[0, 1.5, 0, 0.09, 0.09], [0, 1.78, 0, 0.1, 0.11]], 4); B(2, ACC, PT.sunhat); s.limb([[0, 1.7, 0, 0.27, 0.27], [0, 1.8, 0, 0.12, 0.12]], 4); B(2, ACC, PT.hardhat); s.ball(0, 1.76, 0, 0.15, 0.12, 0.17, 4, 3); B(1, ACC, PT.umbrella); s.limb([[0, 1.95, 0.1, 0.62, 0.62], [0, 2.25, 0.1, 0.03, 0.03]], 5); return s.build(0.2, true); }
+      B(0, BOT); s.limb([[0, 0.02, 0, 0.11, 0.12], [0, 0.95, 0, 0.16, 0.13]], 4); B(1, TOP); s.limb([[0, 0.92, 0, 0.19, 0.14], [0, 1.4, 0, 0.27, 0.16], [0, 1.47, 0, 0.12, 0.09]], 4); B(2, HAIR); s.limb([[0, 1.5, 0, 0.09, 0.09], [0, 1.78, 0, 0.1, 0.11]], 4); if (!LK.q()) return s.build(0.2, true); B(2, ACC, PT.sunhat); s.limb([[0, 1.7, 0, 0.27, 0.27], [0, 1.8, 0, 0.12, 0.12]], 4); B(2, ACC, PT.hardhat); s.ball(0, 1.76, 0, 0.15, 0.12, 0.17, 4, 3); B(1, ACC, PT.umbrella); s.limb([[0, 1.95, 0.1, 0.62, 0.62], [0, 2.25, 0.1, 0.03, 0.03]], 5); return s.build(0.2, true); }
     for (const d of [1, -1]) { const h = d > 0 ? 7 : 9, x = d * 0.095;
       B(h, BOT); s.limb(near ? [[x, 0.98, 0, 0.105, 0.115], [x, 0.86, 0.004, 0.1, 0.112], [x, 0.7, 0.008, 0.084, 0.095], [x, 0.5, 0.01, 0.063, 0.07], [x, 0.44, 0.01, 0.06, 0.066]] : [[x, 0.98, 0, 0.1, 0.11], [x, 0.5, 0.01, 0.066, 0.072]]);
       B(h + 1, SHIN); s.limb(near ? [[x, 0.52, 0.012, 0.06, 0.066], [x, 0.44, 0.008, 0.057, 0.063], [x, 0.34, -0.012, 0.061, 0.07], [x, 0.2, -0.004, 0.049, 0.053], [x, 0.09, 0, 0.044, 0.048]] : [[x, 0.52, 0.01, 0.064, 0.068], [x, 0.07, 0, 0.048, 0.052]]);
@@ -310,7 +310,7 @@
   }
   const near = [], cmp = (a, b) => a.d - b.d;
   function tier(cam) {
-    const C = cam.position, zoom = Math.tan((cam.fov || 60) * 0.00873) / 0.577, D = [[24, 80, 900], [42, 190, 2600], [64, 320, 3600], [90, 460, 4500]][LK.q()]; for (const e of pool) { e.n = 0; e.who.length = 0; } near.length = 0; lastC.copy(C);
+    const C = cam.position, zoom = Math.tan((cam.fov || 60) * 0.00873) / 0.577, D = [[20, 60, 450], [42, 190, 1300], [64, 320, 3600], [90, 460, 4500]][LK.q()]; for (const e of pool) { e.n = 0; e.who.length = 0; } near.length = 0; lastC.copy(C);
     org.set(Math.round(C.x / 512) * 512, 0, Math.round(C.z / 512) * 512); if (LK.near) org.y = Math.round(LK.near.y / 64) * 64; PP.pix.value = (1.15 / (RJ.renderer ? RJ.renderer.domElement.height || 720 : 720)) * 2 * Math.tan((cam.fov || 60) * 0.00873);
     for (const S of LK.sites) { if (!S.on || S.quiet) continue; const l = S.local(C.x, C.z), cy = C.y - S.y; for (const p of S.people) { p.slot = -1; if (p.hide) continue; const t = Math.max(0, LK.now - p.t0), dx = p.x + p.vx * t - l[0], dy = p.y + p.vy * t - cy, dz = p.z + p.vz * t - l[1]; p.d = Math.sqrt(dx * dx + dy * dy + dz * dz) * zoom * (S.crowdLod || 1); if (p.d < D[2] || (p.vip && p.d < D[2] * 2)) near.push(p); } }
     near.sort(cmp); for (const p of near) { let k = p.d < D[0] ? 0 : p.d < D[1] ? 1 : 2; while (k < 3 && pool[k].n >= pool[k].cap) k++; if (k > 2) continue; const e = pool[k]; p.lod = k; p.slot = e.n++; e.who.push(p); write(p, e, p.slot * FL); p.dirty = false; }

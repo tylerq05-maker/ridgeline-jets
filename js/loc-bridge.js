@@ -112,7 +112,7 @@
 
   LK.start((plan, atlas) => {
     const s = plan.bridge, lm = atlas.byId.bridge; if (!s || !lm || !s.works) return;
-    LK.site({ id: "bridge", name: "CANYON BRIDGE", x: s.x, y: s.deck, z: s.z, rot: -s.th, r: 850, load: 6500, show(S, on) { lm.group.visible = !on; }, build });
+    LK.site({ id: "bridge", name: "CANYON BRIDGE", x: s.x, y: s.deck, z: s.z, rot: -s.th, r: 850, load: 6500, cells: 150, show(S, on) { lm.group.visible = !on; }, build });
   });
   async function build(S) {
     const L = LK.L, P = LK.people, M = LK.moves, X = LK.fx, N = LK.sound, rest = () => LK.breathe(), D = [220, 1300, 1e5], lod = (f, x, y, z, r, d) => Object.assign(LK.lod(S, (b) => { b.S = S; f(b); }, { r, dist: d || D }), { x, y, z });

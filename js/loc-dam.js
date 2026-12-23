@@ -111,7 +111,7 @@
   /* ---------------- everything together ---------------- */
   LK.start((plan, atlas) => {
     const s = plan.dam, lm = atlas.byId.dam; if (!s || !lm) return;
-    LK.site({ id: "dam", name: "THE GREAT DAM", x: s.x, y: s.wl, z: s.z, rot: lm.rot, r: 1500, load: 7000, show(S, on) { lm.group.traverse((o) => { if (o.isMesh && o !== S.pond) o.visible = !on; }); },
+    LK.site({ id: "dam", name: "THE GREAT DAM", x: s.x, y: s.wl, z: s.z, rot: lm.rot, r: 1500, load: 7000, cells: 150, show(S, on) { lm.group.traverse((o) => { if (o.isMesh && o !== S.pond) o.visible = !on; }); },
       async build(S) { S.lm = lm; await build(S); } });
   });
   async function build(S) {

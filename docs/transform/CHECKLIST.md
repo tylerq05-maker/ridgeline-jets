@@ -21,13 +21,13 @@ Columns: **Look** (models, ground, light) · **Life** (people, vehicles, animals
 | Location | Look | Life | Event | Sound | Speed |
 |---|---|---|---|---|---|
 | NEW: Starwick, the amusement park (js/park*.js; docs/transform/park; app v173) | [x] | [x] | [x] | [x] | [x] |
-| The Great Dam (docs/transform/dam) | [x] | [x] | [x] | [x] | [ ] measured |
-| Sea Cliff Lighthouse (docs/transform/lighthouse) | [x] | [x] | [x] | [x] | [ ] measured |
-| Alpine Lake (docs/transform/lake) | [x] | [x] | [x] | [x] | [ ] measured |
-| The Canyon Bridge (docs/transform/bridge) | [x] | [x] | [x] | [x] | [ ] measured |
+| The Great Dam (docs/transform/dam) | [x] | [x] | [x] | [x] | [x] |
+| Sea Cliff Lighthouse (docs/transform/lighthouse) | [x] | [x] | [x] | [x] | [x] |
+| Alpine Lake (docs/transform/lake) | [x] | [x] | [x] | [x] | [x] |
+| The Canyon Bridge (docs/transform/bridge) | [x] | [x] | [x] | [x] | [ ] Medium met, Low +13 to +19% near the bridge |
 
 Notes on the four locations:
-- **Speed** stays open: measured, but several near views are more than 10% slower than before, most of all on Low (docs/transform/SPEED.md). Not measured on a real graphics card or a phone.
+- **Speed**: met at the dam, the lighthouse and the lake on Low and Medium (at most about 10% over before). Open at the bridge: met on Medium, on Low 13 to 19% over at 300 m and on the bridge (docs/transform/SPEED.md). Not measured on a real graphics card or a phone.
 - **Sound**: measured with tools/transform/sound.js (which sounds play, loudness, left and right, quieter far away; docs/transform/SOUND.md); nobody has listened to it yet.
 
 ## Wave 2: cities

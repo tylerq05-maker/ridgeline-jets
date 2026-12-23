@@ -1,46 +1,40 @@
 # Speed: the first four locations
 
-Measured without a graphics card (software renderer, 640 x 360), so only the ratio before : after says something. "Before" is the same build without the four location files. Milliseconds per frame, middle value of three alternating rounds. Two rounds of the same build differ by 15 to 30%, single values more.
+Measured without a graphics card (software renderer, 640 x 360), so only the ratio before : after says something; these are not real frame rates. "Before" is the same build without the four location files.
 
-| View | Medium | Low | Draw calls (Medium) | Triangles (Medium) |
-|---|---|---|---|---|
-| Great Dam, far | 405 → 422 (+4%) | 138 → 160 (+16%) | 315 → 342 | 1007k → 1023k |
-| Great Dam, 1,000 m | 381 → 431 (+13%) | 118 → 139 (+18%) | 313 → 365 | 1046k → 1154k |
-| Great Dam, 300 m | 438 → 480 (+10%) | 129 → 147 (+14%) | 312 → 378 | 1069k → 1290k |
-| Great Dam, close | 468 → 645 (+38%) | 132 → 153 (+16%) | 315 → 366 | 1088k → 1418k |
-| Sea Cliff Lighthouse, far | 461 → 451 (-2%) | 166 → 200 (+20%) | 380 → 402 | 1101k → 1139k |
-| Sea Cliff Lighthouse, 1,000 m | 443 → 404 (-9%) | 147 → 154 (+5%) | 347 → 387 | 1084k → 1215k |
-| Sea Cliff Lighthouse, 300 m | 527 → 501 (-5%) | 148 → 167 (+13%) | 350 → 377 | 1112k → 1328k |
-| Sea Cliff Lighthouse, close | 776 → 624 (-20%) | 175 → 164 (-6%) | 343 → 359 | 1168k → 1512k |
-| Alpine Lake, far | 646 → 603 (-7%) | 156 → 193 (+24%) | 330 → 350 | 1195k → 1222k |
-| Alpine Lake, 1,000 m | 699 → 636 (-9%) | 190 → 198 (+4%) | 330 → 377 | 1209k → 1317k |
-| Alpine Lake, 300 m | 504 → 619 (+23%) | 196 → 217 (+11%) | 356 → 413 | 1242k → 1384k |
-| Alpine Lake, close | 479 → 610 (+27%) | 153 → 211 (+38%) | 352 → 403 | 1224k → 1364k |
-| Canyon Bridge, far | 432 → 362 (-16%) | 141 → 131 (-7%) | 328 → 339 | 1075k → 1090k |
-| Canyon Bridge, 1,000 m | 545 → 676 (+24%) | 136 → 118 (-13%) | 323 → 347 | 1140k → 1269k |
-| Canyon Bridge, 300 m | 1140 → 1016 (-11%) | 133 → 139 (+5%) | 333 → 368 | 1222k → 1646k |
-| Canyon Bridge, close | 672 → 586 (-13%) | 115 → 165 (+43%) | 354 → 381 | 1222k → 1924k |
-| Home airbase | 500 → 459 (-8%) | 135 → 129 (-4%) | 369 → 388 | 1213k → 1248k |
-| Far from all four | 444 → 469 (+6%) | 149 → 194 (+30%) | 357 → 355 | 1257k → 1263k |
+Method: two games side by side, one before and one after, frozen between measurements so that they do not disturb each other. They take turns, four frames each, 8 rounds on Low and 5 on Medium. The machine can only make a frame slower, never faster, so the figure is the mean of the 10th, 20th and 30th percentile of all frames. Repeating a view gives the same percentage within about 1 to 3 points. "Was" is the state before this speed pass (processor time per frame, less exact: about 5 points).
 
-## The same view with and without the new objects, in one running game
-This removes the difference between two separately started games, but does not count the reshaped ground. Low, middle value of 7 to 13 pairs. It is lower than in the table above, so part of those differences is chance:
+| View | Low, was | Low, now (ms) | Medium, was | Medium, now (ms) | Draw calls (Medium) | Triangles (Medium) |
+|---|---|---|---|---|---|---|
+| Great Dam, far | +7% | 119 → 119 (**+1%**) | +4% | 379 → 385 (**+1%**) | 296 → 324 | 989k → 1002k |
+| Great Dam, 1,000 m | +7% | 94 → 98 (**+4%**) | +12% | 367 → 394 (**+8%**) | 328 → 384 | 1059k → 1156k |
+| Great Dam, 300 m | +19% | 110 → 117 (**+6%**) | +6% | 428 → 448 (**+5%**) | 324 → 383 | 1077k → 1231k |
+| Great Dam, close | +12% | 111 → 119 (**+7%**) | +2% | 504 → 554 (**+10%**) | 317 → 356 | 1088k → 1306k |
+| Sea Cliff Lighthouse, far | +0% | 141 → 146 (**+4%**) | +0% | 438 → 442 (**+2%**) | 370 → 393 | 1101k → 1130k |
+| Sea Cliff Lighthouse, 1,000 m | +8% | 116 → 124 (**+6%**) | +13% | 357 → 382 (**+7%**) | 339 → 400 | 1084k → 1233k |
+| Sea Cliff Lighthouse, 300 m | +13% | 111 → 119 (**+8%**) | -4% | 505 → 490 (**-3%**) | 342 → 388 | 1112k → 1309k |
+| Sea Cliff Lighthouse, close | +18% | 133 → 138 (**+4%**) | -25% | 773 → 547 (**-29%**) | 335 → 363 | 1168k → 1471k |
+| Alpine Lake, far | +4% | 136 → 140 (**+3%**) | +2% | 511 → 516 (**+1%**) | 318 → 339 | 1163k → 1190k |
+| Alpine Lake, 1,000 m | +10% | 137 → 142 (**+4%**) | +9% | 602 → 608 (**+1%**) | 321 → 388 | 1194k → 1277k |
+| Alpine Lake, 300 m | +13% | 143 → 149 (**+4%**) | +0% | 477 → 483 (**+1%**) | 349 → 419 | 1242k → 1373k |
+| Alpine Lake, close | +12% | 144 → 150 (**+5%**) | +5% | 443 → 472 (**+7%**) | 345 → 407 | 1224k → 1354k |
+| Canyon Bridge, far | +8% | 104 → 107 (**+3%**) | +9% | 323 → 338 (**+5%**) | 319 → 327 | 1072k → 1083k |
+| Canyon Bridge, 1,000 m | -4% | 96 → 98 (**+3%**) | +12% | 523 → 547 (**+5%**) | 314 → 363 | 1134k → 1253k |
+| Canyon Bridge, 300 m | +17% | 101 → 114 (**+13%**) | -11% | 956 → 761 (**-20%**) | 324 → 375 | 1216k → 1419k |
+| Canyon Bridge, close | +21% | 105 → 123 (**+17%**) | -1% | 546 → 514 (**-6%**) | 346 → 389 | 1218k → 1723k |
+| Valley of the home airbase (air start) |  | 131 → 135 (**+3%**) |  | 863 → 857 (**-1%**) | 325 → 342 | 1244k → 1246k |
+| Far from all four |  | 140 → 142 (**+2%**) |  | 453 → 469 (**+3%**) | 363 → 370 | 1258k → 1264k |
 
-| View | Extra cost |
-|---|---|
-| Far from all four | 2% |
-| Home airbase | 4% |
-| Great Dam, close / 300 m | 8% / 14% |
-| Alpine Lake, close | 9% |
-| Sea Cliff Lighthouse, close | 23% |
-| Canyon Bridge, close / 300 m | 29% / 23% |
-
-The lighthouse, bridge and 300 m values are from the build one step earlier (since then: people moved onto real ground, some rocks and beach things added).
-
-## Verdict
-- **Away from the locations: target met.** 2 to 4% in the direct comparison; the kit's own calculation takes about 0.1 ms per frame or less.
-- **At the locations: the 10% target is not met everywhere.** Medium: 5 of 16 views are over it (dam at 1,000 m and close, lake at 300 m and close, bridge at 1,000 m), 8 are faster than before. Low: 10 of 16 are over it, the worst being the bridge close up (+43%) and the lake shore (+38%). At the lake shore and the dam crest no single thing is expensive; people, traffic, buildings and shadows share the cost.
+## Verdict (target: no more than about 10% over before)
+- **Away from the locations: met**, 0 to 3%.
+- **Great Dam, Sea Cliff Lighthouse, Alpine Lake: met** on Low and Medium. The road on the dam sits exactly on the limit on Medium (+9% and +11% in two runs; the table shows their mean).
+- **Canyon Bridge: met on Medium, not met on Low** at 300 m (+13%) and on the bridge itself (+17% and +19% in two runs, was +21%). What is left is the bridge itself: cables, railings and lattice towers, plus the people on it. Cutting further takes the railings or the crowd away, so it stays.
 - Not measured: a real graphics card, a phone.
+
+## What was done
+- The fixed buildings of a place are joined and cut into squares (`cells`, see LIFEKIT.md): full detail only in the squares round you, hidden squares cost nothing, one simple mesh from far away.
+- Low: detail within 12 m, the simplest version sooner, distant people are three blocks and end at 450 m, vehicles switch to their simple model sooner and small ones end sooner (their riders with them).
+- Big surfaces that cross a square's border belong to all squares they touch, so no holes open where two detail levels meet.
 
 ## What people and traffic cost (Medium)
 | | Draw calls | Triangles | Calculation |
