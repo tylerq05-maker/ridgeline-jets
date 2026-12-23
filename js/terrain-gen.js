@@ -232,10 +232,10 @@
     // Fixed realms (identical on every machine): terrain shaped for the fantasy landmarks
     const ZONES = {
       fantasy: { x: -60000, z: 24000, r: 25000 },   // green plains, a great mountain wall, the fortress city's hill
-      city: { x: -55000, z: 22500, r: 950 },        // seven-tiered hill under the fortress city
-      volcano: { x: -73000, z: 34000, r: 10500 },    // fire mountain on an ash plain
-      ashland: { x: -61000, z: 26500, r: 8000 },     // barren volcanic plateau with the dark tower
-      valley: { x: -50000, z: 38000, r: 6000 },      // hidden valley of the elves: deep, green, waterfalls
+      city: { x: -55000, z: 22500, r: 950 },        // crescent hill of Huefold, the dyers' city
+      volcano: { x: -73000, z: 34000, r: 10500 },    // Mount Ashmantle on an ash plain
+      ashland: { x: -61000, z: 26500, r: 8000 },     // barren volcanic plateau with the glassworks
+      valley: { x: -50000, z: 38000, r: 6000 },      // Millrace Gorge: deep, green, waterfalls
       jade: { x: 44000, z: 36000, r: 14000 },        // lush karst valley: stone pillars, sky bridge, monastery
       white: { x: -32000, z: -54000, r: 21000 },     // snowy mountains, frozen lakes, the ice fortress
       redwood: { x: -12000, z: 52000, r: 11000 }     // giant forest valley
@@ -620,13 +620,6 @@
           h = lerp(h, hf, m); if (m > 0.3) wl = -1e9;
           lush = m;
         }
-        const Ci = ZONES.city, dC = zd(Ci, x, z);
-        if (dC < Ci.r * 1.6) {
-          // seven tiers stepping up a conical hill, 30 m apart, against the mountain wall
-          const t = clamp(1 - dC / Ci.r, 0, 1) * 7, tier = Math.floor(t), fr = t - tier;
-          const hill = 480 + (tier + smooth(0.82, 0.98, fr)) * 45;
-          h = Math.max(h, lerp(h, hill, smooth(Ci.r * 1.6, Ci.r * 1.05, dC)));
-        }
         const Ad = ZONES.ashland, dA = zd(Ad, x, z);
         if (dA < Ad.r) {
           const m = smooth(Ad.r, Ad.r * 0.6, dA);
@@ -634,12 +627,23 @@
           ash = Math.max(ash, m);
           if (m > 0.2) wl = -1e9;
         }
+        const Ci = ZONES.city, cqx = x - Ci.x, cqz = z - Ci.z - 420, cq = Math.hypot(cqx, cqz);
+        if (cq < 1850) {
+          // a crescent-shaped hill open to the south; Huefold's terraces are built on its inner slope (js/loc-valley.js)
+          const an = Math.abs(Math.atan2(cqx, -cqz));
+          const hill = 462 - 3.5 * smooth(262, 244, cq) + clamp((cq - 250) / 800, 0, 1) * 250 * smooth(1.85, 1.27, an);
+          h = lerp(h, hill, smooth(1850, 1200, cq));
+        }
         const V = ZONES.volcano, dV = zd(V, x, z);
         if (dV < V.r) {
           const k = 1 - dV / V.r;
-          let hv = 300 + 3500 * Math.pow(k, 1.6) + fbm(N3, X * 1.4, Z * 1.4, 3) * 90 * k;
-          const rim = V.r * 0.055;
-          if (dV < rim) hv = 300 + 3500 * Math.pow(1 - rim / V.r, 1.6) - 260 * smooth(rim, rim * 0.4, dV); // crater
+          let hv = 300 + 1650 * Math.pow(k, 3) + fbm(N3, X * 1.4, Z * 1.4, 3) * 90 * k;
+          // a wide caldera, its wall broken down on one side, and three small cones on the flanks
+          const an = Math.atan2(x - V.x, z - V.z), rim = V.r * 0.105, gap = smooth(0.42, 0.1, Math.abs(Math.atan2(Math.sin(an + 0.75), Math.cos(an + 0.75))));
+          const brow0 = 300 + 1650 * Math.pow(1 - rim / V.r, 3), brow = brow0 + Math.sin(an * 3 + 1) * 40 * smooth(rim * 0.72, rim, dV);
+          if (dV < rim * 1.25) hv = Math.min(hv, lerp(brow, hv, smooth(rim, rim * 1.25, dV))) - gap * 230 * smooth(rim * 1.25, rim * 0.95, dV);
+          if (dV < rim) hv = lerp(hv, brow0 - 340, smooth(rim, rim * 0.74, dV));
+          for (const [ca, cr, ch] of [[2.9, 0.42, 300], [4.6, 0.55, 240], [0.9, 0.6, 200]]) { const dc = Math.hypot(x - V.x - Math.sin(ca) * V.r * cr, z - V.z - Math.cos(ca) * V.r * cr) / 430; if (dc < 1) hv += ch * smooth(1, 0.24, dc) - ch * 0.3 * smooth(0.2, 0.05, dc); }
           h = Math.max(h, lerp(h, hv, smooth(V.r, V.r * 0.8, dV)));
           ash = Math.max(ash, smooth(V.r, V.r * 0.6, dV));
           wl = -1e9;

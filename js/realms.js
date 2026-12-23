@@ -17,17 +17,17 @@
 
   R.DEFS = [
     { id: "everest", name: "Mount Everest", sub: "8,848.86 m: the roof of the world", icon: "peak", r: 22000, xp: 500 },
-    { id: "citadel", name: "The White Citadel", sub: "A seven-tiered fortress city against the mountains", icon: "castle", r: 7000, xp: 400 },
-    { id: "darktower", name: "The Dark Tower", sub: "A black spire above an ash-choked plain", icon: "tower", r: 8000, xp: 400 },
-    { id: "firemount", name: "Fire Mountain", sub: "A volcano bleeding rivers of lava", icon: "volcano", r: 11000, xp: 400 },
-    { id: "elfvale", name: "The Hidden Valley", sub: "An elven refuge between thousand-metre waterfalls", icon: "tree", r: 5000, xp: 400 },
+    { id: "citadel", name: "Huefold, the Dyers' City", sub: "A crescent of coloured terraces, round vats and a loom to fly through", icon: "castle", r: 7000, xp: 400 },
+    { id: "darktower", name: "Cindermere Glassworks", sub: "Bottle-shaped kilns round a flower of coloured glass", icon: "tower", r: 8000, xp: 400 },
+    { id: "firemount", name: "Mount Ashmantle", sub: "A lake of lava in a wide crater, with hot springs at its foot", icon: "volcano", r: 11000, xp: 400 },
+    { id: "elfvale", name: "Millrace Gorge", sub: "Giant waterwheels and a water organ between thousand-metre waterfalls", icon: "tree", r: 5000, xp: 400 },
     { id: "skybridge", name: "The Sky Bridge", sub: "A mountain hamlet on the back of a thousand-metre stone arch", icon: "arch", r: 7000, xp: 400 },
     { id: "monastery", name: "Cliffside Monastery", sub: "Temples clinging to a sheer stone pillar", icon: "pagoda", r: 4500, xp: 400 },
     { id: "skyfortress", name: "The Sky Fortress", sub: "A star-shaped fort hung from eight lift cells above the clouds", icon: "island", r: 9000, xp: 500 },
     { id: "observatory", name: "The Mountain Observatory", sub: "A giant radio telescope above the clouds", icon: "dish", r: 6000, xp: 400 },
     { id: "redwoods", name: "The Giant Redwoods", sub: "Trees 180 metres tall, with a walk through their crowns", icon: "tree", r: 7000, xp: 400 },
     { id: "icefortress", name: "The Ice Fortress", sub: "A ring fort sawn from lake ice, with the longest slide in the world", icon: "ice", r: 7000, xp: 400 },
-    { id: "bikini", name: "Bikini Bottom", sub: "A whole town on the seabed. Dive in!", icon: "fish", r: 5000, xp: 500 }
+    { id: "bikini", name: "Kelpwick Deep", sub: "Domes, tunnels and sea farms on the sea floor. Dive in!", icon: "fish", r: 5000, xp: 500 }
   ];
 
   /* ======================= helpers ======================= */
@@ -180,11 +180,11 @@
     if (ice) { S.ice = ice; sites.push({ type: "plateau", kind: "ice", x: ice.x, z: ice.z, r: 520, fall: 500, elev: ice.h }); }
     const stones = flatSpot(wz.x + 6000, wz.z + 5000, 0, 5000, 700, 1300);
     if (stones) { S.stones = stones; sites.push({ type: "flat", kind: "stones", x: stones.x, z: stones.z, r: 90, fall: 160, elev: stones.h }); }
-    // dark tower plateau and the citadel's crown
+    // plateau of the glassworks; centre of Huefold
     S.dark = { x: Z.ashland.x, z: Z.ashland.z, h: gen.height(Z.ashland.x, Z.ashland.z) };
     sites.push({ type: "flat", kind: "dark", x: S.dark.x, z: S.dark.z, r: 640, fall: 600, elev: S.dark.h });
     S.city = { x: Z.city.x, z: Z.city.z };
-    // Bikini Bottom: open water 25–60 km out, away from the carrier, deep enough to dive into
+    // Kelpwick Deep: open water 25–60 km out, away from the carrier, deep enough to dive into
     let bb = null;
     for (let r = 26000; r <= 62000 && !bb; r += 3000) for (let k = 0; k < 32 && !bb; k++) {
       const a = (k / 32) * TAU, x = home.x + Math.cos(a) * r, z = home.z + Math.sin(a) * r;
@@ -260,150 +260,52 @@
     return lm;
   };
 
-  /* ---- The White Citadel: seven walled tiers, houses, the prow and the high tower ---- */
+  /* ---- Huefold, the dyers' city (id citadel): a crescent of terraces, built in js/loc-valley.js; here only position, heights and the far shape ---- */
   B.citadel = function () {
-    const Z = W().gen.zones.city, grp = new THREE.Group(), S = [], Rf = [], Win = [];
-    const cx = Z.x, cz = Z.z, r = rng(707);
-    grp.position.set(cx, 0, cz);
-    const tierH = (k) => 480 + k * 45;
-    const ringR = (k) => Z.r * (1 - k / 7);
-    const towers = [];
-    for (let k = 0; k < 7; k++) {
-      const R0 = ringR(k) - 6, y = tierH(k), wallH = k === 0 ? 62 : 48, th = k === 0 ? 16 : 10;
-      const n = Math.max(24, Math.round(R0 / 18));
-      const gateA = (k % 2 ? 0.6 : -0.6) + Math.PI / 2; // gates zig-zag up the hill
-      for (let i = 0; i < n; i++) {
-        const a0 = (i / n) * TAU, a1 = ((i + 1) / n) * TAU, am = (a0 + a1) / 2;
-        if (Math.abs(Math.atan2(Math.sin(am - gateA), Math.cos(am - gateA))) < 0.045 * (7 - k) / 3) continue;
-        const L = 2 * R0 * Math.sin((a1 - a0) / 2) + 1;
-        put(S, new THREE.BoxGeometry(th, wallH + 40, L), Math.cos(am) * R0, y - 40 + (wallH + 40) / 2, Math.sin(am) * R0, -am);
-        if (i % Math.max(3, Math.round(n / (10 + k * 2))) === 0) { towers.push([Math.cos(am) * R0, y, Math.sin(am) * R0, k]); }
-      }
-      // houses packed on the tier terrace
-      const inner = ringR(k + 1) + 6, outer = R0 - 12;
-      const count = Math.round((outer - inner) * R0 * 0.05);
-      for (let j = 0; j < count; j++) {
-        const a = r() * TAU, d = inner + 6 + r() * (outer - inner - 12);
-        if (Math.abs(Math.sin(a - 0.0)) < 0.06 && Math.cos(a) > 0) continue; // the prow
-        const w = 9 + r() * 10, dd = 8 + r() * 8, hh = 9 + r() * 16;
-        const x = Math.cos(a) * d, z = Math.sin(a) * d;
-        put(S, new THREE.BoxGeometry(w, hh, dd), x, y + hh / 2, z, -a);
-        const rf = U().prism(dd + 1.5, 4 + r() * 3, w + 1.5); rf.rotateY(Math.PI / 2);
-        put(Rf, rf, x, y + hh, z, -a);
-        if (r() < 0.5) put(Win, new THREE.BoxGeometry(1.4, 2.2, 0.6), x + Math.cos(a) * (dd / 2 + 0.2), y + hh * 0.6, z + Math.sin(a) * (dd / 2 + 0.2), -a);
-      }
-    }
-    for (const [x, y, z, k] of towers) { const h = (k === 0 ? 70 : 52); put(S, new THREE.CylinderGeometry(9, 10, h + 40, 12), x, y - 40 + (h + 40) / 2, z); put(Rf, new THREE.ConeGeometry(10.5, 16, 12), x, y + h + 8, z); }
-    // the prow: a great wedge of rock splitting the city, from the lowest tier to the citadel
-    const prow = new THREE.BufferGeometry();
-    const L0 = Z.r * 0.95, top = tierH(7) + 10, base = 450;
-    const pv = [0, base, -26, 0, base, 26, L0, base, 0, 0, top, -22, 0, top, 22, L0 * 0.9, top - 40, 0];
-    prow.setAttribute("position", new THREE.Float32BufferAttribute(pv, 3));
-    prow.setIndex([0, 2, 1, 3, 4, 5, 0, 3, 5, 0, 5, 2, 1, 2, 5, 1, 5, 4, 0, 1, 4, 0, 4, 3]);
-    const prowN = prow.toNonIndexed(); prowN.computeVertexNormals();
-    S.push(prowN);
-    // the citadel crown: courtyard, great hall, and the white tower (180 m)
-    const yC = tierH(6);
-    put(S, new THREE.CylinderGeometry(ringR(6) - 20, ringR(6) - 20, 2, 32), 0, yC + 1, 0);
-    put(S, new THREE.BoxGeometry(70, 34, 40), -60, yC + 17, 0);
-    const hr = U().prism(42, 16, 72); put(Rf, hr, -60, yC + 34, 0, Math.PI / 2);
-    put(S, new THREE.CylinderGeometry(11, 14, 180, 16), 30, yC + 90, 0);
-    put(S, new THREE.CylinderGeometry(15, 15, 8, 16), 30, yC + 176, 0);
-    put(Rf, new THREE.ConeGeometry(8, 30, 16), 30, yC + 195, 0);
-    const stone = U().stoneMat(0xe6e2d8, false, 0.85), roof = U().stoneMat(0x8a8f99, true, 0.6);
-    addMerged(grp, S, stone); addMerged(grp, Rf, roof);
-    const winM = new THREE.MeshBasicMaterial({ color: 0x000000 });
-    addMerged(grp, Win, winM, false);
-    // banners on the high tower; beacon fires on the peaks behind
-    const lp = []; for (const [x, y, z] of towers) lp.push(x, y + 30, z);
-    const L = lamps(grp, lp, 1.6, [3.2, 1.7, 0.6]);
-    const lm = { group: grp, cx, cz, s: { x: cx, z: cz }, marker: V3(cx, yC + 260, cz), towers };
-    farSil(lm, (() => { const g = new THREE.ConeGeometry(Z.r * 0.9, 460, 16, 1, true); g.translate(0, 230, 0); const t = new THREE.CylinderGeometry(14, 14, 220, 6); t.translate(30, yC + 110 - 360 + 230, 0); return U().merge([g, t]); })(), 0xb9b6ae, V3(cx, 360 - 230 + 160, cz));
+    const Z = W().gen.zones.city, cx = Z.x, cz = Z.z + 420, SP = 1.22, grp = new THREE.Group();
+    const lm = { group: grp, cx, cz: Z.z, s: { x: cx, z: Z.z }, marker: V3(cx, 1010, Z.z) };
+    // from far away: the crescent in its nine colours
+    const pos = [], col = [], c = new THREE.Color(), pal = [0x9a2a34, 0xc8462e, 0xe0862a, 0xe8b83a, 0x9aa83a, 0x3a9a6a, 0x2a8f9a, 0x2f5fa8, 0x5a4aa0];
+    for (let i = 0; i < 27; i++) { const a = -SP + (2 * SP * i) / 27, b = a + (2 * SP) / 27, p = (q, t, y) => [Math.sin(t) * q, y, -Math.cos(t) * q]; c.setHex(pal[Math.floor(i / 3)]).lerp(new THREE.Color(0xd8ccb8), 0.35); for (const v of [p(250, a, 0), p(250, b, 0), p(1050, b, 262), p(250, a, 0), p(1050, b, 262), p(1050, a, 262)]) { pos.push(...v); col.push(c.r, c.g, c.b); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeBoundingSphere();
+    farSil(lm, g, 0xffffff, V3(cx, 462, cz)); lm.far.material.vertexColors = true; lm.far.material.side = THREE.DoubleSide;
     lm.heightAt = (x, z) => {
-      const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz);
-      if (d > Z.r + 10) return -Infinity;
-      const t = 7 * (1 - d / Z.r), k = Math.max(0, Math.min(6, Math.floor(t)));
-      const nearWall = (t - k) > 0.93 || (t - k) < 0.06;
-      if (Math.hypot(dx - 30, dz) < 15) return yC + 210;
-      return tierH(k) + (nearWall ? 34 : 18);
+      const dx = x - cx, dz = z - cz, q = Math.hypot(dx, dz), a = Math.abs(Math.atan2(dx, -dz));
+      if (Math.abs(dx) < 16 && dz < -82 && dz > -892) return 462 + 3 + ((-dz - 82) / 810) * 251;
+      if (q < 250 || q > 1050 || a > SP) return -Infinity;
+      const k = Math.floor((q - 250) / 160), o = q - 250 - k * 160;
+      return 462 + 50 * (k + 1) + 3 + (o > 105 ? 20 : 2);
     };
-    lm.update = (dt, cam) => { cull(lm, cam); const n = nightK(); winM.color.setRGB(3, 2, 0.9).multiplyScalar(0.03 + n * 0.9); L.set(0.05 + n * 1.1); };
+    lm.update = (dt, cam) => { cull(lm, cam); };
     return lm;
   };
 
-  /* ---- The Dark Tower: a 650 m spire with a burning eye, ringed by jagged walls ---- */
+  /* ---- The Glassworks at Cindermere (id darktower): everything to see is built in js/loc-forge.js ---- */
   B.darktower = function () {
-    const S0 = R.S.dark, grp = new THREE.Group(), S = [], Win = [], r = rng(666);
-    const y0 = S0.h; grp.position.set(S0.x, y0, S0.z);
-    // stacked, tapering, buttressed tiers
-    let y = 0, w = 120;
-    for (let k = 0; k < 9; k++) {
-      const h = 80 - k * 4, w2 = w * 0.86;
-      const g = new THREE.CylinderGeometry(w2 / 2, w / 2, h, 6, 1); put(S, g, 0, y + h / 2, 0, k * 0.2);
-      for (let b = 0; b < 6; b++) { const a = (b / 6) * TAU + k * 0.2; const sp = new THREE.ConeGeometry(6, h * 0.9 + 30, 4); put(S, sp, Math.cos(a) * w / 2, y + h * 0.55, Math.sin(a) * w / 2); }
-      for (let wn = 0; wn < 14; wn++) { const a = r() * TAU, yy = y + r() * h; put(Win, new THREE.BoxGeometry(2, 5, 2), Math.cos(a) * (w2 / 2 + (w - w2) / 2 * (1 - (yy - y) / h)), yy, Math.sin(a) * (w2 / 2 + (w - w2) / 2 * (1 - (yy - y) / h)), -a); }
-      y += h; w = w2;
-    }
-    // the crown: two curved horns cradling the eye
-    for (const sgn of [-1, 1]) {
-      const pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push(V3(sgn * (12 + Math.sin(t * 1.4) * 34), y + t * 95, Math.cos(t * 2) * 3)); }
-      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 5.5, 6, false); S.push(tube);
-    }
-    const eyeY = y + 55;
-    // ring wall with jagged towers, 1.2 km across
-    const ringR = 600;
-    for (let i = 0; i < 48; i++) {
-      const a0 = (i / 48) * TAU, a1 = ((i + 1) / 48) * TAU, am = (a0 + a1) / 2, L = 2 * ringR * Math.sin(TAU / 96) + 2;
-      put(S, new THREE.BoxGeometry(14, 70, L), Math.cos(am) * ringR, 20, Math.sin(am) * ringR, -am);
-      if (i % 4 === 0) { put(S, new THREE.CylinderGeometry(10, 16, 110, 6), Math.cos(am) * ringR, 40, Math.sin(am) * ringR); put(S, new THREE.ConeGeometry(12, 40, 6), Math.cos(am) * ringR, 115, Math.sin(am) * ringR); }
-    }
-    // lesser towers, forges and spikes inside the wall
-    for (let i = 0; i < 26; i++) { const a = r() * TAU, d = 150 + r() * 380, h = 40 + r() * 120; put(S, new THREE.CylinderGeometry(6 + r() * 6, 12 + r() * 8, h, 5), Math.cos(a) * d, h / 2 - 5, Math.sin(a) * d); put(S, new THREE.ConeGeometry(9, 30, 5), Math.cos(a) * d, h + 10, Math.sin(a) * d); }
-    const black = std(0x16171a, 0.75, 0.25);
-    addMerged(grp, S, black);
-    const winM = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.5, 0.9, 0.15) });
-    addMerged(grp, Win, winM, false);
-    // the eye: a burning slit-pupil lens (HDR, blooms)
-    const eyeM = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.8, 0.2) });
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(16, 20, 12), eyeM); eye.scale.set(1.5, 0.75, 0.6); eye.position.set(0, eyeY, 0); grp.add(eye);
-    const pupil = new THREE.Mesh(new THREE.BoxGeometry(2.5, 20, 12), new THREE.MeshBasicMaterial({ color: 0x050000 })); pupil.position.set(0, eyeY, 0); grp.add(pupil);
+    const S0 = R.S.dark, grp = new THREE.Group(), y0 = S0.h, extra = [];
     // lava fissures across the plain
     const lava = lavaMaterial();
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * TAU + 0.3, pts = [];
-      for (let i = 0; i < 14; i++) { const d = 680 + i * 140, x = S0.x + Math.cos(a + Math.sin(i * 0.8) * 0.12) * d, z = S0.z + Math.sin(a + Math.sin(i * 0.8) * 0.12) * d; pts.push(V3(x, 0, z)); }
-      const m = groundRibbon(W().scene, pts, 14, lava, 1.2); m.userData.realm = "darktower"; (grp.userData.extra = grp.userData.extra || []).push(m);
+      for (let i = 0; i < 14; i++) { const d = 780 + i * 140, x = S0.x + Math.cos(a + Math.sin(i * 0.8) * 0.12) * d, z = S0.z + Math.sin(a + Math.sin(i * 0.8) * 0.12) * d; pts.push(V3(x, 0, z)); }
+      const m = groundRibbon(W().scene, pts, 14, lava, 1.2); m.userData.realm = "darktower"; extra.push(m);
     }
-    const lm = { group: grp, cx: S0.x, cz: S0.z, s: S0, marker: V3(S0.x, y0 + eyeY + 120, S0.z), t: 0, eye, lava };
-    farSil(lm, (() => { const g = new THREE.CylinderGeometry(30, 60, y + 120, 6); g.translate(0, (y + 120) / 2, 0); return g; })(), 0x1a1b1e, V3(S0.x, y0, S0.z));
-    lm.solidAt = (p) => {
-      const dx = p.x - S0.x, dz = p.z - S0.z, d = Math.hypot(dx, dz), ly = p.y - y0;
-      if (d < 70 && ly < y + 110) return d < 60 * (1 - ly / (y + 200)) + 12;
-      return false;
-    };
-    lm.heightAt = (x, z) => { const d = Math.hypot(x - S0.x, z - S0.z); return Math.abs(d - ringR) < 9 ? y0 + 55 : -Infinity; };
-    lm.update = (dt, cam) => {
-      const d = cull(lm, cam);
-      for (const m of grp.userData.extra) m.visible = grp.visible;
-      lava.uniforms.time.value += dt;
-      // the eye swings to watch the nearest aircraft
-      const tgt = RJ.game && RJ.game.mode && RJ.game.mode.player;
-      if (tgt && d < 20000) { const a = Math.atan2(tgt.pos.x - S0.x, tgt.pos.z - S0.z); eye.rotation.y = RJ.lerp(eye.rotation.y, a + Math.PI / 2, Math.min(1, dt * 0.8)); pupil.rotation.y = eye.rotation.y; }
-      lm.t += dt;
-      if (d < 26000 && lm.t > 0.5) { lm.t = 0; RJ.fx.smoke(V3(S0.x + RJ.rand(-300, 300), y0 + RJ.rand(20, 120), S0.z + RJ.rand(-300, 300)), V3(3, 6, 1), 40, 0.12, 14, 0.45); }
-    };
+    const lm = { group: grp, cx: S0.x, cz: S0.z, s: S0, marker: V3(S0.x, y0 + 340, S0.z), lava };
+    // from far away: the open glass flower
+    farSil(lm, (() => { const l = []; for (let k = 0; k < 9; k++) { const g = new THREE.ConeGeometry(48, 230, 4); g.rotateX(Math.PI + 0.42); g.translate(0, 112, 92); g.rotateY((k / 9) * TAU); l.push(g); } return U().merge(l); })(), 0x3f8f98, V3(S0.x, y0, S0.z));
+    lm.update = (dt, cam) => { cull(lm, cam); for (const m of extra) m.visible = grp.visible; lava.uniforms.time.value += dt; };
     return lm;
   };
 
-  /* ---- Fire Mountain: lava lake, lava rivers, ash column ---- */
+  /* ---- Mount Ashmantle (id firemount): lava lake in a wide caldera, lava rivers, ash column; the station and the springs are in js/loc-forge.js ---- */
   B.firemount = function () {
     const Z = W().gen.zones.volcano, grp = new THREE.Group(), lava = lavaMaterial();
     const top = G(Z.x, Z.z);
     // crater lake
-    const lake = new THREE.Mesh(new THREE.CircleGeometry(Z.r * 0.05, 40), lava); lake.rotation.x = -Math.PI / 2; lake.position.set(Z.x, top + 12, Z.z); grp.add(lake);
+    const lake = new THREE.Mesh(new THREE.CircleGeometry(Z.r * 0.062, 48), lava); lake.rotation.x = -Math.PI / 2; lake.position.set(Z.x, top + 12, Z.z); grp.add(lake);
     // rivers of lava down the flanks (steepest descent from points on the rim)
     for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * TAU + 0.4, rr = Z.r * 0.06;
+      const a = (k / 6) * TAU + 0.4, rr = Z.r * 0.12;
       const pts = downhill(Z.x + Math.cos(a) * rr, Z.z + Math.sin(a) * rr, 70, 90);
       groundRibbon(grp, pts, 26 + k * 4, lava, 2);
     }
@@ -424,44 +326,17 @@
     return lm;
   };
 
-  /* ---- The Hidden Valley: elegant halls on terraces, bridges, waterfalls ---- */
+  /* ---- Millrace Gorge (id elfvale): the river gorge and its waterfalls; mills, flumes and the water organ are in js/loc-valley.js ---- */
   B.elfvale = function () {
-    const Z = W().gen.zones.valley, grp = new THREE.Group(), S = [], Rf = [], r = rng(1234), lampPts = [];
-    const floorAt = (lz) => 260 + lz * 0.012;
-    const bridges = [], halls = [];
-    for (let i = 0; i < 26; i++) {
-      const lz = -3200 + i * 250 + r() * 80, side = i % 2 ? 1 : -1;
-      const across = 300 + r() * 160, lx = side * across - Math.sin(lz / 900) * 250;
-      const x = Z.x + lx, z = Z.z + lz, y = G(x, z);
-      const w = 34 + r() * 26, d = 22 + r() * 14, h = 18 + r() * 18;
-      put(S, new THREE.BoxGeometry(w, h + 20, d), x, y + (h - 20) / 2, z, side * 0.3);
-      const rf = U().prism(d + 3, 9, w + 3); rf.rotateY(Math.PI / 2); put(Rf, rf, x, y + h, z, side * 0.3);
-      // slender tower with a conical cap beside each hall
-      if (r() < 0.7) { const th = 60 + r() * 60; put(S, new THREE.CylinderGeometry(4.5, 6, th, 10), x + w * 0.6, y + th / 2, z); put(Rf, new THREE.ConeGeometry(6.5, 20, 10), x + w * 0.6, y + th + 10, z); lampPts.push(x + w * 0.6, y + th - 4, z); }
-      // arched colonnade terrace
-      for (let c = 0; c < 6; c++) put(S, new THREE.CylinderGeometry(0.9, 0.9, 9, 6), x - w / 2 + c * w / 5, y + 4.5, z + d / 2 + 4);
-      put(S, new THREE.BoxGeometry(w + 2, 1.6, 9), x, y + 9.5, z + d / 2 + 4);
-      lampPts.push(x, y + h * 0.6, z + d / 2 + 0.5);
-      halls.push([x, y, z]);
-      if (i % 4 === 1) bridges.push(lz);
-    }
-    // arched bridges across the river
-    for (const lz of bridges) {
-      const z = Z.z + lz, cx = Z.x - Math.sin(lz / 900) * 250, y = floorAt(lz);
-      for (let k = -6; k <= 6; k++) { const t = k / 6, x = cx + t * 90; put(S, new THREE.BoxGeometry(15.5, 2.4, 7), x, y + 22 * (1 - t * t) + 4, z); }
-      for (const sx of [-1, 1]) put(S, new THREE.BoxGeometry(6, 26, 8), cx + sx * 92, y + 9, z);
-    }
-    const stone = U().stoneMat(0xddd2bb, false, 0.8), roof = std(0x46695a, 0.55, 0.3);
-    addMerged(grp, S, stone); addMerged(grp, Rf, roof);
+    const Z = W().gen.zones.valley, grp = new THREE.Group(), r = rng(1234);
     // waterfalls pouring from the rims down the valley walls
     for (let k = 0; k < 9; k++) {
       const lz = -2800 + k * 650, side = k % 2 ? 1 : -1, lx0 = side * 900 - Math.sin(lz / 900) * 250, lx1 = side * 300 - Math.sin(lz / 900) * 250;
       const top = V3(Z.x + lx0, G(Z.x + lx0, Z.z + lz) + 2, Z.z + lz), bot = V3(Z.x + lx1, G(Z.x + lx1, Z.z + lz) + 4, Z.z + lz);
       fallRibbon(grp, top, bot, 30 + r() * 24, V3(-side, 0, 0), 190); // arcs clear of the cliff face
     }
-    const L = lamps(grp, lampPts, 1.2, [3.0, 2.6, 1.6]);
-    const lm = { group: grp, cx: Z.x, cz: Z.z, s: Z, marker: V3(Z.x, 1800, Z.z), halls };
-    lm.update = (dt, cam) => { cull(lm, cam); L.set(0.04 + nightK() * 1.2); };
+    const lm = { group: grp, cx: Z.x, cz: Z.z, s: Z, marker: V3(Z.x, 1800, Z.z) };
+    lm.update = (dt, cam) => { cull(lm, cam); };
     return lm;
   };
 
@@ -664,78 +539,27 @@
     return lm;
   };
 
-  /* ---- Bikini Bottom: a seabed town you can dive into ---- */
+  /* ---- Kelpwick Deep (id bikini): the dive zone with kelp, coral and fish; the settlement is in js/loc-deep.js ---- */
   B.bikini = function () {
     const S0 = R.S.bikini, grp = new THREE.Group(), r = rng(1999);
     if (!S0) return null;
     S0.r = 3200;
-    const floor = (x, z) => G(x, z);
+    const floor = (x, z) => G(x, z), DM = [[0, 0, 72], [128, 44, 48], [-122, 62, 52], [66, -128, 44], [-84, -112, 46], [-226, -30, 36], [214, -46, 38], [64, 22, 16], [-61, 31, 16], [33, -64, 16], [-42, -56, 16], [-174, 16, 14], [-155, -71, 16], [171, 0, 14], [140, -87, 18], [0, 176, 40], [-330, 130, 70]], built = (x, z) => DM.some((q) => Math.hypot(x - q[0], z - q[1]) < q[2]) || (x > 300 && x < 510 && z > -180 && z < 170);
     grp.position.set(S0.x, 0, S0.z);
-    const houses = [];
-    const addHouse = (kind, ax, az) => {
-      const x = S0.x + ax, z = S0.z + az, y = floor(x, z);
-      const g = new THREE.Group(); g.position.set(ax, y, az); grp.add(g);
-      if (kind === "pineapple") {
-        const body = new THREE.SphereGeometry(13, 24, 18); body.scale(1, 1.45, 1); body.translate(0, 17, 0);
-        const col = []; const p = body.attributes.position;
-        for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), yy = p.getY(i); const d = Math.abs(Math.sin(a * 6 + yy * 0.35)) * Math.abs(Math.sin(a * 6 - yy * 0.35)); const k = 0.75 + d * 0.35; col.push(0.95 * k, 0.62 * k, 0.12 * k); }
-        body.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-        g.add(new THREE.Mesh(body, std(0xffffff, 0.75, 0, { vertexColors: true })));
-        const leaves = []; for (let i = 0; i < 9; i++) { const lf = new THREE.ConeGeometry(2.4, 18, 4); lf.translate(0, 9, 0); lf.rotateZ(0.5 + (i % 3) * 0.2); lf.rotateY((i / 9) * TAU); lf.translate(0, 34, 0); leaves.push(lf); }
-        g.add(new THREE.Mesh(U().merge(leaves), std(0x3f9a3a, 0.7)));
-        const door = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 1, 16), std(0x7a7f86, 0.4, 0.7)); door.rotation.x = Math.PI / 2; door.position.set(0, 4, 12.6); g.add(door);
-        for (const [wx, wy] of [[-6, 16], [6, 22]]) { const w = new THREE.Mesh(new THREE.TorusGeometry(2, 0.5, 6, 16), std(0x7a7f86, 0.4, 0.7)); w.position.set(wx, wy, 11.6); g.add(w); }
-        houses.push({ x, z, y, r: 14, h: 52 });
-      } else if (kind === "rock") {
-        const dome = new THREE.SphereGeometry(16, 20, 10, 0, TAU, 0, Math.PI / 2); dome.scale(1, 0.75, 1);
-        g.add(new THREE.Mesh(dome, std(0x8a5a44, 0.95)));
-        const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 8, 4), std(0x333333, 0.5, 0.6)); ant.position.set(3, 14, 2); g.add(ant);
-        houses.push({ x, z, y, r: 16, h: 13 });
-      } else if (kind === "tiki") {
-        const head = new THREE.BoxGeometry(14, 30, 12); head.translate(0, 15, 0);
-        const nose = new THREE.BoxGeometry(4, 12, 5); nose.translate(0, 18, 7);
-        const brow = new THREE.BoxGeometry(14.5, 3, 4); brow.translate(0, 24, 5);
-        g.add(new THREE.Mesh(U().merge([head, nose, brow]), std(0x5f6a7c, 0.9)));
-        houses.push({ x, z, y, r: 10, h: 31 });
-      } else if (kind === "diner") {
-        // a plank-walled burger shack shaped like a lobster trap, with porthole windows
-        const walls = []; for (let i = 0; i < 9; i++) { const pl = new THREE.BoxGeometry(46, 2.6, 1.2); pl.translate(0, 2 + i * 3, 15.5); walls.push(pl); const pl2 = pl.clone(); pl2.translate(0, 0, -31); walls.push(pl2); }
-        for (let i = 0; i < 6; i++) { const pl = new THREE.BoxGeometry(1.2, 2.6, 32); pl.translate(-23, 2 + i * 3 * 1.5, 0); walls.push(pl); const pl2 = pl.clone(); pl2.translate(46, 0, 0); walls.push(pl2); }
-        g.add(new THREE.Mesh(U().merge(walls), std(0x9a6b3c, 0.85)));
-        const roof = new THREE.CylinderGeometry(16.5, 16.5, 46, 16, 1, false, 0, Math.PI); roof.rotateZ(Math.PI / 2); roof.rotateX(Math.PI / 2); roof.translate(0, 28, 0);
-        g.add(new THREE.Mesh(roof, std(0x8a5a30, 0.9)));
-        for (let i = -2; i <= 2; i++) { const w = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.6, 6, 16), std(0x6b7076, 0.4, 0.7)); w.position.set(i * 8, 14, 16.5); g.add(w); }
-        const anchor = new THREE.Mesh(new THREE.TorusGeometry(5, 0.9, 6, 20, Math.PI), std(0x4a4f55, 0.5, 0.7)); anchor.position.set(0, 44, 0); anchor.rotation.z = Math.PI; g.add(anchor);
-        houses.push({ x, z, y, r: 26, h: 46 });
-      }
-    };
-    addHouse("pineapple", -220, 40); addHouse("tiki", -170, 46); addHouse("rock", -120, 50);
-    addHouse("diner", 160, -140);
-    for (let i = 0; i < 30; i++) { const a = r() * TAU, d = 500 + r() * 1700; addHouse(["rock", "tiki", "pineapple", "rock"][i % 4], Math.cos(a) * d, Math.sin(a) * d); }
-    // sandy roads with boundary stones
-    const roadM = std(0xc9b88a, 0.95);
-    for (let k = 0; k < 3; k++) {
-      const a = k * 2.1 + 0.4, pts = [];
-      for (let i = -10; i <= 10; i++) pts.push(V3(S0.x + Math.cos(a) * i * 140 + Math.sin(i * 0.6) * 40, 0, S0.z + Math.sin(a) * i * 140));
-      groundRibbon(grp, pts, 22, roadM, 0.4).position.set(-S0.x, 0, -S0.z); // ribbon is in world coordinates
-    }
     // coral, kelp, colourful rocks
     const coralG = U().merge([0, 1, 2, 3, 4].map((i) => { const g = new THREE.CylinderGeometry(0.25, 0.45, 2 + i * 0.4, 6); g.translate(0, 1, 0); g.rotateZ((i - 2) * 0.35); g.rotateY(i * 1.3); return g; }));
     const nC = 900, coral = new THREE.InstancedMesh(coralG, std(0xffffff, 0.6), nC), cc = new THREE.Color();
     const pal = [0xff6f91, 0xffa94d, 0xb197fc, 0x63e6be, 0xffd43b, 0xff8787];
-    for (let i = 0; i < nC; i++) { const a = r() * TAU, d = Math.sqrt(r()) * S0.r * 0.9, x = Math.cos(a) * d, z = Math.sin(a) * d; _m4.compose(_p.set(x, floor(S0.x + x, S0.z + z), z), _q.setFromEuler(_e.set(0, r() * TAU, 0)), _s.setScalar(2 + r() * 4)); coral.setMatrixAt(i, _m4); coral.setColorAt(i, cc.setHex(pal[i % pal.length])); }
+    for (let i = 0; i < nC; i++) { const a = r() * TAU, d = i % 3 ? Math.sqrt(r()) * 420 : Math.sqrt(r()) * S0.r * 0.9, x = Math.cos(a) * d, z = Math.sin(a) * d; _m4.compose(_p.set(x, floor(S0.x + x, S0.z + z) - (built(x, z) ? 60 : 0), z), _q.setFromEuler(_e.set(0, r() * TAU, 0)), _s.setScalar(2 + r() * 4)); coral.setMatrixAt(i, _m4); coral.setColorAt(i, cc.setHex(pal[i % pal.length])); }
     grp.add(coral);
     const kelpM = std(0x4c8a3a, 0.8, 0, { side: THREE.DoubleSide });
     kelpM.onBeforeCompile = (sh) => { sh.uniforms.kt = RJ.realms.timeU; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float kt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat sw = position.y / 30.0; transformed.x += sin(kt * 1.3 + position.y * 0.15 + instanceMatrix[3].x * 0.05) * sw * 3.5; transformed.z += cos(kt * 1.1 + instanceMatrix[3].z * 0.05) * sw * 2.0;"); };
     kelpM.customProgramCacheKey = () => "rj-kelp";
     const kelpG = new THREE.PlaneGeometry(1.6, 30, 1, 10); kelpG.translate(0, 15, 0);
     const nK = 1400, kelp = new THREE.InstancedMesh(kelpG, kelpM, nK);
-    for (let i = 0; i < nK; i++) { const cxk = Math.cos(i * 0.37) * 1600 * ((i % 7) / 7), czk = Math.sin(i * 0.53) * 1600 * ((i % 5) / 5); const x = cxk + (r() - 0.5) * 260, z = czk + (r() - 0.5) * 260; _m4.compose(_p.set(x, floor(S0.x + x, S0.z + z) - 1, z), _q.setFromEuler(_e.set(0, r() * TAU, 0)), _s.set(1, 0.6 + r() * 1.6, 1)); kelp.setMatrixAt(i, _m4); }
+    for (let i = 0; i < nK; i++) { const cxk = Math.cos(i * 0.37) * (i % 2 ? 1600 : 420) * ((i % 7) / 7), czk = Math.sin(i * 0.53) * (i % 2 ? 1600 : 420) * ((i % 5) / 5); const x = cxk + (r() - 0.5) * 260, z = czk + (r() - 0.5) * 260; _m4.compose(_p.set(x, floor(S0.x + x, S0.z + z) - (built(x, z) ? 90 : 1), z), _q.setFromEuler(_e.set(0, r() * TAU, 0)), _s.set(1, 0.6 + r() * 1.6, 1)); kelp.setMatrixAt(i, _m4); }
     grp.add(kelp);
-    // jellyfish fields (glowing, bobbing) and schools of fish
-    const nJ = 140, jelly = new THREE.InstancedMesh(new THREE.SphereGeometry(1.4, 10, 6, 0, TAU, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.8, 1.8), transparent: true, opacity: 0.65, fog: true }), nJ);
-    const jd = []; for (let i = 0; i < nJ; i++) jd.push([600 + (r() - 0.5) * 700, -60 + r() * 40, -500 + (r() - 0.5) * 700, r() * TAU]);
-    grp.add(jelly);
+    // schools of fish
     const fishG = new THREE.ConeGeometry(0.5, 2.2, 5); fishG.rotateX(Math.PI / 2);
     const nF = 360, fish = new THREE.InstancedMesh(fishG, std(0xffc94d, 0.5, 0.2), nF);
     const fd = []; for (let i = 0; i < nF; i++) fd.push([Math.floor(i / 60), r() * TAU, 20 + r() * 30, (r() - 0.5) * 16]);
@@ -748,15 +572,12 @@
     addMerged(grp, buoys, std(0xff5a2a, 0.5));
     const bp = []; for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; bp.push(Math.cos(a) * S0.r * 0.95, 5, Math.sin(a) * S0.r * 0.95); }
     const BL = lamps(grp, bp, 1.2, [4, 1.2, 0.3]);
-    const lm = { group: grp, cx: S0.x, cz: S0.z, s: S0, marker: V3(S0.x, 300, S0.z), houses, t: 0, dive: S0 };
-    lm.heightAt = (x, z) => { for (const h of houses) { if ((x - h.x) ** 2 + (z - h.z) ** 2 < h.r * h.r) return h.y + h.h; } return -Infinity; };
+    const lm = { group: grp, cx: S0.x, cz: S0.z, s: S0, marker: V3(S0.x, 300, S0.z), t: 0, dive: S0 };
     lm.update = (dt, cam) => {
       const d = cull(lm, cam, 9000);
       BL.set(0.6 + nightK());
       if (!grp.visible) return;
       const t = (lm.t += dt);
-      for (let i = 0; i < nJ; i++) { const j = jd[i]; _m4.compose(_p.set(j[0] + Math.sin(t * 0.2 + j[3]) * 8, j[1] + Math.sin(t * 0.8 + j[3]) * 3, j[2] + Math.cos(t * 0.15 + j[3]) * 8), _q.identity(), _s.set(1.6, 1.2 + Math.sin(t * 2 + j[3]) * 0.25, 1.6)); jelly.setMatrixAt(i, _m4); }
-      jelly.instanceMatrix.needsUpdate = true;
       for (let i = 0; i < nF; i++) {
         const f = fd[i], sc = f[0], cxs = Math.cos(sc * 1.9) * 700, czs = Math.sin(sc * 1.9) * 700, ang = f[1] + t * (0.25 + sc * 0.03), rad = 40 + f[2];
         const x = cxs + Math.cos(ang) * rad, z = czs + Math.sin(ang) * rad, y = -45 + f[3] + Math.sin(t + i) * 1.5;
