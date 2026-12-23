@@ -740,7 +740,8 @@
   add("xb70", { name: "XB-70 Valkyrie", short: "XB-70", cat: "bomber", role: "Mach 3 bomber prototype", status: "Prototype · retired 1969", year: 1964,
     desc: "Six engines, canards and wingtips that fold down as it passes Mach 1 to ride its own shockwave. Unarmed prototype, Free Flight only.",
     colors: { body: 0xeeeeea, trim: 0xc9c9c4, glass: 0x1a2430 }, build: "xb70",
-    flight: { vmax: 915, ref: 21000, mil: 6, ab: 12, vstall: 92, gmax: 2.5, roll: 55, pitch: 10, yaw: 8, ind: 1.4, eng: "ramjet" },
+    // Mach 3.1 at 73,000 ft; mlim, vcal, lapse, kiHi, abCruise: see the SR-71 below
+    flight: { vmax: 915, ref: 21000, mlim: 3.06, vcal: 1503, lapse: 0.2, kiHi: 0.35, abCruise: true, mil: 6, ab: 14, vstall: 92, gmax: 2.5, roll: 55, pitch: 10, yaw: 8, ind: 1.4, eng: "ramjet" },
     hp: 300, stealth: 1, radar: 6000, gun: null, msl: { n: 0 }, flares: 0, freeOnly: true,
     unlock: { challenge: "bombsonic" }, sound: { type: "jet", pitch: 0.6 } });
   add("sr71", { name: "SR-71 Blackbird", short: "SR-71", cat: "recon", role: "Mach 3+ reconnaissance", status: "Retired 1998 · USAF", year: 1964,
@@ -756,7 +757,8 @@
   add("yf12", { name: "YF-12", short: "YF-12", cat: "recon", role: "Mach 3 interceptor prototype", status: "Prototype · 3 built", year: 1963,
     desc: "Interceptor cousin of the SR-71 with a radar nose and AIM-47 Falcon missiles. Fires at enormous range, turns poorly.",
     colors: { body: 0x1d2024, trim: 0x272b30, glass: 0x3a4652 }, build: "blackbird", buildOpts: { yf12: true },
-    flight: { vmax: 945, ref: 22000, mil: 6, ab: 12.5, vstall: 88, gmax: 3, roll: 75, pitch: 11, yaw: 8, ind: 1.1, eng: "ramjet" },
+    // Mach 3.2 at 75,000-80,000 ft; mlim, vcal, lapse, kiHi, abCruise: see the SR-71 above
+    flight: { vmax: 945, ref: 22000, mlim: 3.16, vcal: 1596, lapse: 0.2, kiHi: 0.35, abCruise: true, mil: 6, ab: 14.5, vstall: 88, gmax: 3, roll: 75, pitch: 11, yaw: 8, ind: 1.1, eng: "ramjet" },
     hp: 160, stealth: 1.2, radar: 15000, gun: null, msl: { n: 3, name: "AIM-47 Falcon", lock: 1.3, cone: 45, range: 15000, speed: 1300 }, flares: 20,
     unlock: { challenge: "duelvet" }, sound: { type: "jet", pitch: 0.7 } });
   add("x15", { name: "X-15", short: "X-15", cat: "recon", role: "Hypersonic rocket plane", status: "Research · retired 1968", year: 1959,

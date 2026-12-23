@@ -51,7 +51,7 @@
       if (inp.thr < 0) L.detent = false;
     }
     if (inp.thrAbs != null) L.pos = inp.thrAbs; // touch slider / gamepad absolute input
-    const ab = inp.ab || L.detent || !!(F.abCruise && L.pos > 0.985 && !inp.brake); // the SR-71 cruises in afterburner: full throttle lights it
+    const ab = inp.ab || L.detent || !!(F.abCruise && L.pos > 0.985 && !inp.brake); // Mach 3 jets cruise in afterburner: full throttle lights it
     let thr = L.pos;
     L.speedMode = false;
     if (!F.model && pl.state === "flying" && !pl.gearDown) {
