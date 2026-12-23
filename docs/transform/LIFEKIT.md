@@ -107,14 +107,14 @@ RJ.lifekit.plan((gen, plan, sites) => {        // runs while the ground is plann
   ], trees: [[30, -40, 1, 14]] });             // planted trees: [dx, dz, kind, height in metres]
 });
 ```
-Each op is a rounded strip from (x0,z0) to (x1,z1), in world directions relative to the site's centre, with absolute heights e0 → e1, half width `r` and slope width `fall`. Later ops win.
+Each op is a rounded strip from (x0,z0) to (x1,z1), in world directions relative to the site's centre, with absolute heights e0 → e1, half width `r` and slope width `fall`. Later ops win. `open`: no trees. `mown`: no wild grass, the ground keeps its colour (lawns, steps, squares). `pave`: bare built ground. The grass is decided on a 48 m grid, so make `mown` and `pave` about 35 m wider than the thing they protect.
 - `cut` only lowers, `fill` only raises, `set` does both. `water` sets a water surface (make `r` generous, or the surface climbs at its edge), `dry` removes it.
 - `pave` bare built ground (cover it: it shows grey rock), `sand` sandy ground, `open` keeps the giant wild trees away.
 - `fill` with `wet: true` keeps the water round it (islands). `sea: true` on the site lets cliffs drop straight into the sea.
 - Tree kinds: 0 spruce, 1 pine, 2 fir, 3 oak, 4 birch, 5 dead, 6 palm, 7 shrub. Wild trees are 60 to 80 m tall, so open the ground round buildings and plant your own.
 
 Built rock, in any builder:
-- `b.cliff(line, y0, y1, { c, seed, rough, slope, big, step })`: a rock face along a line of `[x, z]`; the outside is to the right-hand normal `(-dz, dx)`. Cut the ground to `y0` about 20 to 30 m in front of the line. Colours above 1 are allowed and often needed.
+- `b.cliff(line, y0, y1, { c, seed, rough, slope, big, step })`: a rock face along a line of `[x, z]`; the outside is to the right-hand normal `(-dz, dx)`. Cut the ground to `y0` about 20 to 30 m in front of the line. Colours above 1 are allowed and often needed. `band: [r, g, b]` adds layers of a second colour, `stain: 0.4` dark water streaks; both keep a large face from looking flat.
 - `b.crag(x, y, z, r, h, { c, top, taper, seed, sx })`: sea stacks, pinnacles, buttresses. A few broad ones at a cliff's foot hide corners of the ground mesh.
 - `LK.cliffAt(line, y0, y1, d, y, sameOptions)` → `[x, y, z, yaw]` on that face, for climbers and ropes.
 - `S.solid(x, z, w, d, top, turn, bottom)`: something an aircraft can hit or land on.
@@ -126,7 +126,8 @@ More: `X.pools` lamplight on ground and walls, `X.sheet` rushing water (`fade` b
 - Never create geometry, materials or arrays in `update`.
 - No transmissive materials. In your own GLSL avoid `r1`-style names (r128 macros) and use `LK.patch`, which supplies haze, cloud shadow and light.
 - Old landmark meshes stay as the far version and for collisions; hide them in `show(S, on)`.
-- Test on both three.js versions: `tools/world/lib.js` boots the game headless and takes pictures from any place. `tools/transform/play.js` tests an event in real play: panel, keys, watch camera.
+- Test on both three.js versions: `tools/world/lib.js` boots the game headless and takes pictures from any place. `tools/transform/play.js` tests an event in real play: panel, keys, watch camera. `tools/transform/feet.js` finds people who float, stand on water or are buried: run it for every new location, it found dozens of faults no picture showed.
+- For close pictures, move the camera first, then call `RJ.lifekit.update(0.25, RJ.camera)`: the kit picks the level of detail only every 0.2 seconds.
 
 What people and vehicles cost (Medium, camera in the middle of a crowd, software renderer at 640x360, no graphics card):
 
