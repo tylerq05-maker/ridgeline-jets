@@ -54,7 +54,7 @@ Software renderer (no graphics card), so only the ratio before : after counts; t
 | Chicago | 706 → **623** | 594 → 608 | 600 → **535** |
 | Tampa | 650 → **533** | 599 → **532** | 499 → **409** |
 
-Missed: San Francisco's 500 m view on Low is 13 to 15 % slower (half of it is the buildings' shader; blending the windows into a pattern earlier won nothing). Chicago's 500 m view on Low is 2 to 11 % slower, depending on the run.
+Missed: San Francisco's 500 m view on Low is 13 to 15 % slower (the buildings are the largest single cost there; blending the windows into a pattern earlier won nothing). Chicago's 500 m view on Low is 2 to 11 % slower, depending on the run.
 
 San Francisco's street on Medium was 16 to 18 % slower until the trees were redone: overlapping leaf pictures cost more than all buildings together. Now the leaves are small in the picture itself, the crowns are a sixth smaller, and leaves take one shadow sample instead of the wide soft filter: 3 % slower than the old, empty street, and faster than it at night. Other streets after the same change, Medium: Chicago 1403 → **1047**, Tokyo 1436 → **1246**, Rio 1534 → **1050**.
 
@@ -78,7 +78,7 @@ These were measured before three later repairs against freezes; the first two we
 
 Measured again after these repairs, in one tour of New York, San Francisco, Dubai and Tampa with all their shows: longest step 184 ms. The single steps of 0.6 to 2.2 s seen once at the end of a tour of all eight do not come back when nothing else runs on the test computer: tour of the seven others, longest step 223 ms; four cities on r128, 131 ms. (Two of these tests at the same time give steps of up to 45 s: that is the test computer.)
 
-Crossing New York at 250 m/s: planning the outskirts of a neighbouring city took up to 115 ms in one step, now under 15. Left: 200 to 350 ms once at 12 km, where an airport paints its runway pictures in one go (js/world.js `runwayEndTex`, the same before). In about a third of the runs one more step of 90 to 170 ms appears at a changing place; the city's own work was 3 ms of it in the one that was taken apart, and its cause is not known.
+Crossing New York at 250 m/s: planning the outskirts of a neighbouring city took up to 115 ms in one step, now under 15. Left: 200 to 350 ms once at 12 km, where an airport paints its runway pictures in one go (js/world.js `runwayEndTex`, the same before). In 6 of 12 runs of the new version one more step of 90 to 170 ms appeared at a changing place, in none of 5 runs of the version before the trees and lots, and in none of 10 with the profiler on; the city's own work was 3 ms of it in the one that was taken apart, and its cause is not known.
 
 First sight of a newly loaded show still costs drawing time once. With the software renderer, flying in to Hong Kong: one frame of 3.1 s right after the test's own jump to 52 km and one of 1.2 s at 38 km (before: 1.4 s at most); across the city 0.7 s at most. This target is missed there, and no real graphics card was available to judge it.
 
