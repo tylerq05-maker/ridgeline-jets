@@ -26,6 +26,7 @@
       crowd: (x, z, w, d, n, o) => P.crowd(S, { x, z, w, d }, n, Object.assign({ y: 0.28 }, o)), sign: (o) => t.sg.push(o) };
     return t;
   }
+  F.tools = tools; F.farAway = (S, x, z, d) => farAway(S, x, z, d);
   /** Taxiway signs, floodlights at the ramp, crews and vehicles on a ring road; finishes the signs and draws everything in batches. */
   F.finish = function (S, t, o) {
     const h = (S.len || 3600) / 2, s = []; for (let z = -h + 305; z < h - 200; z += 305) s.push({ text: String(Math.round((z + h) / 305)), back: String(Math.round((h - z) / 305)), x: 42, z, ry: 0, kind: "dist", both: true, w: 1.5, h: 1.6 }); for (const [z, n] of [[-h * 0.76, 1], [0, 2], [h * 0.76, 3]]) s.push({ text: S.rwy.join("-"), x: 75, z: z + 15, ry: EA, kind: "hold", w: 3.4 }, { text: "A" + n, x: 75, z: z + 18.6, ry: EA, kind: "loc", w: 1.7 }); s.push({ text: "RAMP >", x: 145, z: -h * 0.2, ry: PI, w: 4 }, { text: "< RAMP", x: 145, z: h * 0.2, ry: 0, w: 4 }); t.sg.push(...AF.signs(S, s));
