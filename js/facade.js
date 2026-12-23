@@ -228,6 +228,13 @@
   /** Shaders and pictures before the first sight: compiled for the buffer the world is really drawn into, beside the frames
    *  where the browser can do that (r170), so nothing freezes when a city comes into view. what: meshes or groups. */
   const warmed = new WeakMap();
+  /** The sky's reflection is taken again whenever the sun has moved on (every half minute or so). three.js makes a small background shader
+   *  for that each time, throws it away afterwards, and stops the game while the next one is built. A twin of it that stays in the sky
+   *  scene, far too small to see, keeps that shader alive for good. */
+  F.steadyEnv = function () {
+    const E = RJ.world.envScene; if (!E || F.envTwin) return; const m = (F.envTwin = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ name: "PMREM.Background", side: THREE.BackSide, depthWrite: false, depthTest: false })));
+    m.scale.setScalar(1e-5); m.position.set(0, 5, 0); m.frustumCulled = false; m.name = "env-twin"; E.add(m);
+  };
   F.warm = async function (what) {
     const r = RJ.renderer, L = [], tex = new Set(), W = RJ.world; if (!r || !r.compileAsync || !RJ.camera || !W || !W.scene) return;
     for (const o of [].concat(what)) if (o) o.traverse((m) => { if (!(m.isMesh || m.isPoints || m.isLine || m.isSprite) || !m.material) return; const g = m.geometry, k = (m.isInstancedMesh ? 1 : 0) + (m.instanceColor ? 2 : 0) + (g && g.attributes.color ? 4 * g.attributes.color.itemSize : 0) + (m.isSkinnedMesh ? 32 : 0); let nu = false;

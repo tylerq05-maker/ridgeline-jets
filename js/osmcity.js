@@ -229,6 +229,9 @@
   const MASON = [0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0]; OSM.MASON = MASON;
   const WOOD = [[0.42, 0.31, 0.21], [0.5, 0.44, 0.37], [0.36, 0.27, 0.19], [0.55, 0.5, 0.45]];
 
+  /** Now and then one city is asked whether it is far enough away to sleep (its own update may already have stopped). */
+  let dz = 0; function doze(cam) { for (const id in OSM.cities) { const C = OSM.cities[id]; if (C.skyJob && C.reach && C.reach(cam) > 32000) { C.skyJob(); break; } } if ((++dz & 63) !== 0) return; const L = Object.values(OSM.cities), C = L[(dz >> 6) % L.length]; if (C && !C.asleep && C.reach && C.reach(cam) > 32000) C.sleep(); }
+
   /* ======================= a city ======================= */
   /**
    * opts: { toWorld(e, n) → [x, z], toLocal(x, z) → [e, n], ground(x, z) → y, drop(b) → true to leave a building out
@@ -547,8 +550,24 @@
     // metres from the camera: massing, far massing, far roads, close-up cells
     const RANGE = { low: [1500, 6000, 5000, 0], medium: [2300, 9000, 9000, 320], high: [3200, 12000, 12000, 450], ultra: [4000, 15000, 15000, 450] };
     C.update = function (cam) {
-      const tU = performance.now();
+      const tU = performance.now(); doze(cam);
+      if (C.asleep) { if (reach(cam) > 26000) return; C.asleep = false; }
       try { update(cam); } finally { const dt = performance.now() - tU; C.stats.lastMs = dt; if (dt > (C.stats.maxUpdateMs || 0)) C.stats.maxUpdateMs = dt; C.stats.updates = (C.stats.updates || 0) + 1; C.stats.sumMs = (C.stats.sumMs || 0) + dt; }
+    };
+    /** Metres from the camera to the edge of the street map. */
+    let mid = null;
+    const reach = (C.reach = (cam) => {
+      if (!mid) { let a = 1e12, b = -1e12, c = 1e12, d = -1e12; for (const B of C.blocks.values()) { a = Math.min(a, B.x); b = Math.max(b, B.x); c = Math.min(c, B.z); d = Math.max(d, B.z); } mid = { x: (a + b) / 2, z: (c + d) / 2, w: (b - a) / 2 + 700, h: (d - c) / 2 + 700 }; }
+      return Math.hypot(Math.max(0, Math.abs(cam.position.x - mid.x) - mid.w), Math.max(0, Math.abs(cam.position.z - mid.z) - mid.h));
+    });
+    /** Far away for good: give everything back, geometry and decoded tiles (up to 1.2 million small objects a city, which
+     *  made the browser's own clean-up stop the game for seconds after a long flight). It is laid out again on the way back. */
+    C.sleep = function () {
+      if (C.asleep || C.skyJob) return false; if (C.job) { C.job.gen.return(); C.job = null; }
+      for (const B of C.blocks.values()) { dropMid(B); dropFar(B); dropRoads(B); B.lod = 3; } for (const c of C.cells.values()) dropCell(c);
+      if (RJ.cityLife && RJ.cityLife.rest) RJ.cityLife.rest(C);
+      C.near = null; C.waiting = null; C.decks.length = 0; for (const k of ["tiles", "cells", "hash", "rhash", "nodes", "segCells"]) if (C[k]) C[k].clear();
+      return (C.asleep = true);
     };
     /** Which trees of a tile to draw: one lump each from far off, whole crowns near by . */
     const crowns = (t, cp, q) => { const g = t.geometry, k = g.userData.mark || 0, dx = Math.max(0, Math.abs(t.position.x - cp.x) - 250), dz = Math.max(0, Math.abs(t.position.z - cp.z) - 250), near = !k || Math.hypot(dx, dz, cp.y - t.geometry.boundingSphere.center.y) < (q === "low" ? 160 : q === "medium" ? 260 : 700) * (g.userData.near ? 1.12 : 1); if (near !== g.userData.near) { g.userData.near = near; if (near) g.setDrawRange(k, Infinity); else g.setDrawRange(0, k); } };
@@ -599,8 +618,8 @@
         const t0 = performance.now();
         while (k < keys.length && performance.now() - t0 < 1.2) {
           // decode a slice at a time: a whole tile at once can take tens of milliseconds
-          if (!C.tiles.has(keys[k])) { if (!dg) dg = decodeGen(keys[k]); if (!dg.next().done) continue; dg = null; }
-          const T = C.tiles.get(keys[k++]);
+          if (!C.tiles.has(keys[k])) { if (!dg) dg = decodeGen(keys[k]); if (!dg.next().done) continue; }
+          dg = null; const T = C.tiles.get(keys[k++]); // (someone else may have decoded it meanwhile)
           for (const b of T.B) {
             if (b.h < 40) continue;
             let P = simplify(b.P, 6); if (P.length > 12) P = simplify(P, 14);
