@@ -319,6 +319,40 @@
     BH.hazards.push(h);
     return h;
   }
+  /* Replay (js/replay.js): the beast as it really stood, 20 times a second: where it was, every bone, and the loose pieces that
+   * follow it (tails, rods, torn-off parts, its double). Nothing is re-simulated; the live fight stays frozen meanwhile. */
+  const loose = (b) => [...b.tailFx.map((t) => t.g), ...b.extras.map((e) => e.g), ...(b.twins || []).map((t) => t.root)].filter(Boolean);
+  const boneList = (b) => b._bl || (b._bl = Object.values(b.I.bones).filter((o) => o && o.quaternion));
+  function put10(o, d, i) { const p = o.position, q = o.quaternion, s = o.scale; d[i] = p.x; d[i + 1] = p.y; d[i + 2] = p.z; d[i + 3] = q.x; d[i + 4] = q.y; d[i + 5] = q.z; d[i + 6] = q.w; d[i + 7] = s.x; d[i + 8] = s.y; d[i + 9] = s.z; }
+  BH.snap = function () {
+    if (!BH.list.length) return null;
+    return BH.list.map((b) => {
+      const B = boneList(b), X = loose(b), d = new Float32Array(10 + B.length * 7), x = new Float32Array(X.length * 10);
+      put10(b.root, d, 0); B.forEach((o, k) => { const i = 10 + k * 7, p = o.position, q = o.quaternion; d[i] = p.x; d[i + 1] = p.y; d[i + 2] = p.z; d[i + 3] = q.x; d[i + 4] = q.y; d[i + 5] = q.z; d[i + 6] = q.w; });
+      X.forEach((o, k) => put10(o, x, k * 10));
+      return { b, d, X, x, on: b.root.visible, xo: X.map((o) => o.visible) };
+    });
+  };
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), mix1 = (a, b, k) => a + (b - a) * k;
+  function lay(o, A, B, i, k, sc) {
+    o.position.set(mix1(A[i], B[i], k), mix1(A[i + 1], B[i + 1], k), mix1(A[i + 2], B[i + 2], k));
+    qa.set(A[i + 3], A[i + 4], A[i + 5], A[i + 6]); qb.set(B[i + 3], B[i + 4], B[i + 5], B[i + 6]); o.quaternion.copy(qa.slerp(qb, k));
+    if (sc) o.scale.set(mix1(A[i + 7], B[i + 7], k), mix1(A[i + 8], B[i + 8], k), mix1(A[i + 9], B[i + 9], k));
+  }
+  /** Stand every beast as it was between two snapshots (k 0..1). What was not there yet is hidden. */
+  BH.pose = function (s0, s1, k) {
+    for (const b of BH.list) {
+      const e = (s0 || []).find((q) => q.b === b), n = (s1 || []).find((q) => q.b === b) || e;
+      if (!e) { b.root.visible = false; for (const o of loose(b)) o.visible = false; continue; }
+      b.root.visible = e.on; lay(b.root, e.d, n.d, 0, k, true);
+      boneList(b).forEach((o, j) => lay(o, e.d, n.d, 10 + j * 7, k));
+      for (const o of loose(b)) { const j = e.X.indexOf(o), m = n.X.indexOf(o); o.visible = j >= 0 && e.xo[j]; if (j >= 0) { if (m === j) lay(o, e.x, n.x, j * 10, k, true); else lay(o, e.x, e.x, j * 10, 0, true); } }
+      b.root.updateMatrixWorld(true);
+    }
+  };
+  /** Meshes of attacks in flight and glows that have no recorded place: out of sight during a replay. */
+  BH.unposed = () => [...BH.hazards.flatMap((h) => [h.mesh, h.bolt]), ...BH.list.flatMap((b) => [...Object.values(b.fx || {}), b.coreGlow])].filter((o) => o && o.isObject3D);
+
   function killHazard(i) { const h = BH.hazards[i]; if (h.mesh) { RJ.scene.remove(h.mesh); } if (h.bolt) RJ.scene.remove(h.bolt); BH.hazards.splice(i, 1); }
   function hurt(pl, dmg, by, why) {
     if (!pl || !pl.alive || dmg <= 0 || BH.safe) return;

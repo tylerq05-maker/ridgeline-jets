@@ -21,6 +21,8 @@
   function findSite() {
     if (site) return site;
     const W = RJ.world, gen = W.gen, avoid = [];
+    // where it has always stood. Its own site (below) levels the sea floor under it; the search is only for a changed map
+    if (gen.height(18912, 1158) < -8) return (site = V.site = { x: 18912.09620835717, z: 1158.3028847183423 });
     if (gen.nyc) avoid.push([gen.nyc.cx, gen.nyc.cz, 40000]);
     if (gen.sfZone) avoid.push([gen.sfZone.x, gen.sfZone.z, 35000]);
     if (RJ.cities) for (const k in RJ.cities.sites) { const s = RJ.cities.sites[k]; avoid.push([s.x, s.z, 30000]); }

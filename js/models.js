@@ -908,6 +908,6 @@
   Mo.register("f16", { url: SF + "f16.glb", rotY: 0, surf: { flap: false }, credit: "F16-C Falcon by Carlos.Maciel (CC BY 4.0)" });
   Mo.register("a10", { url: SF + "a10.glb", rotY: Math.PI, hideProc: ["metal"], surf: { elev: true }, credit: "A10 Thunderbolt II by blarg (CC BY 4.0)" });
   Mo.register("f14", { url: SF + "f14.glb", rotY: Math.PI, engineSearch: 1.7, surf: { ail: false, sweep: { x: 0.37, rad: 0.82 } }, credit: "F-14 TOMCAT by Ryan.Qin (CC BY 4.0)" });
-  Mo.register("a380", { url: SF + "a380.glb", rotY: Math.PI, hideProc: ["metal"], credit: "Airbus A380 - 841 Lufthansa 100th Year by Nobilis 2 (CC BY 4.0)" });
+  Mo.register("a380", { url: SF + "a380.glb", rotY: Math.PI, hideProc: ["metal"], credit: "Airbus A380 model by Nobilis 2 (CC BY 4.0), repainted for Jet City Air" });
   Mo.register("f35a", { url: SF + "f35a.glb", rotY: Math.PI / 2, hide: /landingOn|spw\d|refuel/i, credit: "F-35 Lightning II by CloudHub (CC BY 4.0)" });
 })(window.RJ);

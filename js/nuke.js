@@ -74,7 +74,6 @@
     const camD = cam ? cam.position.distanceTo(p) : 1e9;
     const e = { p: p.clone(), g: V3(p.x, gnd, p.z), t: 0, owner, hit: new Set(), boomed: false, fires: 0, camHit: false };
     if (camD < 60000) flash();
-    e.light = new THREE.PointLight(0xfff2dc, 40, 60000, 1.2); e.light.position.copy(p); RJ.scene.add(e.light);
     e.ball = blob(sphere, { uAmp: 0.06, uFreq: 3, uGlow: 2.2, uCol: 0xfff0d0, uHot: 0xffd27a });
     e.dome = blob(half, { uAmp: 0.02, uFreq: 1.4, uGlow: 0, uCol: 0xf4f6f8, uOpacity: 0.0 });
     e.ring = blob(capGeo, { uAmp: 0.25, uFreq: 1.6, uGlow: 0, uCol: 0x9a8a74, uOpacity: 0.0 });
@@ -89,7 +88,21 @@
     return e;
   };
 
+  /* The blast's light. It has no lamp of its own, because adding a lamp makes every lit shader in the game build again (a freeze
+   * just as the bomb goes off): it borrows the explosions' lamp (fx.js, always in the scene) for the newest blast. FX.lightHeld
+   * keeps the volcano (realms.js) from taking it at the same time. After the first seconds ordinary explosions may have it back. */
+  let lent = false;
+  function giveBack() { const L = RJ.fx && RJ.fx.light; if (!lent || !L) return; lent = false; RJ.fx.lightHeld = false; L.distance = 700; L.decay = 2; if (!(RJ.fx.lightLevel > 0)) L.intensity = 0; }
+  function blastLight(e, t, cool) {
+    const FX = RJ.fx, L = FX && FX.light; if (!L) return;
+    if (t < 6) FX.lightLevel = 0;
+    if (t > 22 || FX.lightLevel > 0) return giveBack();
+    lent = FX.lightHeld = true; L.distance = 60000; L.decay = 1.2; L.position.copy(e.ball.position);
+    L.intensity = 40 * Math.exp(-t * 2.2) + 3 * Math.exp(-t * 0.25) * (1 - cool * 0.7); L.color.setRGB(1, 0.9 - cool * 0.45, 0.8 - cool * 0.65);
+  }
+
   N.update = function (dt) {
+    if (lent && !N.list.length) giveBack();
     for (let i = N.list.length - 1; i >= 0; i--) {
       const e = N.list[i]; e.t += dt; const t = e.t, H = e.p.y - e.g.y;
       // fireball: ~100 m radius within a second, cooling white → yellow → orange → dull red, rising and fading into the cap
@@ -97,8 +110,7 @@
       e.ball.position.set(e.p.x, e.p.y + rise * 0.9, e.p.z); e.ball.scale.setScalar(fr);
       const bU = e.ball.material.uniforms, cool = Math.min(t / 9, 1);
       bU.uGlow.value = 2.2 * (1 - cool * 0.85); bU.uCol.value.setRGB(1, 0.95 - cool * 0.55, 0.82 - cool * 0.7); bU.uOpacity.value = 1 - RJ.smooth(9, 22, t); bU.uT.value = t;
-      e.light.intensity = 40 * Math.exp(-t * 2.2) + 3 * Math.exp(-t * 0.25) * (1 - cool * 0.7); e.light.color.setRGB(1, 0.9 - cool * 0.45, 0.8 - cool * 0.65);
-      e.light.position.copy(e.ball.position);
+      if (i === N.list.length - 1) blastLight(e, t, cool);
       // the shock front: a condensation dome, then the ground dust ring rolling outwards
       const R = Math.min(t * C0 * (1 + 1.6 * Math.exp(-t * 1.5)), SHOCK_MAX);
       e.dome.position.copy(e.g); e.dome.scale.set(R, R * 0.75, R);
@@ -140,7 +152,7 @@
       }
       if (t > 300) {
         for (const k of ["ball", "dome", "ring", "stem", "cap", "top", "scorch"]) { RJ.scene.remove(e[k]); e[k].material.dispose(); }
-        RJ.scene.remove(e.light); N.list.splice(i, 1);
+        N.list.splice(i, 1);
       }
     }
   };

@@ -1600,13 +1600,24 @@
   }
 
   /* ======================= BOOT ======================= */
+  /** No 3D graphics in this browser: say so, and how to turn them on. */
+  function noWebGL() {
+    const el = $("load-text"), bar = document.querySelector("#scr-loading .loadbar"); if (bar) bar.hidden = true;
+    el.innerHTML = "<b>This browser has 3D graphics (WebGL) turned off, so the game can't start yet. This usually fixes it:</b>" +
+      ["Close the browser completely, open it again and reload this page.", "Use an up-to-date Chrome or Edge.",
+        "In the browser's settings, search for <b>graphics acceleration</b>, turn it on and restart the browser.",
+        "Still nothing? Update the computer (Windows Update also brings graphics drivers), then restart it."].map((t, i) => `<span style="display:block;margin-top:8px">${i + 1}. ${t}</span>`).join("") +
+      '<span style="display:block;margin-top:12px">To check it, open <b>get.webgl.org</b>: a spinning cube means it works.</span>';
+    el.style.cssText = "text-align:left;line-height:1.45;padding:14px 18px;border-radius:6px;background:rgba(10,8,20,.72)";
+  }
+
   async function boot() {
     if (typeof THREE === "undefined") { $("load-text").textContent = "The 3D engine didn't load. Check your connection and reload."; return; }
     const canvas = $("gl");
     try {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
       if (THREE.LinearSRGBColorSpace) renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // r128 output (three-boot.js keeps r128's look)
-    } catch (e) { $("load-text").textContent = "WebGL isn't available in this browser, so the game can't run here."; return; }
+    } catch (e) { noWebGL(); return; }
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // the graphics driver can drop the WebGL context (out of GPU memory, a driver reset, sleep): keep the game alive,
     // let three.js rebuild on restore, and offer a reload if the browser never gives the context back

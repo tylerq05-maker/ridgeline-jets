@@ -39,7 +39,7 @@
     });
     const ms = RJ.combat.missiles.map((m) => [m._rid || (m._rid = ++R.rid), m.pos.x, m.pos.y, m.pos.z, m.t < m.burn ? 1 : 0]);
     const fl = RJ.combat.flares.length ? RJ.combat.flares.filter((f) => !f.chaff).map((f) => [f.p.x, f.p.y, f.p.z]) : null;
-    R.frames.push({ t: R.t, ids, data, ms, fl, idx: null });
+    R.frames.push({ t: R.t, ids, data, ms, fl, idx: null, bs: RJ.beasts && RJ.beasts.list.length ? RJ.beasts.snap() : null });
     while (R.frames.length && R.t - R.frames[0].t > R.maxT) R.frames.shift();
     while (R.events.length && R.t - R.events[0].t > R.maxT + 1) R.events.shift();
   };
@@ -113,6 +113,7 @@
 
   R.start = function (from) {
     if (P.on || !R.available()) { if (!R.available()) RJ.ui.flash("NOTHING TO REPLAY YET", "Fly for a few seconds first", 1.4); return false; }
+    if (RJ.bossfx && RJ.bossfx.active && RJ.bossfx.active()) { RJ.ui.flash("NOT DURING A SCENE", "Replays work again as soon as you fly", 1.4); return false; }
     const v = view();
     P.on = true; P.from = from || "playing";
     P.t0 = R.frames[0].t; P.t1 = R.frames[R.frames.length - 1].t; P.rt = P.t0; P.prevRt = P.t0;
@@ -123,7 +124,9 @@
     if (RJ.combat.crowdMesh) RJ.combat.crowdMesh.visible = false;
     for (const m of RJ.combat.missiles) { P.hidden.push([m.mesh, m.mesh.visible]); m.mesh.visible = false; }
     RJ.fx.clear(); RJ.sonic.reset();
-    for (const [uid, meta] of R.meta) P.pups.set(uid, makePuppet(meta));
+    for (const [uid, meta] of R.meta) if (RJ.AIRCRAFT[meta.id]) P.pups.set(uid, makePuppet(meta)); // a beast's weak points are targets too, but no aircraft
+    P.beast = RJ.beasts && RJ.beasts.list.length ? RJ.beasts.snap() : null; // the live fight, to go back to
+    if (P.beast) for (const o of RJ.beasts.unposed()) { P.hidden.push([o, o.visible]); o.visible = false; }
     P.focusUid = [...R.meta.entries()].find(([, m]) => m.isPlayer)?.[0] ?? [...R.meta.keys()][0];
     // two-jet spectator fights (Combat Simulator): the duel's jets by csId, starting on the one being watched
     P.duel = [1, 2].map((id) => [...R.meta.entries()].find(([, m]) => m.csId === id)?.[0]).filter((u) => u != null);
@@ -151,6 +154,7 @@
     for (const m of P.mpups.values()) RJ.scene.remove(m);
     P.mpups.clear();
     for (const [mesh, vis] of P.hidden) mesh.visible = vis;
+    if (P.beast) { RJ.beasts.pose(P.beast, P.beast, 0); P.beast = null; }
     RJ.fx.clear(); RJ.sonic.reset();
     v.camera.fov = P.saveFov; v.camera.updateProjectionMatrix();
     const pl = RJ.game.mode && RJ.game.mode.player;
@@ -312,6 +316,7 @@
     // missiles
     const F = R.frames, fi = findFrame(P.rt), f0 = F[fi], f1 = F[Math.min(fi + 1, F.length - 1)];
     const k = f1.t > f0.t ? RJ.clamp((P.rt - f0.t) / (f1.t - f0.t), 0, 1) : 0;
+    if (P.beast) RJ.beasts.pose(f0.bs, f1.bs, k);
     const seen = new Set();
     for (const m of f0.ms) {
       const n = f1.ms.find((x) => x[0] === m[0]) || m;
@@ -375,7 +380,7 @@
     $("rpl-play").textContent = P.paused ? "Play" : "Pause";
     $("rpl-speed").innerHTML = SPEEDS.map((s) => `<button class="chip" data-speed="${s}" aria-pressed="${P.speed === s}">${s}×</button>`).join("");
     $("rpl-shots").innerHTML = SHOTS.map(([id, n]) => `<button class="chip" data-shot="${id}" aria-pressed="${P.shot === id}">${n}</button>`).join("");
-    $("rpl-target").hidden = R.meta.size < 2;
+    $("rpl-target").hidden = P.pups.size < 2;
     $("rpl-target").textContent = P.duel ? "Other jet" : "Next aircraft";
     const hint = document.querySelector("#replay-ui .rpl-keys");
     if (hint) {

@@ -184,8 +184,11 @@
     S.dark = { x: Z.ashland.x, z: Z.ashland.z, h: gen.height(Z.ashland.x, Z.ashland.z) };
     sites.push({ type: "flat", kind: "dark", x: S.dark.x, z: S.dark.z, r: 640, fall: 600, elev: S.dark.h });
     S.city = { x: Z.city.x, z: Z.city.z };
-    // Kelpwick Deep: open water 25–60 km out, away from the carrier, deep enough to dive into
-    let bb = null;
+    // Kelpwick Deep: open sea about 50 km east of home, 130 m deep, more than 20 km from every other place. If the map ever
+    // changes there: the nearest open water 25–60 km out, away from the carrier, deep enough to dive into
+    let bb = { x: 47500, z: 15000 };
+    if (gen.height(bb.x, bb.z) > -60) bb = null;
+    for (let j = 0; j < 16 && bb; j++) { const b = (j / 16) * TAU; if (gen.height(bb.x + Math.cos(b) * 4500, bb.z + Math.sin(b) * 4500) > -10) bb = null; }
     for (let r = 26000; r <= 62000 && !bb; r += 3000) for (let k = 0; k < 32 && !bb; k++) {
       const a = (k / 32) * TAU, x = home.x + Math.cos(a) * r, z = home.z + Math.sin(a) * r;
       if (P.carrier && Math.hypot(x - P.carrier.x, z - P.carrier.z) < 12000) continue;
@@ -312,9 +315,9 @@
     // the red light over the crater: no lamp of its own, because a lamp that comes and goes with the distance makes every lit
     // shader in the game build again. It borrows the explosions' lamp (fx.js, always in the scene) while nothing explodes.
     const FX = RJ.fx; let lent = false;
-    const glow = (d) => { const L = FX.light; if (!L) return; const on = d < 40000 && !(FX.lightLevel > 0);
+    const glow = (d) => { const L = FX.light; if (!L) return; const on = d < 40000 && !(FX.lightLevel > 0) && !FX.lightHeld;
       if (on) { L.position.set(Z.x, top + 300, Z.z); L.color.setHex(0xff5a1a); L.distance = 6000; L.decay = 1.6; L.intensity = 3 + Math.sin(performance.now() * 0.002) * 0.8; }
-      else if (lent) { L.distance = 700; L.decay = 2; if (!(FX.lightLevel > 0)) L.intensity = 0; } lent = on; };
+      else if (lent && !FX.lightHeld) { L.distance = 700; L.decay = 2; if (!(FX.lightLevel > 0)) L.intensity = 0; } lent = on; };
     const lm = { group: grp, cx: Z.x, cz: Z.z, s: Z, marker: V3(Z.x, top + 500, Z.z), t: 0 };
     lm.update = (dt, cam) => {
       const d = cull(lm, cam, 40000);

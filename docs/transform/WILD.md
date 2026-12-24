@@ -67,3 +67,9 @@ After the closing pass the arch, Everest and Millrace were flown old against new
 ## Known and older
 - Ironwood runway 18: the test autopilot crashes on approach; same before this work.
 - Upside-down trees above Kelpwick: solved. The Ninja Village stands 5.9 km from Kelpwick and its hills (up to 2.5 km high) reach over the undersea town, so they were seen from below. The village is now hidden while the camera is under its land or under water. The overlap itself is still there: seen from higher up, village hills stand where Kelpwick's sea should be. One of the two places would have to move to end that.
+
+## Afterwards
+- Kelpwick Deep moved to open sea at (47500, 15000), 32 km from the ninja village, whose hills used to reach over it. The village's
+  own spot is now fixed in js/village.js: its search only succeeded because Kelpwick had deepened that sea. No other place moved.
+- The nuclear blast borrows the explosions' lamp (FX.light, held with FX.lightHeld) instead of adding one: 1 new shader instead of 30.
+- Replays work in Beast Hunt: js/beasts.js records the beast's bones with each sample (BH.snap / BH.pose). Not during a cutscene.
