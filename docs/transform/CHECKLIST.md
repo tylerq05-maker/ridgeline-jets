@@ -67,8 +67,8 @@ Notes on the four locations:
 | Stormspire Pinnacle | [ ] | [ ] | [ ] | [ ] | [ ] |
 | Sunring Fortress | [ ] | [ ] | [ ] | [ ] | [ ] |
 | Tidewatch Sea Keep | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Sky Monastery | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Cliffside Monastery | [ ] | [ ] | [ ] | [ ] | [ ] |
+| Sky Monastery (js/monastery.js, js/loc-monasteries.js; docs/transform/monasteries) | [x] | [x] | [x] | [x] | [x] |
+| Cliffside Monastery (js/loc-monasteries.js; docs/transform/monasteries) | [x] | [x] | [x] | [x] | [x] |
 
 ## Wave 5: far realms and wild places
 Details, timings and open points: docs/transform/WILD.md
