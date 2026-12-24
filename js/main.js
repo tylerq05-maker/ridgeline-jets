@@ -548,20 +548,26 @@
     const set = HV.set = Hs.build(id, HV.size);
     HV.scene.background = new THREE.Color(set.bg);
     HV.scene.fog = new THREE.Fog(set.fog[0], set.fog[1], set.fog[2]);
-    HV.hemi.color.set(set.hemi[0]); HV.hemi.groundColor.set(set.hemi[1]); HV.hemi.intensity = set.hemi[2];
+    HV.cam.fov = set.fov || 32; HV.hero();
+    HV.hemi.color.set(set.hemi[0]); HV.hemi.groundColor.set(set.hemi[1]); if (set.studio) set.hemi[2] *= 0.75; HV.hemi.intensity = set.hemi[2]; /* the reflection studio already lights the shaded side */
     HV.key.color.set(set.key[0]); HV.key.intensity = set.key[1]; HV.key.position.set(...set.key[2]);
     HV.rim.color.set(set.rim[0]); HV.rim.intensity = set.rim[1]; HV.rim.position.set(...set.rim[2]);
     try { // reflections: a small, bounded studio built from the hangar's colours (rendering the room itself could overflow to NaN on some GPUs and black out the whole view)
-      const tmp = new THREE.Scene(), bg = new THREE.Color(set.bg), sk = new THREE.Color(set.hemi[0]).multiplyScalar(Math.min(1.4, set.hemi[2] * 1.3)), gd = new THREE.Color(set.hemi[1]).multiplyScalar(0.6);
+      const tmp = new THREE.Scene(), bg = new THREE.Color(set.bg), sk = set.envSky ? new THREE.Color(set.envSky) : new THREE.Color(set.hemi[0]).multiplyScalar(Math.min(1.4, set.hemi[2] * 1.3)), gd = set.envGnd ? new THREE.Color(set.envGnd) : new THREE.Color(set.hemi[1]).multiplyScalar(0.6); if (set.envHor) bg.set(set.envHor);
       const geo = new THREE.SphereGeometry(50, 32, 16), pos = geo.attributes.position, cols = [], c = new THREE.Color();
       for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 50; if (y > 0) c.copy(bg).lerp(sk, Math.min(1, y * 1.6)); else c.copy(bg).lerp(gd, Math.min(1, -y * 2)); cols.push(c.r, c.g, c.b); }
       geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
       tmp.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true, fog: false, toneMapped: false })));
       const panel = (col, k, p, w) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.5), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(Math.min(2.5, k)), side: THREE.DoubleSide, fog: false, toneMapped: false })); m.position.set(...p).normalize().multiplyScalar(42); m.lookAt(0, 0, 0); tmp.add(m); };
-      panel(set.key[0], set.key[1] * 1.2, set.key[2], 30); panel(set.rim[0], set.rim[1] * 1.5, set.rim[2], 18);
+      if (set.studio) { // softboxes placed for this hangar: [colour, strength, turn, height angle, width, length]
+        for (const [c2, k, az, el, w, l] of set.studio) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ color: new THREE.Color(c2).multiplyScalar(Math.min(3, k)), side: THREE.DoubleSide, fog: false, toneMapped: false })); m.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(42); m.lookAt(0, 0, 0); tmp.add(m); }
+        // a long light strip down each side and a pale floor line: metals get something to mirror, dark jets keep an outline all the way round
+        const soft = new THREE.Color(set.key[0]).lerp(new THREE.Color(0xffffff), 0.5), strip = (az, el, w, l, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ color: soft.clone().multiplyScalar(k), side: THREE.DoubleSide, fog: false, toneMapped: false })); m.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(40); m.lookAt(0, 0, 0); tmp.add(m); }, fl = set.fill == null ? 1 : set.fill;
+        if (fl) { strip(Math.PI / 2, 0.42, 72, 9, 2.6 * fl); strip(-Math.PI / 2, 0.42, 72, 9, 2.6 * fl); strip(Math.PI / 2, -0.16, 64, 5, 0.8 * fl); strip(-Math.PI / 2, -0.16, 64, 5, 0.8 * fl); strip(Math.PI, 0.3, 26, 7, 1.8 * fl); }
+      } else { panel(set.key[0], set.key[1] * 1.2, set.key[2], 30); panel(set.rim[0], set.rim[1] * 1.5, set.rim[2], 18); }
       const pm = new THREE.PMREMGenerator(renderer);
-      if (HV.env) HV.env.dispose();
-      HV.env = pm.fromScene(tmp, 0.04, 0.1, 100).texture; HV.scene.environment = HV.env; pm.dispose();
+      if (HV.envRT) HV.envRT.dispose(); // the target, not only its texture: otherwise every change of hangar leaves one behind
+      HV.envRT = pm.fromScene(tmp, 0.04, 0.1, 100); HV.env = HV.envRT.texture; HV.scene.environment = HV.env; pm.dispose();
       tmp.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     } catch (e) { console.warn("hangar env", e); }
     HV.scene.add(set.g);
@@ -577,7 +583,37 @@
       return false;
     } catch (e) { return false; }
   };
+  /** the opening shot: each hangar has its own best angle; the slow turn starts after a moment */
+  HV.hero = function () { const v = (HV.set || {}).view, h = RJ.ui.hangar; if (!v || !h) return; h.yaw = v[0]; h.pitch = v[1]; h.dist = v[2] || 1; HV.hold = 4; };
+  /** polished floors: the jet's mirror image under a semi-transparent floor (skipped on phones / Low) */
+  HV.reflect = function () {
+    if (HV.mirror) { HV.scene.remove(HV.mirror); HV.mirror = null; }
+    HV.parts = 0; HV.model.traverse((o) => { if (o.isMesh && o.visible) HV.parts++; });
+    if (!(HV.set || {}).mirror || RJ.hangars.lite()) return;
+    HV.mirror = HV.model.clone(); HV.mirror.scale.y = -1; HV.mirror.position.y = -HV.model.position.y;
+    HV.mirror.traverse((o) => { o.castShadow = false; });
+    HV.scene.add(HV.mirror);
+  };
+  /** set the detailed model down on its wheels: some hang above the game's own legs, two bring their own wheels */
+  HV.seat = function () {
+    const g = HV.model, L = (g.userData.gear || {}).legs || [], d = g.userData.dims; if (!L.length || g.userData.rjSeat === HV.parts || (HV.set || {}).flying) return; g.userData.rjSeat = HV.parts;
+    const own = HV.id === "sr71" || HV.id === "b52", legs = L.map((l) => l.grp), body = new THREE.Box3(), top = new THREE.Box3(), bb = new THREE.Box3(), y0 = d.gearH;
+    g.position.y = 0; g.updateMatrixWorld(true);
+    (function walk(o, inLeg) { if (!o.visible) return; inLeg = inLeg || legs.includes(o); if (o.isMesh && !o.isInstancedMesh && !o.material.transparent) { bb.setFromObject(o, true); if (isFinite(bb.min.y)) (inLeg ? top : body).union(bb); } for (const c of o.children) walk(c, inLeg); })(g, false);
+    if (own && isFinite(body.min.y) && HV.parts !== HV.parts0) { for (const l of legs) l.visible = false; g.position.y = -body.min.y; }
+    else { const gap = body.min.y - top.max.y + 0.12; if (gap > 0.12 && gap < 2) { for (const l of legs) l.position.y += gap; g.position.y = y0 - gap; } else g.position.y = y0; }
+    g.updateMatrixWorld(true);
+  };
+  /** the detailed model arrives a moment after its stand-in: renew the mirror image and the contact shadow then */
+  HV.checkParts = function () {
+    let n = 0; HV.model.traverse((o) => { if (o.isMesh && o.visible) n++; }); if (n === HV.parts) return;
+    HV.parts = n; HV.seat();
+    if (HV.set && HV.set.flying && RJ.setGear) RJ.setGear(HV.model, 0);
+    HV.reflect(); HV.model.traverse((o) => { if (o.isMesh) o.receiveShadow = true; }); const d = HV.model.userData.dims;
+    if (HV.blobReal && !HV.set.flying) try { RJ.hangars.kitb.contact(HV.model, d.span * 1.35 + 3, d.len * 1.3 + 3, HV.blob); } catch (e) { console.warn("hangar contact shadow", e); }
+  };
   HV.setAircraft = function (id, fromHangar) {
+    if (!fromHangar && performance.now() - (HV.seen || 0) > 700) HV.hero();
     HV.endReveal();
     if (HV.model) { HV.scene.remove(HV.model); HV.model.traverse((o) => { if (o.geometry && o.geometry.type !== "ConeGeometry") o.geometry.dispose(); }); }
     if (HV.mirror) { HV.scene.remove(HV.mirror); HV.mirror = null; }
@@ -588,6 +624,7 @@
     if (RJ.lighting) RJ.lighting.untrack(HV.model.userData.materials); // the showroom keeps its own environment
     const d = HV.model.userData.dims;
     HV.size = Math.max(d.len, d.span);
+    { const b = (HV.model.userData.materials || {}).body, c = b && b.color; HV.scene.environmentIntensity = c && c.r + c.g + c.b < 0.12 ? 1.9 : 1; } // black jets: stronger reflections, so their shape still reads
     // a jet that needs a different size of room (or the first jet): build the room around it
     if (!fromHangar && RJ.hangars && (!HV.set || RJ.hangars.roomR(HV.size) !== HV.set.R)) HV.setHangar((HV.set && HV.set.id) || RJ.settings.hangar, true);
     const set = HV.set || {};
@@ -599,12 +636,7 @@
     sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix();
     const kd = HV.key.position.clone().normalize().multiplyScalar(half * 4); HV.key.position.copy(kd); HV.key.target.position.set(0, 0, 0);
     HV.scene.add(HV.model);
-    // polished floors: the jet's mirror image under a semi-transparent floor (skipped on phones / Low)
-    if (set.mirror && !RJ.hangars.lite()) {
-      HV.mirror = HV.model.clone(); HV.mirror.scale.y = -1; HV.mirror.position.y = -HV.model.position.y;
-      HV.mirror.traverse((o) => { o.castShadow = false; });
-      HV.scene.add(HV.mirror);
-    }
+    HV.reflect(); HV.parts0 = HV.parts;
     // soft contact shadow under the airframe so it sits on the floor even where the shadow map is coarse
     if (!HV.blob) {
       const c = document.createElement("canvas"); c.width = c.height = 128;
@@ -614,8 +646,9 @@
       HV.blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
       HV.blob.rotation.x = -Math.PI / 2; HV.blob.position.y = 0.05; HV.blob.renderOrder = 1;
     }
+    if (RJ.hangars.kitb && !set.flying) { try { RJ.hangars.kitb.contact(HV.model, d.span * 1.35 + 3, d.len * 1.3 + 3, HV.blob); HV.blobReal = true; } catch (e) { console.warn("hangar contact shadow", e); } }
     HV.scene.add(HV.blob); HV.blob.visible = !set.flying; if (set.onJet) set.onJet();
-    HV.blob.scale.set(d.span * 1.15, d.len * 1.1, 1);
+    if (!HV.blobReal) HV.blob.scale.set(d.span * 1.15, d.len * 1.1, 1); HV.blob.material.opacity = set.contact == null ? 1 : set.contact;
     if (RJ.hangars) RJ.hangars.jetInfo(id);
     HV.startReveal();
   };
@@ -668,7 +701,7 @@
       }
       case "doors": {
         if (set.revealFx) set.revealFx(k);
-        const zs = -(set.R || 40) * 1.25 - HV.size * 0.7, u = Math.min(1, Math.max(0, (k - 0.15) / 0.62));
+        const zs = (set.doorZ || -1) * ((set.R || 40) * 1.25 + HV.size * 0.7), u = Math.min(1, Math.max(0, (k - 0.15) / 0.62));
         m.position.z = zs * (1 - u * u * (3 - 2 * u));
         if (k > 0.97 && !rv.slam) { rv.slam = true; hsfx("blip", 60, 35, 0.6, 0.2, "square", 120); }
         break;
@@ -698,7 +731,7 @@
   HV.render = function (dt) {
     const h = RJ.ui.hangar, set = HV.set || {};
     HV.t += dt;
-    if (h.auto) h.yaw += dt * 0.22;
+    HV.seen = performance.now(); HV.hold = Math.max(0, (HV.hold || 0) - dt); if (h.auto) h.yaw += dt * 0.16 * (1 - Math.min(1, HV.hold));
     if (set.update) set.update(dt);
     if (RJ.hangars) { RJ.hangars.ambient(set.amb || null); RJ.hangars.tickAudio(dt); }
     if (HV.model) {
@@ -709,11 +742,13 @@
         HV._ut = moved && HV._ly != null ? 6 : Math.max(0, (HV._ut || 0) - dt); HV._ly = h.yaw; HV._lp = h.pitch; HV._ld = h.dist;
         HV.dir = set.drive(dt, HV.model, HV._ut > 0);
       } else if (set.flying) { HV.model.position.y = Math.sin(HV.t * 0.6) * 0.5; HV.model.rotation.z = Math.sin(HV.t * 0.37) * 0.07; HV.model.rotation.x = Math.sin(HV.t * 0.29) * 0.02; }
+      if (!HV.rv && HV.t > (HV.nextCheck || 0)) { HV.nextCheck = HV.t + 0.5; HV.checkParts(); }
       HV.applyReveal(dt);
     }
     if (set.hemi) {   // room lights: the reveal's light banks x the hangar's own events (alarms, storms, lightning)
       const lf = set.lfx || { k: 1, flash: 0, fog: 1 }, rk = HV.revealK == null ? 1 : HV.revealK;
       HV.hemi.intensity = set.hemi[2] * lf.k * rk + lf.flash * 0.6; HV.key.intensity = set.key[1] * lf.k * rk + lf.flash; HV.rim.intensity = set.rim[1] * rk;
+      if (set.bakeK) set.bakeK(lf.k * rk, lf.flash * 0.5);
       if (HV.scene.fog && set.fog) { HV.scene.fog.near = set.fog[1] * lf.fog; HV.scene.fog.far = set.fog[2] * lf.fog; }
     }
     // frame the jet inside the viewer panel (the camera renders the whole screen with a view offset, so the panel
@@ -723,7 +758,7 @@
     const fitV = (HV.size * 0.36) / Math.tan(fr * fh), fitH = (HV.size * 0.52) / Math.tan(Math.atan(Math.tan(fr) * HV.cam.aspect) * fw);
     let r = Math.max(fitV, fitH, HV.size * 0.9) * h.dist + 4;
     if (set.maxR) r = Math.min(r, set.maxR);
-    const target = set.flying && HV.model ? HV.model.position.clone() : V3(0, HV.model ? Math.max(1.5, HV.model.position.y * 0.8) : 3, 0);
+    const target = set.flying && HV.model ? HV.model.position.clone() : V3(0, (HV.model ? Math.max(1.5, HV.model.position.y * 0.8) : 3) + (set.lift || 0) * HV.size, 0);
     if (HV.model && !set.flying) HV.model.rotation.y = 0; if (HV.blob) HV.blob.rotation.z = 0;
     HV.cam.position.set(target.x + Math.sin(h.yaw) * Math.cos(h.pitch) * r, target.y + Math.sin(h.pitch) * r, target.z + Math.cos(h.yaw) * Math.cos(h.pitch) * r);
     if (set.ceil) HV.cam.position.y = Math.min(HV.cam.position.y, set.ceil * 0.88);
@@ -735,7 +770,7 @@
     HV.cam.updateProjectionMatrix();
     const P = RJ.post.fx;
     P.motion = 0; P.heat = []; P.shocks = []; P.flash = 0; P.sun = null; P.chroma = 0; // no sun shafts or lens flare in the showroom
-    P.dof = [r, Math.max(10, HV.size * 1.2), 0.6];
+    P.dof = [r, Math.max(10, HV.size * (set.dofK || 1.2)), set.dofK ? 0.45 : 0.6];
     const gr = Object.assign({ exposure: 1.05, sat: 1.04, contrast: 1.06, tint: [1, 1, 1], bloom: 0.45 }, set.grade || {});
     RJ.post.render(HV.scene, HV.cam, null, gr, dt);
   };
