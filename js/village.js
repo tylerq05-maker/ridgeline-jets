@@ -150,7 +150,7 @@
   }
   function townUpdate(cam, dt) {
     const st = K().step(); if (st !== step) { step = st; G().setStep(st); RJ.vwoods.setStep(st); RJ.vlife.setStep(st); RJ.vtown.dirty = true; }
-    const p = cam.position, D = Math.hypot(p.x - site.x, p.z - site.z), o = T.group; o.visible = D < 60000; if (!o.visible) return; if (RJ.state && RJ.state.paused) dt = 0;
+    const p = cam.position, D = Math.hypot(p.x - site.x, p.z - site.z), o = T.group; o.visible = D < 60000 && !RJ.world.underwater && !(D < 15000 && p.y < G().landH(p.x, p.z) - 12); if (!o.visible) return; // its hills reach over the undersea town: never seen from below if (RJ.state && RJ.state.paused) dt = 0;
     const W = RJ.world, k = K(), r = RJ.view && RJ.view.renderer; tt += dt; k.U.vTime.value = tt % 10800; light(); if (lost && r) { lost = false; G().bakeGround(r); }
     if (r && W.lightDir && D < 30000) { _d.copy(W.lightDir); RJ.vtown.shadow(r, _d, W.night ? 0.45 : 0.86); }
     RJ.vwoods.update(cam); RJ.vtown.update(cam); for (const n of later) if (RJ[n] && RJ[n].update) RJ[n].update(cam, dt, D);
