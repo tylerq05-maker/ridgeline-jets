@@ -451,7 +451,7 @@
       const a = k.rand(0, TAU), r = k.rand(470, 640), x = Math.sin(a) * r, z = Math.cos(a) * r;
       if (Math.abs(x) < 90 && z > 0) continue;
       k.use("plain", 0x4a3a2e); k.prism(x, z, T1 - 4, T1 + 26, 5, 3, { sides: 5, col: false });
-      k.use("plain", k.pick([0xf0b8cc, 0xe9a3bd, 0xf6cad8])); k.lathe(x, z, T1 + 18, [[20, 0], [36, 14], [30, 34], [0.01, 46]], { sides: 7, smooth: false, col: false });
+      k.use("plain", k.pick([0xf0b8cc, 0xe9a3bd, 0xf6cad8])); k.lathe(x, z, T1 + 26, [[8, 0], [19, 9], [17, 20], [0.01, 27]], { sides: 7, col: false }); if (!k.far) (GC.sakura = GC.sakura || {})[i] = [x, T1, z]; // js/loc-castlelands.js hangs real blossom round these
     }
     for (let z = 330; z < 700; z += 60) for (const s of [-1, 1]) k.fire(s * 80, T1 + 10, z, 6);
     k.birdFlock(0, 1500, KZ, 420, 22);

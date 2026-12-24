@@ -58,15 +58,15 @@ Notes on the four locations:
 ## Wave 4: castles and monasteries
 | Location | Look | Life | Event | Sound | Speed |
 |---|---|---|---|---|---|
-| Highkeep Castle | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Crane Peak Castle | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Emberspire Citadel | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Hearthvale Hold | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Ironmoat Bastion | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Silverspire Keep | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Stormspire Pinnacle | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Sunring Fortress | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Tidewatch Sea Keep | [ ] | [ ] | [ ] | [ ] | [ ] |
+| Highkeep Castle (js/loc-castlelands.js, js/loc-castles.js; docs/transform/castles) | [x] | [x] | [x] | [x] | [x] |
+| Crane Peak Castle | [x] | [x] | [x] | [x] | [x] |
+| Emberspire Citadel | [x] | [x] | [x] | [x] | [x] |
+| Hearthvale Hold | [x] | [x] | [x] | [x] | [x] |
+| Ironmoat Bastion | [x] | [x] | [x] | [x] | [x] |
+| Silverspire Keep | [x] | [x] | [x] | [x] | [x] |
+| Stormspire Pinnacle | [x] | [x] | [x] | [x] | [x] |
+| Sunring Fortress | [x] | [x] | [x] | [x] | [x] |
+| Tidewatch Sea Keep | [x] | [x] | [x] | [x] | [x] |
 | Sky Monastery (js/monastery.js, js/loc-monasteries.js; docs/transform/monasteries) | [x] | [x] | [x] | [x] | [x] |
 | Cliffside Monastery (js/loc-monasteries.js; docs/transform/monasteries) | [x] | [x] | [x] | [x] | [x] |
 

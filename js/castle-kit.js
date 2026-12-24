@@ -116,10 +116,12 @@
     "    totalEmissiveRadiance = vec3(2.4, 0.62, 0.1) * (0.25 + 1.3 * hot); }",
     "#elif defined(CK_WATER)",
     "  { float fall = 1.0 - abs(normalize(vCkN).y);",
-    "    vec2 fp = fall > 0.5 ? vec2((vCkP.x + vCkP.z) * 0.09, vCkP.y * 0.012 + ckTime * 3.2) : vCkP.xz * 0.035 + vec2(ckTime * 0.05, ckTime * 0.03);",
-    "    vec2 fq = fall > 0.5 ? vec2((vCkP.x - vCkP.z) * 0.03, vCkP.y * 0.03 + ckTime * 2.0) : vCkP.zx * 0.011 - vec2(ckTime * 0.02, 0.0);",
+    "    float across = dot(vCkP.xz, normalize(vec2(-vCkN.z, vCkN.x) + 1e-5)); // metres across a falling sheet",
+    "    vec2 fp = fall > 0.5 ? vec2(across * 0.17, vCkP.y * 0.009 + ckTime * 1.5) : vCkP.xz * 0.035 + vec2(ckTime * 0.05, ckTime * 0.03);",
+    "    vec2 fq = fall > 0.5 ? vec2(across * 0.055, vCkP.y * 0.022 + ckTime * 1.9) : vCkP.zx * 0.011 - vec2(ckTime * 0.02, 0.0);",
     "    float foam = smoothstep(0.45, 0.9, rjVN(fp) * 0.6 + rjVN(fq) * 0.5) * (0.25 + 0.75 * fall);",
-    "    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.95, 1.0), foam);",
+    "    if (fall > 0.5) { foam = smoothstep(0.3, 0.85, rjVN(fp) * 0.65 + rjVN(fq) * 0.4); diffuseColor.rgb *= vec3(0.3, 0.42, 0.5); }",
+    "    diffuseColor.rgb = mix(diffuseColor.rgb, fall > 0.5 ? vec3(0.62, 0.68, 0.72) : vec3(0.9, 0.95, 1.0), foam);",
     "    totalEmissiveRadiance += vec3(0.08) * foam * (1.0 - ckNight); }",
     "#elif defined(CK_ICE)",
     "  totalEmissiveRadiance += vec3(0.25, 0.65, 1.0) * ckNight * 0.35 * (0.6 + 0.4 * sin(vCkP.y * 0.02 + ckTime * 0.7));",
@@ -172,7 +174,7 @@
       lava: surf("lava", { roughness: 1, side: THREE.DoubleSide }),
       win: surf("win", { color: 0x1a1510, roughness: 0.5, emissive: 0xffa24c, emissiveIntensity: 0.05 }),
       flag: flagMaterial(),
-      fire: new THREE.MeshBasicMaterial({ color: 0x000000 }),
+      fire: new THREE.MeshBasicMaterial({ color: 0x000000, vertexColors: true }),
       bird: new THREE.MeshBasicMaterial({ color: 0x1c1b1d, side: THREE.DoubleSide }),
       beam: new THREE.MeshBasicMaterial({ color: 0xfff1c0, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })
     });
@@ -287,7 +289,7 @@
       const top = prof[prof.length - 1], bot = prof[0];
       if (o.cap !== false && top[0] > 0) { const pts = []; for (let kk = sides; kk > 0; kk--) pts.push(P(top[0], rot + (kk / sides) * TAU, top[1])); face(b, pts, c); }
       if (o.base && bot[0] > 0) { const pts = []; for (let kk = 0; kk < sides; kk++) pts.push(P(bot[0], rot + (kk / sides) * TAU, bot[1])); face(b, pts, c); }
-      if (o.col !== false && k.solid) k.prims.push({ t: "lathe", x: cx, z: cz, s: Math.max(sx, sz), y0, prof, float: k.float, bot: y0 + bot[1] });
+      if (o.col !== false && k.solid) k.prims.push({ t: "lathe", x: cx, z: cz, s: Math.max(sx, sz), sides: !k.float && sides <= 8 ? sides : 0, rot, sx, sz, y0, prof, float: k.float, bot: y0 + bot[1] });
     };
     /** Straight prism / frustum on an n-gon: tower drums, plinths, spires. */
     k.prism = (cx, cz, y0, y1, r0, r1, o = {}) => k.lathe(cx, cz, y0, [[r0, 0], [r1 == null ? r0 : r1, y1 - y0]], o);
@@ -519,7 +521,7 @@
       if (o.cap !== false && last[0] > 0) face(b, top.slice().reverse(), tc);
       const first = prof[0];
       if (o.base && first[0] > 0) face(b, ring[0].slice(), col(base, 0.06, drnd));
-      if (o.col !== false && k.solid) k.prims.push({ t: "lathe", x: cx, z: cz, s: Math.max(o.sx || 1, o.sz || 1) * (1 + jag * 0.5), y0, prof, float: k.float, bot: y0 + Math.min(...prof.map((q) => q[1])) });
+      if (o.col !== false && k.solid) k.prims.push({ t: "lathe", x: cx, z: cz, s: Math.max(o.sx || 1, o.sz || 1) * (1 + jag * (k.float ? 0.5 : 1)), edge: k.float ? null : ph, rot, sx: o.sx || 1, sz: o.sz || 1, y0, prof, float: k.float, bot: y0 + Math.min(...prof.map((q) => q[1])) });
     };
     /** Water or lava sheet: a strip of quads through points [[x, y, z], ...] (each pair = left/right edge). */
     k.strip = function (mat, rows, color) {
@@ -710,7 +712,15 @@
       return pos === n || neg === n ? p.top : -Infinity;
     }
     if (p.t === "lathe") {
-      const d = Math.max(0, Math.hypot(x - p.x, z - p.z) - pad) / p.s, P = p.prof;
+      let d = Math.max(0, Math.hypot(x - p.x, z - p.z) - pad) / p.s; const P = p.prof;
+      if (p.sides) { // few sides: measure to the flat faces that are seen, not to a circle through the corners
+        const u = (x - p.x) / p.sx, v = (z - p.z) / p.sz, w = TAU / p.sides, m = ((((Math.atan2(v, u) - p.rot) % w) + w) % w) - w / 2;
+        d = Math.max(0, Math.hypot(u, v) * Math.cos(m) - pad / p.s) / Math.cos(w / 2);
+      }
+      if (p.edge) { // rock: its own uneven outline
+        const u = (x - p.x) / p.sx, v = (z - p.z) / p.sz, n = p.edge.length, q = ((((Math.atan2(v, u) - p.rot) / TAU) * n) % n + n) % n, i = Math.floor(q) % n, t = q - Math.floor(q);
+        d = Math.max(0, Math.hypot(u, v) - pad) / (p.edge[i] + (p.edge[(i + 1) % n] - p.edge[i]) * t) * 0.99;
+      }
       let h = -Infinity;
       for (let i = 0; i < P.length - 1; i++) {
         const [ra, ya] = P[i], [rb, yb] = P[i + 1];
@@ -747,7 +757,16 @@
     g.setIndex(idx); g.computeBoundingSphere();
     return (_win = g);
   };
-  K.fireGeo = () => _fire || (_fire = new THREE.SphereGeometry(1, 6, 4));
+  /** Fire bowl on a short foot with a pointed flame: the bowl stays dark (its vertex colours are near black), the flame takes the shared flickering colour. */
+  K.fireGeo = () => {
+    if (_fire) return _fire;
+    const p = [], c = [], N = 7, ring = (r0, y0, r1, y1, c0, c1, tw) => { for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2, b = ((i + 1) / N) * Math.PI * 2, t = tw || 0, A = [Math.sin(a) * r0, y0, Math.cos(a) * r0], B = [Math.sin(b) * r0, y0, Math.cos(b) * r0], C = [Math.sin(b + t) * r1, y1, Math.cos(b + t) * r1], D = [Math.sin(a + t) * r1, y1, Math.cos(a + t) * r1]; p.push(...A, ...B, ...C, ...A, ...C, ...D); c.push(...c0, ...c0, ...c1, ...c0, ...c1, ...c1); } };
+    const I = [0.035, 0.045, 0.09], G = [0.06, 0.07, 0.12];
+    ring(0.5, -1.0, 0.16, -0.75, I, I); ring(0.16, -0.75, 0.2, -0.3, I, I); ring(0.2, -0.3, 0.78, 0.05, I, G); ring(0.78, 0.05, 0.5, 0.0, G, G);
+    ring(0.52, 0.0, 0.6, 0.28, [1, 0.8, 0.5], [1, 0.85, 0.6], 0.2); ring(0.6, 0.28, 0.3, 0.72, [1, 0.85, 0.6], [0.85, 0.5, 0.3], 0.4); ring(0.3, 0.72, 0.01, 1.25, [0.85, 0.5, 0.3], [0.5, 0.2, 0.1], 0.6);
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); g.computeBoundingSphere();
+    return (_fire = g);
+  };
   K.birdGeo = () => {
     if (_bird) return _bird;
     const g = new THREE.BufferGeometry();
@@ -760,11 +779,11 @@
   K.tick = function (dt) {
     const M = K.mats; if (!M) return;
     K.timeU.value += dt;
-    const W = RJ.world, night = 1 - RJ.smooth(-4, 8, W.sunElev);
+    const W = RJ.world, night = 1 - RJ.smooth(-4, 15, W.sunElev); // lamps are lit while the sun is still going down
     K.nightU.value = night;
     M.win.emissiveIntensity = 0.04 + night * 2.6;
     const t = K.timeU.value, fl = 0.85 + 0.15 * Math.sin(t * 13.1) * Math.sin(t * 7.3);
-    M.fire.color.setRGB(3.2, 1.45, 0.4).multiplyScalar((0.08 + night * 1.15) * fl);
+    M.fire.color.setRGB(3.2, 1.45, 0.4).multiplyScalar((0.42 + night * 0.85) * fl);
     M.beam.opacity = 0.32 * RJ.smooth(0.2, 0.7, night);
     return night;
   };
