@@ -87,7 +87,7 @@ Details, timings and open points: docs/transform/WILD.md
 | Cindermere Glassworks, id `darktower` (was the Dark Tower) | [x] | [x] | [x] | [x] | [x] |
 | Huefold, the Dyers' City, id `citadel` (was the White Citadel) | [x] | [x] | [x] | [x] | [x] |
 | Millrace Gorge, id `elfvale` (was the Hidden Valley) | [x] | [x] | [x] | [x] | [x] |
-| Kelpwick Deep, id `bikini` (was the undersea town) | [x] | [x] | [x] | [x] | [ ] |
+| Kelpwick Deep, id `bikini` (was the undersea town) | [x] | [x] | [x] | [x] | [x] |
 | The Ye Monument (surroundings and visitors only; statue unchanged) | [x] | [x] | [x] | [x] | [ ] |
 
 ## Wave 6: final sweep
