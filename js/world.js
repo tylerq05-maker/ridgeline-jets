@@ -653,9 +653,19 @@
 
 
   /* ---- runway textures (canvas, drawn once per airbase) ---- */
+  // The grain of the paving is painted once and laid down as a repeating tile: speck by speck, one airport took some
+  // 68,000 fills and stopped the game for 0.2 s and more when it came into range.
+  let grain = null;
+  function paveGrain() {
+    if (grain) return grain;
+    const N = 384, c = document.createElement("canvas"); c.width = c.height = N; const g = c.getContext("2d");
+    for (let i = 0; i < N * N / 40; i++) { const v = 52 + Math.random() * 36; g.fillStyle = `rgba(${v},${v},${v + 3},0.45)`; g.fillRect(Math.random() * N, Math.random() * N, 1.5, 1.5); }
+    return (grain = c);
+  }
   function pave(g, w, h, base, slabs) {
     g.fillStyle = base; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < w * h / 40; i++) { const v = 52 + Math.random() * 36; g.fillStyle = `rgba(${v},${v},${v + 3},0.45)`; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
+    const ox = Math.random() * 384 | 0, oy = Math.random() * 384 | 0;
+    g.save(); g.translate(-ox, -oy); g.fillStyle = g.createPattern(paveGrain(), "repeat"); g.fillRect(ox, oy, w, h); g.restore();
     if (slabs) {
       // concrete slabs ~7.6 m wide with sealed joints; each slab a slightly different shade
       const sw = w / 6, sl = slabs;

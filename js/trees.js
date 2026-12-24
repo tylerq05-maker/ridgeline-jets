@@ -174,6 +174,25 @@
     return m;
   }
   function depthMat() { return new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: T.tex, alphaTest: 0.42, side: THREE.DoubleSide }); }
+  /** Shadows of the near trees: one card per tree, turned to the light and cut to the tree's outline from the impostor
+   * atlas. The leaf cards themselves cost far more here than in the picture: dozens lie behind one another and the
+   * alpha test keeps the depth buffer from rejecting any of them early. The cards lie square to the light and are sorted
+   * nearest to it first (shadeCount), so most of what is hidden is skipped before the picture is even looked up. */
+  function shadeMats() {
+    const none = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: "void main(){ gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }", fragmentShader: "void main(){ discard; }" });
+    const depth = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, uniforms: { map: { value: T.imp.texture } },
+      vertexShader: ["attribute vec4 a0; attribute vec4 a1; varying vec2 vU;",
+        // the third row of the shadow camera's view matrix points to the light
+        "void main(){ vec3 v = normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])); float H = a1.x, R = a1.y;",
+        "  float el = clamp(asin(clamp(v.y, 0.0, 1.0)), 0.0, 1.466); vec2 fh = normalize(v.xz + vec2(1e-5, 0.0)); vec3 f = vec3(fh.x * cos(el), sin(el), fh.y * cos(el));",
+        "  vec3 rt = vec3(fh.y, 0.0, -fh.x), up = cross(f, rt); float V = H * cos(el) + 2.0 * R * sin(el); vec2 q = position.xy;",
+        "  vec3 w = a0.xyz + vec3(0.0, H * 0.5, 0.0) + rt * q.x * R * 1.02 + up * q.y * V * 0.5;",
+        "  float row = floor(el / 0.48869 + 0.5); vU = vec2((a0.w + clamp(q.x * a1.z * 0.5 + 0.5, 0.012, 0.988)) / " + NK + ".0, (row + clamp(q.y * 0.5 + 0.5, 0.012, 0.988)) / 4.0); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }"].join("\n"),
+      fragmentShader: "#include <common>\n#include <packing>\nuniform sampler2D map; varying vec2 vU; void main(){ if (texture2D(map, vU).a < 0.42) discard; gl_FragColor = packDepthToRGBA(gl_FragCoord.z); }"
+    });
+    return { none, depth };
+  }
   const KU = () => T.KINDS.map((k) => new THREE.Vector2(k.H, k.R));
   function impMat(W) {
     const F = W.farMat.uniforms;
@@ -236,7 +255,12 @@
     T.tex = atlas(); T.models = models(); T.imp = bakeImpostors(renderer);
     T.matNear = nearMat(); T.matDepth = depthMat(); T.matImp = impMat(W); T.matShade = shadowMat(W);
     const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); q.setIndex([0, 1, 2, 0, 2, 3]); T.quad = q;
-    T.CAP = 420; T.near = T.models.map((g, k) => { const m = new THREE.InstancedMesh(g, T.matNear, T.CAP); m.name = "tree-" + T.KINDS[k].name; m.setColorAt(0, new THREE.Color(1, 1, 1)); m.count = 0; m.visible = false; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = true; m.customDepthMaterial = T.matDepth; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); W.scene.add(m); return m; });
+    T.CAP = 420; T.near = T.models.map((g, k) => { const m = new THREE.InstancedMesh(g, T.matNear, T.CAP); m.name = "tree-" + T.KINDS[k].name; m.setColorAt(0, new THREE.Color(1, 1, 1)); m.count = 0; m.visible = false; m.frustumCulled = false; m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); W.scene.add(m); return m; });
+    { const g = new THREE.InstancedBufferGeometry(), sm = shadeMats(); g.index = q.index; g.setAttribute("position", q.attributes.position);
+      T.shadeBuf = new THREE.InstancedInterleavedBuffer(new Float32Array(T.CAP * NK * 8), 8, 1); T.shadeBuf.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute("a0", new THREE.InterleavedBufferAttribute(T.shadeBuf, 4, 0)); g.setAttribute("a1", new THREE.InterleavedBufferAttribute(T.shadeBuf, 4, 4));
+      g.instanceCount = 1; T.shadeBuf.array[1] = -1e5; // one card far below the world: the shader is built with the first picture, not over the first wood
+      const m = T.shade = new THREE.Mesh(g, sm.none); m.name = "tree-shade"; m.customDepthMaterial = sm.depth; m.castShadow = true; m.frustumCulled = false; W.scene.add(m); }
     T.ready = true;
   };
   /** Impostors of one chunk, drawn straight from the worker's buffer. */
@@ -252,6 +276,15 @@
   };
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _u = new THREE.Vector3(0, 1, 0), _c = new THREE.Color(), last = new THREE.Vector3(1e9, 0, 0);
   T.dirty = true;
+  const shades = [], order = [];
+  function shadeCount(n) {
+    const a = T.shadeBuf.array, g = T.shade.geometry, L = RJ.world.lightDir;
+    if (!n) { if (order.length === 0) return; order.length = 0; a[1] = -1e5; g.instanceCount = 1; T.shadeBuf.needsUpdate = true; return; }
+    order.length = n; for (let i = 0; i < n; i++) { const o = (order[i] = shades[i]); o.d = L ? o.x * L.x + (o.y + o.h / 2) * L.y + o.z * L.z : 0; }
+    order.sort((p, q) => q.d - p.d);
+    for (let i = 0, j = 0; i < n; i++, j += 8) { const o = order[i]; a[j] = o.x; a[j + 1] = o.y; a[j + 2] = o.z; a[j + 3] = o.k; a[j + 4] = o.h; a[j + 5] = o.r; a[j + 6] = o.m; }
+    g.instanceCount = n; T.shadeBuf.needsUpdate = true;
+  }
   T.update = function (dt, cam) {
     if (!T.ready) return;
     const W = RJ.world, Q = W.Q, p = cam.position;
@@ -264,10 +297,10 @@
       const d = Math.hypot(Math.max(0, Math.abs(ch.cx * W.CH - p.x) - W.CH / 2), Math.max(0, Math.abs(ch.cz * W.CH - p.z) - W.CH / 2));
       for (const m of ch.extras) if (m.userData.rjTree) m.visible = d < (m.material === T.matShade ? Math.min(Rf, agl > 4200 ? 0 : 4200) : Rf);
     }
-    if (!Rn) { for (const m of T.near) m.visible = false; T.dirty = true; return; }
+    if (!Rn) { for (const m of T.near) m.visible = false; shadeCount(0); T.dirty = true; return; }
     if (!T.dirty && last.distanceToSquared(p) < 22 * 22) return;
     last.copy(p); T.dirty = false;
-    const cnt = new Array(NK).fill(0), R2 = (Rn + 26) * (Rn + 26), S = W.TREE_SCALE, c0x = Math.round((p.x - Rn) / W.CH), c1x = Math.round((p.x + Rn) / W.CH), c0z = Math.round((p.z - Rn) / W.CH), c1z = Math.round((p.z + Rn) / W.CH);
+    let ns = 0; const cnt = new Array(NK).fill(0), R2 = (Rn + 26) * (Rn + 26), S = W.TREE_SCALE, c0x = Math.round((p.x - Rn) / W.CH), c1x = Math.round((p.x + Rn) / W.CH), c0z = Math.round((p.z - Rn) / W.CH), c1z = Math.round((p.z + Rn) / W.CH);
     for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
       const ch = W.chunks.get(cx + "," + cz), D = ch && ch.treeData; if (!D) continue;
       const ox = cx * W.CH, oz = cz * W.CH, lx = p.x - ox, lz = p.z - oz;
@@ -276,10 +309,12 @@
         const k = Math.floor(D[i + 4] + 1e-4), r = D[i + 4] - k, m = T.near[k]; if (cnt[k] >= T.CAP) continue;
         const s = D[i + 3] * S, w = s * (0.8 + ((r * 7.13) % 1) * 0.45);
         _m.compose(_p.set(D[i] + ox, D[i + 1], D[i + 2] + oz), _q.setFromAxisAngle(_u, r * 40), _s.set(w, s * (0.8 + ((r * 13.7) % 1) * 0.5), w));
+        const o = shades[ns] || (shades[ns] = {}); ns++; o.x = _p.x; o.y = _p.y; o.z = _p.z; o.k = k; o.h = T.KINDS[k].H * _s.y; o.r = T.KINDS[k].R * w; o.m = r > 0.5 ? 1 : -1;
         const t = tint(k, r), v = 0.82 + 0.18 * Math.abs(D[i + 5]);
         m.setMatrixAt(cnt[k], _m); m.setColorAt(cnt[k]++, _c.setRGB(t[0] * v, t[1] * v, t[2] * v));
       }
     }
+    shadeCount(ns);
     for (let k = 0; k < NK; k++) { const m = T.near[k]; m.count = cnt[k]; m.visible = cnt[k] > 0; if (cnt[k]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } }
   };
 })(window.RJ);

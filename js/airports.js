@@ -315,14 +315,16 @@
     if (!cam) return;
     const lite = RJ.settings.quality === "low" || RJ.isTouch, W = RJ.world;
     const night = W.sunElev < 12 || ((W.WEATHER && W.env && W.WEATHER[W.env.weather]) || {}).dark > 0.3;
+    let built = false;
     for (const a of AP.list) {
       if (!a.new) continue;
       const d = Math.hypot(cam.position.x - a.x, cam.position.z - a.z), R = a.K.buildR * (lite ? 0.6 : 1);
       if (!a.group && d < R) {
+        if (built) continue; // one airfield per frame
         try {
           const ab = Object.assign({}, a.ab, { opt: Object.assign({ rw: a.K.rw, S: a.K.S, parked: lite ? [] : a.K.parked.filter((id) => RJ.AIRCRAFT[id]).slice(0, a.kind === "strip" ? 2 : 4), lite }, a.K.opt) });
           if (a.new.desert) ab.opt.parked = lite ? [] : ["f15ex", "f16", "a10", "c17"].filter((id) => RJ.AIRCRAFT[id]).slice(0, 3);
-          a.group = W.buildAirbaseGroup(ab); W.scene.add(a.group);
+          built = true; a.group = W.buildAirbaseGroup(ab); W.scene.add(a.group);
         } catch (e) { console.warn("Airport build failed: " + a.id, e); a.group = null; a.new = null; }
       } else if (a.group && d > R + 9000) { unload(a); }
       if (a.group && a.group.userData.lights) a.group.userData.lights.visible = night;
