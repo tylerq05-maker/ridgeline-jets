@@ -15,16 +15,16 @@
   const LIST = [
     // id, pack node, name, kind (m missile · b bomb), effects base, effect overrides
     ["aim9", "AIM-9 Sidewinder", "AIM-9 Sidewinder", "m", "ir", { len: 2.9, ign: 0.05, g: 40, flame: 0xffa040, trail: { life: 10, s0: 0.9, s1: 9 } }],
-    ["aim7", "AIM-7 Sparrow", "AIM-7 Sparrow", "m", "radar", { len: 3.66, ign: 0.25, trail: { life: 19, s1: 18, gray: 0.97, alpha: 0.66 } }],
+    ["aim7", "AIM-7 Sparrow", "AIM-7 Sparrow", "m", "radar", { len: 3.66, ign: 0.25, flame: 0xffc890, trail: { life: 20, s0: 2, s1: 20, gray: 1, alpha: 0.72 } }],
     ["r27", "R-27", "R-27 (Alamo)", "m", "radar", { len: 4.0, r: 0.12, ign: 0.2, flame: 0xff9030, boom: 1.15, trail: { life: 16, s0: 1.7, s1: 19, gray: 0.9 } }],
-    ["r27e", "R-27 (2)", "R-27E (extended range)", "m", "radar", { len: 4.8, r: 0.13, ign: 0.24, boost: 1.7, flame: 0xff8a28, boom: 1.2, trail: { life: 18, s0: 1.9, s1: 21, gray: 0.88 } }],
-    ["r77", "R-77", "R-77 (Adder)", "m", "radar", { len: 3.6, ign: 0.15, boost: 1.9, g: 34, flame: 0xffb050, trail: { life: 14, s0: 1.6, s1: 20, gray: 0.93 } }],
+    ["r27e", "R-27 (2)", "R-27E (extended range)", "m", "radar", { len: 4.8, r: 0.13, ign: 0.24, boost: 1.7, flame: 0xff8a28, boom: 1.2, trail: { life: 24, s0: 2.6, s1: 27, gray: 0.86, alpha: 0.72 } }],
+    ["r77", "R-77", "R-77 (Adder)", "m", "radar", { len: 3.6, ign: 0.15, boost: 1.9, g: 34, flame: 0xffb050, trail: { life: 7, s0: 0.9, s1: 9, gray: 0.95, alpha: 0.34 } }],
     ["pl11", "PL-11", "PL-11", "m", "radar", { len: 3.9, ign: 0.18, flame: 0xffc070, trail: { life: 13, s1: 15, alpha: 0.45 } }],
-    ["pl11b", "PL-11 (2)", "PL-11 (variant)", "m", "radar", { len: 3.9, ign: 0.18, flame: 0xffc070, trail: { life: 13, s1: 15, alpha: 0.45 } }],
-    ["ty90", "TY-90", "TY-90", "m", "ir", { len: 1.9, r: 0.045, ign: 0.03, g: 46, boom: 0.6, flame: 0xffd080, trail: { life: 6, s0: 0.6, s1: 5, alpha: 0.4 } }],
+    ["pl11b", "PL-11 (2)", "PL-11B (self-guided)", "m", "radar", { len: 3.9, ign: 0.1, flame: 0xffe0a0, boom: 0.9, trail: { life: 8, s0: 1.1, s1: 10, alpha: 0.4 } }],
+    ["ty90", "TY-90", "TY-90", "m", "ir", { len: 1.9, r: 0.045, ign: 0.03, g: 46, boom: 0.6, flame: 0xfff0c0, trail: { life: 5, s0: 0.45, s1: 3.5, alpha: 0.5, gray: 1 } }],
     ["agm65", "AGM-65 Maverick", "AGM-65 Maverick", "m", "heavy", { len: 2.5, r: 0.15, ign: 0.35, g: 20, boom: 1.8, flame: 0xff6a18, trail: { life: 20, s0: 2.6, s1: 28, gray: 0.8 } }],
     ["kh29", "Kh-29", "Kh-29 (Kedge)", "m", "heavy", { len: 3.9, r: 0.2, ign: 0.4, g: 18, boom: 2.1, flame: 0xff5a10, trail: { life: 18, s0: 2.8, s1: 30, gray: 0.74, alpha: 0.72 } }],
-    ["hj10", "HJ-10", "HJ-10", "m", "heavy", { len: 1.8, r: 0.09, ign: 0.12, g: 30, boom: 1.2, trail: { life: 9, s0: 1.2, s1: 12, gray: 0.86 } }],
+    ["hj10", "HJ-10", "HJ-10", "m", "heavy", { len: 1.8, r: 0.09, ign: 0.12, g: 30, boom: 1.2, trail: { life: 6, s0: 0.7, s1: 7, gray: 0.7, alpha: 0.36 } }],
     ["hellfire", "AGM-114 Hellfire", "AGM-114 Hellfire", "m", "ir", { len: 1.63, r: 0.09, ign: 0.1, g: 36, boom: 1.3, flame: 0xffc060, trail: { life: 8, s0: 1.0, s1: 10, gray: 0.84 } }],
     ["jdam", "JDAM", "GBU-31 JDAM", "b", null, { len: 3.9 }],
     ["jdam2", "JDAM (2)", "GBU-38 JDAM", "b", null, { len: 2.4 }],
@@ -35,6 +35,48 @@
   ];
   W.LIST = LIST.map(([id, node, name, kind, base, o, url]) => ({ id, node, name, kind, base, o, url, nuke: !!o.nuke, fx: base ? "w_" + id : null, len: o.len }));
   W.byId = (id) => W.LIST.find((w) => w.id === id) || null;
+
+  /* ---------- how each missile really flies ----------
+   * One table for the game and the hangar menu: combat.js flies, locks and scores the chosen missile with these numbers
+   * and the menu draws its bars and text from them, so what a pilot reads is what the missile does.
+   *   seek: ir (heat) · radar · optical (laser, camera or wire: chaff and the radar's blind spot do nothing)
+   *   steer: the target must stay within this many degrees of the jet's nose until impact (absent: fire and forget)
+   *   range (m) and cone (degrees off the nose): where it can lock · lock (s) · g: turn limit · dmg, splash (m): warhead
+   *   reload (s) between launches · flare, chaff: how easily decoys work (1 as on the standard missiles, 0 never)
+   *   loft: climbs first and dives on the target · kin: motor and drag, as combat.KIN */
+  const kin = (boost, boostT, sus, burn, top, cd, life, vmin, rmin) => ({ boost, boostT, sus, burn, top, cd, life, vmin, rmin });
+  const PROFILE = {
+    aim9: { grp: "close", guide: "Heat seeker", seek: "ir", range: 3800, cone: 30, lock: 0.55, g: 38, dmg: 80, reload: 1.1, flare: 1, chaff: 0, kin: kin(420, 1.3, 140, 2.4, 950, 3.4e-4, 13, 260, 300),
+      role: "The all-round dogfighter", how: "Get behind the enemy, wait for LOCK, fire and turn away.", good: "Turning fights inside 3 km", bad: "Flares can pull it off target" },
+    ty90: { grp: "close", guide: "Heat seeker", seek: "ir", range: 2600, cone: 48, lock: 0.3, g: 50, dmg: 52, reload: 0.6, flare: 0.8, chaff: 0, kin: kin(520, 1.0, 170, 1.7, 820, 4.4e-4, 9, 250, 180),
+      role: "Small, quick and very hard to dodge", how: "Point roughly at the enemy and fire two or three in a row.", good: "Close, twisting fights and fast jets", bad: "Short range and a small warhead" },
+    hellfire: { grp: "close", guide: "Laser", seek: "optical", steer: 40, range: 3600, cone: 26, lock: 0.7, g: 32, dmg: 120, reload: 1.4, flare: 0, chaff: 0, kin: kin(440, 1.2, 150, 2.8, 860, 3.2e-4, 13, 250, 350),
+      role: "Can't be fooled, hits hard", how: "Hold your nose on the enemy until it hits: your laser is guiding it.", good: "Enemies who keep dropping flares", bad: "Look away and it misses" },
+    r77: { grp: "far", guide: "Radar", seek: "radar", range: 7200, cone: 50, lock: 0.85, g: 40, dmg: 76, reload: 1.1, flare: 0, chaff: 0.9, kin: kin(360, 1.5, 160, 4.4, 1300, 2.1e-4, 24, 280, 700),
+      role: "Long range that still turns hard", how: "Lock, fire, and turn away at once: it finds the target alone.", good: "Fighting several enemies at a time", bad: "Chaff, and enemies who turn side-on" },
+    pl11b: { grp: "far", guide: "Radar", seek: "radar", range: 5600, cone: 42, lock: 0.6, g: 31, dmg: 72, reload: 0.9, flare: 0, chaff: 1.15, kin: kin(400, 1.3, 150, 3.4, 1180, 2.3e-4, 19, 280, 600),
+      role: "The quickest radar lock", how: "Snap it off early in the fight, then turn away.", good: "Getting the first shot in", bad: "The easiest radar missile to fool with chaff" },
+    aim7: { grp: "guide", guide: "Radar, guided by your jet", seek: "radar", steer: 50, range: 7000, cone: 34, lock: 1.1, g: 26, dmg: 95, reload: 1.3, flare: 0, chaff: 0.8, kin: kin(560, 1.9, 150, 3.6, 1550, 2.0e-4, 20, 290, 900),
+      role: "A sprinter: gets there first", how: "Fire at an enemy coming towards you and keep your nose on them.", good: "Head-on shots at long range", bad: "Turns wide, and you can't look away" },
+    pl11: { grp: "guide", guide: "Radar, guided by your jet", seek: "radar", steer: 55, range: 6500, cone: 40, lock: 1.0, g: 30, dmg: 88, reload: 1.2, flare: 0, chaff: 0.4, kin: kin(340, 1.5, 155, 4.6, 1250, 2.0e-4, 24, 280, 800),
+      role: "Steady, and hard to jam", how: "Hold the enemy in front of you until it hits.", good: "Enemies who use a lot of chaff", bad: "You have to keep facing the enemy" },
+    r27: { grp: "guide", guide: "Radar, guided by your jet", seek: "radar", steer: 60, range: 7600, cone: 52, lock: 1.15, g: 34, dmg: 105, reload: 1.4, flare: 0, chaff: 0.9, kin: kin(340, 1.6, 160, 4.8, 1300, 1.9e-4, 25, 280, 850),
+      role: "Big warhead with a wide view", how: "Lock from well off to the side, then keep the enemy roughly in front.", good: "Tough jets at medium range", bad: "Slower to lock and reload" },
+    r27e: { grp: "guide", guide: "Radar, guided by your jet", seek: "radar", steer: 45, loft: true, range: 12000, cone: 36, lock: 1.6, g: 23, dmg: 105, reload: 2.0, flare: 0, chaff: 0.9, kin: kin(360, 2.2, 165, 7.4, 1650, 1.2e-4, 36, 300, 1600),
+      role: "The sniper", how: "Fire from far away. It climbs, then dives on the target.", good: "Starting the fight before they can", bad: "Useless up close, and it turns wide" },
+    hj10: { grp: "heavy", guide: "Wire and camera", seek: "optical", steer: 90, range: 4200, cone: 35, lock: 0.9, g: 36, dmg: 105, reload: 1.5, flare: 0, chaff: 0, kin: kin(300, 1.4, 130, 7.0, 640, 3.0e-4, 16, 200, 350),
+      role: "Slow, but nothing throws it off", how: "Fire and stay facing the enemy's side of the sky.", good: "Slow or turning targets with flares and chaff", bad: "Fast jets can simply outrun it" },
+    agm65: { grp: "heavy", guide: "Camera", seek: "optical", range: 4600, cone: 25, lock: 1.4, g: 20, dmg: 155, splash: 45, reload: 2.0, flare: 0.3, chaff: 0, kin: kin(330, 1.8, 135, 5.0, 780, 2.6e-4, 17, 230, 500),
+      role: "Heavy hitter you can fire and forget", how: "Take your time over the lock, fire, then turn away.", good: "Bombers, beasts and slow jets", bad: "Fighters that turn hard can dodge it" },
+    kh29: { grp: "heavy", guide: "Laser", seek: "optical", steer: 35, range: 5400, cone: 22, lock: 1.8, g: 15, dmg: 210, splash: 90, reload: 2.8, flare: 0, chaff: 0, kin: kin(320, 2.2, 140, 5.4, 820, 2.3e-4, 19, 230, 700),
+      role: "The biggest bang", how: "Line up on something big and hold your nose on it.", good: "Bombers, beasts and tight groups", bad: "Slow to lock, reload and turn" }
+  };
+  W.GROUPS = [["close", "Close dogfights"], ["far", "Long range · fire and turn away"], ["guide", "Long range · keep your nose on the enemy"], ["heavy", "Heavy hitters"]];
+  for (const w of W.LIST) if (PROFILE[w.id]) w.p = PROFILE[w.id];
+  /** The profile an aircraft fires with, or null on its standard missiles. */
+  W.profile = (ac) => (ac && ac._wpn && ac._wpn.p) || null;
+  /** Lessons and scripted fights: back to the jet's standard missiles. */
+  W.standard = function (ac) { ac._wpn = null; ac._lo = null; };
 
   // effects profiles: copies of the stock missile types with this weapon's own motor, trail and warhead
   const MF = RJ.missileFx;
@@ -123,7 +165,8 @@
       g.children[g.children.length - 1].onAfterRender = () => { if (++n === 4) setTimeout(drop, 0); };
       setTimeout(drop, 180000);
     }
-    ac._wpn = s.m && ac.mesh.userData.wpn ? s.m : null;
+    ac._wpn = s.m && ac.mesh.userData.wpn && !ac.spec.x99 ? s.m : null;
+    ac._lo = null; ac._usedIr = ac._usedRd = 0; // a chosen missile fills every station (combat.loadout)
     ac._bombW = s.b && ac.bombs > 0 ? s.b : null;
     if (ac._wpn || (ac._bombW && !ac._bombW.url)) W.load();
     if (ac._bombW && ac._bombW.url) W.loadOwn(ac._bombW);
@@ -354,8 +397,8 @@
     rk.pyl.instanceMatrix.needsUpdate = true;
     // the player's selected missile model instead of the stock one
     if (rk.custom) for (const s of S) {
-      if (!s.grp) { s.grp = new THREE.Group(); rk.R.add(s.grp); const m = W.model(rk.custom, s.len); if (m) s.grp.add(m); }
-      s.grp.position.set(s.x, s.y, s.z); s.grp.visible = s.loaded;
+      if (!s.grp) { s.grp = new THREE.Group(); rk.R.add(s.grp); const m = W.model(rk.custom); if (m) s.grp.add(m); }
+      s.grp.position.set(s.x, s.y - Math.max(0, (rk.custom.o.r || 0.09) - s.r), s.z); s.grp.visible = s.loaded; // its own size: a fat one hangs lower
     }
   }
   /** The loaded count per kind the jet should show now. */
@@ -375,7 +418,12 @@
       for (const s of rk.slots) if (!s.loaded && (s.t -= dt) <= 0) { s.loaded = true; dirty = true; }
     } else {
       const w = want(ac, rk), S = rk.slots;
-      for (const kind of KINDS) {
+      if (ac._wpn) { // one kind of missile on every station, whatever each was laid out for
+        let have = 0; for (const q of S) if (q.loaded) have++;
+        const goal = Math.min(w.ir + w.radar, S.length);
+        for (let i = 0; i < S.length && have > goal; i++) if (S[i].loaded) { S[i].loaded = false; have--; dirty = true; }
+        for (let i = S.length - 1; i >= 0 && have < goal; i--) if (!S[i].loaded) { S[i].loaded = true; have++; dirty = true; }
+      } else for (const kind of KINDS) {
         let have = 0, all = 0;
         for (const q of S) if (q.kind === kind) { all++; if (q.loaded) have++; }
         const goal = Math.min(w[kind], all);

@@ -334,7 +334,8 @@
     if (pl.input && pl.input.brake) parts.push(pl.onGround ? "WHEEL BRAKES" : "SPEED BRAKE");
     if (pl.spec.msl.n) {
       const inf = RJ.game.mode && RJ.game.mode.infMsl, av = RJ.combat.avail && !pl.spec.x99 ? RJ.combat.avail(pl) : null;
-      if (RJ.simple()) parts.push(`MSL ${inf ? "∞" : pl.missiles}`);
+      if (pl._wpn && pl._wpn.p) parts.push(`${pl._wpn.name.split(" (")[0].toUpperCase()} ${inf ? "∞" : pl.missiles}`);
+      else if (RJ.simple()) parts.push(`MSL ${inf ? "∞" : pl.missiles}`);
       else if (av && av.ir && (av.radar || pl.spec.msl.n > av.ir)) {
         const sel = RJ.combat.kindFor(pl, pl.target);
         parts.push(`${sel === "ir" ? "▸" : ""}SRM ${inf ? "∞" : av.ir}  ${sel === "radar" ? "▸" : ""}MRM ${inf ? "∞" : av.radar}`);
@@ -343,6 +344,11 @@
     if (pl.spec.flares) parts.push(RJ.simple() ? `CM ${pl.flares}` : `FLR ${pl.flares}  CHF ${pl.chaff == null ? pl.spec.flares : pl.chaff}`);
     if (pl.gOver) parts.push("G-LIM OFF");
     text(parts.join("   "), W / 2, y, "center", small ? 12 : 14);
+    // a missile that needs guiding is in the air: say so, and warn before it is lost
+    if (pl._wpn && pl._wpn.p && pl._wpn.p.steer) {
+      let off = -1; for (const m of RJ.combat.missiles) if (m.owner === pl && m.prof && m.prof.steer && !m.lost && !m.decoyed && m.target && m.target.alive) off = Math.max(off, m.guideOff || 0);
+      if (off >= 0) { const bad = off > pl._wpn.p.steer * 0.8; if (bad) x.fillStyle = RED; text(bad ? "TURN BACK TO THE TARGET · MISSILE LOSING GUIDANCE" : "GUIDING · KEEP THE TARGET IN FRONT", W / 2, y - (pl.overheated || pl.vstatus ? 60 : 20), "center", small ? 12 : 14); x.fillStyle = x.strokeStyle; }
+    }
     if (pl.vstatus) text(pl.vstatus, W / 2, y - (pl.overheated ? 40 : 20), "center", small ? 12 : 13);
     if (pl.overheated) { x.fillStyle = RED; text("GUN OVERHEAT", W / 2, y - 20, "center", 13); x.fillStyle = x.strokeStyle; }
   }

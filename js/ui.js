@@ -502,8 +502,8 @@
     if (RJ.weapons) {
       const ws = RJ.weapons.selection(a.id), chips = (kind, cur) => `<button class="chip" data-wpn="" data-kind="${kind}" aria-pressed="${!cur}">Standard</button>` +
         RJ.weapons.LIST.filter((w) => w.kind === kind).map((w) => `<button class="chip" data-wpn="${w.id}" data-kind="${kind}" aria-pressed="${!!cur && cur.id === w.id}">${esc(w.name)}</button>`).join("");
-      const hasM = !!(a.msl && a.msl.n), hasB = !!a.bombs;
-      $("hg-wpn").innerHTML = hasM ? chips("m", ws.m) : ""; $("hg-wpn").hidden = $("hg-wpn-t").hidden = !hasM;
+      const hasM = !!(a.msl && a.msl.n) && !a.x99, hasB = !!a.bombs;
+      $("hg-wpn").innerHTML = hasM ? UI.missileCards(a, ws.m) : ""; $("hg-wpn").hidden = $("hg-wpn-t").hidden = !hasM;
       $("hg-bomb").innerHTML = hasB ? chips("b", ws.b) : ""; $("hg-bomb").hidden = $("hg-bomb-t").hidden = !hasB;
     }
     $("hg-lock").hidden = un;
@@ -512,6 +512,38 @@
     if (h.from === "fight") { sel.disabled = !un || a.freeOnly; sel.textContent = a.freeOnly ? "FREE FLIGHT ONLY" : un ? "SELECT" : "LOCKED"; }
     else if (h.from === "free") { sel.disabled = false; sel.textContent = un ? "SELECT" : "TEST FLY"; }
     else { sel.disabled = !un; sel.textContent = un ? "SET AS DEFAULT" : "LOCKED"; }
+  };
+
+  /* ---------------- missile guide (hangar) ----------------
+   * Cards drawn from the numbers the missiles fly with (weapons.js profiles, combat.js for the standard ones). */
+  const MSL_BARS = [["Range", (s) => s.range / 12000, (s) => `${(s.range / 1000).toFixed(1)} km`], ["Speed", (s) => s.top / 1650, (s) => `Mach ${(s.top / 320).toFixed(1)}`],
+    ["Turning", (s) => s.g / 50, (s) => `${s.g} G`], ["Damage", (s) => s.dmg / 210, (s) => String(s.dmg)], ["Lock", (s) => 0.3 / s.lock, (s) => `${s.lock.toFixed(1)} s`]];
+  const mslBars = (s, full) => `<span class="ms-b${full ? " full" : ""}">${MSL_BARS.map(([n, k, t]) => `<span class="ms-r"><i>${n}</i><u><s style="width:${Math.round(RJ.clamp(k(s), 0.04, 1) * 100)}%"></s></u>${full ? `<b>${t(s)}</b>` : ""}</span>`).join("")}</span>`;
+  const mslStat = (p) => ({ range: p.range, top: p.kin.top, g: p.g, dmg: p.dmg, lock: p.lock });
+  /** The jet's own missiles, one block per kind it carries. */
+  function mslStandard(a) {
+    const C = RJ.combat, ac = { spec: a }, lo = C.loadout(ac), out = [];
+    for (const k of ["ir", "radar"]) if (lo[k]) {
+      const sk = C.seekerFor(ac, k), K = C.kinFor(ac, k), sp = a.msl.speed;
+      out.push({ n: lo[k], k, s: { range: sk.range, top: sp && k !== "ir" ? Math.max(K.top, sp) : K.top, g: sp ? 25 : 32, dmg: sp ? 95 : 80, lock: sk.lock } });
+    }
+    return out;
+  }
+  UI.missileCards = function (a, cur) {
+    const std = mslStandard(a), mixed = std.length > 1, key = RJ.keyLabel(RJ.settings.keys.weapon);
+    const card = (id, on, name, tag, role, body) => `<button class="ms" data-wpn="${id}" data-kind="m" aria-pressed="${on}"><span class="ms-h"><b>${esc(name)}</b><em class="${tag[1]}">${esc(tag[0])}</em></span><span class="ms-d">${esc(role)}</span>${body}</button>`;
+    let h = `<p class="ms-i">Your choice fills every missile station. Tap a card for its full numbers.</p>`;
+    h += card("", !cur, "Standard", [mixed ? "Mixed" : std[0] && std[0].k === "ir" ? "Heat" : "Radar", mixed ? "" : std[0] && std[0].k === "ir" ? "ir" : "radar"], a.msl.name,
+      cur ? "" : `<span class="ms-x">${mixed ? `<span>Both kinds on one jet. Switch between them with <b>${esc(key)}</b>.</span>` : ""}${std.map((o) => `<span class="ms-k">${o.n} × ${o.k === "ir" ? "heat seeker: quick and close, beaten by flares" : "radar missile: long range, beaten by chaff or by turning side-on"}</span>${mslBars(o.s, true)}`).join("")}</span>`);
+    for (const [g, title] of RJ.weapons.GROUPS) {
+      h += `<p class="ms-g">${esc(title)}</p>`;
+      for (const w of RJ.weapons.LIST) if (w.p && w.p.grp === g) {
+        const p = w.p, on = !!cur && cur.id === w.id, tag = p.seek === "ir" ? ["Heat", "ir"] : p.seek === "radar" ? ["Radar", "radar"] : [p.guide.split(" ")[0], "opt"];
+        const beat = [p.flare ? (p.flare < 0.5 ? "flares, now and then" : "flares") : "", p.chaff ? (p.chaff < 0.5 ? "chaff, now and then" : "chaff") : "", p.seek === "radar" ? "flying side-on to it" : ""].filter(Boolean).join(", ") || "no decoy: only out-turning or outrunning it";
+        h += card(w.id, on, w.name, tag, p.role, on ? `<span class="ms-x">${mslBars(mslStat(p), true)}<span><b>How to use it:</b> ${esc(p.how)}</span><span><b>Best for:</b> ${esc(p.good)}</span><span><b>Weak spot:</b> ${esc(p.bad)}</span><span><b>Beaten by:</b> ${esc(beat)}</span><span><b>After firing:</b> ${p.steer ? `keep the enemy within ${p.steer}° of your nose` : "turn away, it guides itself"}</span><span><b>Reload:</b> ${p.reload.toFixed(1)} s${p.splash ? ` · blast hits everything within ${p.splash} m` : ""}</span></span>` : mslBars(mslStat(p)));
+      }
+    }
+    return h;
   };
 
   /* ---------------- settings ---------------- */
@@ -544,7 +576,7 @@
       h += row("Anti-aliasing", "SMAA: sharpest edges · FXAA: lighter on old computers", chipCtl("aa", [["smaa", "SMAA"], ["fxaa", "FXAA"], ["off", "Off"]]));
       h += row("Sharpness", "Contrast-adaptive sharpening after anti-aliasing. 0 turns it off", range("sharpen", 0, 1, 0.05));
       h += row("Temporal smoothing", "Blends frames to calm shimmering on thin edges, but softens the picture in motion. Off is sharpest", chipCtl("taa", [[true, "On"], [false, "Off"]]));
-      h += row("Close-up ground detail", "Grass, boulders and sea spray near your jet when flying low", chipCtl("nearDetail", [[true, "On"], [false, "Off"]]));
+      h += row("Close-up ground detail", "Grass and boulders, and the spray, sand and bending trees behind a low, fast jet", chipCtl("nearDetail", [[true, "On"], [false, "Off"]]));
       h += row("Water reflections", "Mirror reflections on the sea (High and Ultra)", toggle("waterReflect"));
       h += row("Volumetric clouds", "Raymarched 3D clouds you can fly through (Medium and up, needs WebGL2)", toggle("volClouds"));
       h += row("Cloud shadows", "Clouds cast moving shadows on terrain and aircraft (Medium and up)", toggle("cloudShadows"));

@@ -287,7 +287,7 @@
    * reach before it is too slow to hit: Rmax if he holds his course, NEZ ("no escape") if he turns tail and runs
    * the moment you fire, Rmin where the warhead can't arm. Recomputed a few times a second. */
   B.dlz = function (ac, t, kind) {
-    const K = RJ.combat.KIN && RJ.combat.KIN[kind === "ir" ? "ir" : /aim-54|phoenix|aim-47/i.test(ac.spec.msl.name || "") ? "heavy" : "radar"];
+    const K = RJ.combat.kinFor && RJ.combat.kinFor(ac, kind);
     if (!K || !t) return null;
     const rr = RJ.rho((ac.pos.y + t.pos.y) * 0.5), los = tv.copy(t.pos).sub(ac.pos).normalize();
     const vAway = t.vel.dot(los), vt = Math.max(t.speed, 1), v0 = ac.speed;
@@ -316,11 +316,11 @@
   B.dlzFor = dlzFor;
 
   // missile outcomes: tell the pilot what beat the missile (yours or his)
-  const HOW = { flares: "Decoyed by flares", chaff: "Decoyed by chaff", notched: "Notched: lost in the Doppler blind spot", energy: "Out of energy", evaded: "Out-turned the seeker" };
+  const HOW = { flares: "Decoyed by flares", chaff: "Decoyed by chaff", notched: "Notched: lost in the Doppler blind spot", energy: "Out of energy", evaded: "Out-turned the seeker", unguided: "You looked away: it lost its guidance" };
   RJ.on("missileDefeated", (e) => {
     const pl = player(); if (!pl) return;
     if (e.target === pl) RJ.ui.flash("MISSILE DEFEATED", HOW[e.how] || "", 1.3);
-    else if (e.by === pl && RJ.ui.feed) RJ.ui.feed(`Your ${e.msl.seeker === "ir" ? "SRM" : "MRM"} missed · ${HOW[e.how] || "defeated"}`, "r");
+    else if (e.by === pl && RJ.ui.feed) RJ.ui.feed(`Your ${pl._wpn && e.msl.prof ? pl._wpn.name : e.msl.seeker === "ir" ? "SRM" : "MRM"} missed · ${HOW[e.how] || "defeated"}`, "r");
     if (e.target === pl && RJ.companion && RJ.companion.coach) {
       if (e.how === "notched") RJ.companion.coach("cNotch", 40, 1, ["Lovely notch, sir. His radar never saw you.", "Beamed it beautifully. That missile's lost."], "notched a missile");
       if (e.how === "energy") RJ.companion.coach("cDrag", 40, 1, ["We outran it, sir. Out of puff.", "It's run out of energy. Dragging it was the right call."], "outran a missile");
@@ -414,7 +414,7 @@
     const yy = y(d), inNez = d <= z.rne && d >= z.rmin, inR = d <= z.rmax && d >= z.rmin;
     x.fillStyle = inNez ? "#ffffff" : inR ? C : AMB;
     x.beginPath(); x.moveTo(bx - 5, yy); x.lineTo(bx - 14, yy - 5); x.lineTo(bx - 14, yy + 5); x.closePath(); x.fill();
-    text(z.kind === "ir" ? "SRM" : "MRM", bx, by + 14, "center", 10);
+    text(pl._wpn && pl._wpn.p ? pl._wpn.name.split(" ")[0] : z.kind === "ir" ? "SRM" : "MRM", bx, by + 14, "center", 10);
     if (pl.locked) { if (inNez && blink) text("SHOOT", bx, y(scale) - 6, "center", 12); else if (inR) text("IN RNG", bx, y(scale) - 6, "center", 11); else if (d > z.rmax) text("OUT RNG", bx, y(scale) - 6, "center", 11); else text("MIN RNG", bx, y(scale) - 6, "center", 11); }
     x.restore();
   }

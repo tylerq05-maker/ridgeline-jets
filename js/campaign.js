@@ -354,6 +354,7 @@
       const L = this.L;
       const { side } = await arenaSetup(this, L.id === "defend" ? "ocean" : "mountains", "noon", "scattered", progress);
       const pl = playerAt(this, L.id === "bfm" ? 3000 : 2000);
+      if (RJ.weapons && RJ.weapons.standard) RJ.weapons.standard(pl); // the lessons teach the standard heat seeker and radar missile
       this.infMsl = true; this.infAmmo = true;
       const fwd = this.axis.clone(), base = pl.pos.clone();
       if (L.id === "lock") {

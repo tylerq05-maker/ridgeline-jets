@@ -1,5 +1,5 @@
 /* Jet City — near-field detail around the camera: wind-blown grass when you fly low over meadows, scree boulders
- * on the slopes around you, and rooster-tail spray off the sea on low, fast passes.
+ * on the slopes around you. (Wakes on water and sand, and the wave through the trees: lowpass.js.)
  * Each layer is one InstancedMesh on a grid that wraps around the camera: an instance only moves (and only samples the
  * terrain again) when its grid cell slides from one side of the ring to the other, so the cost per frame is a loop over
  * the instances plus a few terrain samples for the cells that changed. Biome checks come from the terrain generator's
@@ -25,6 +25,8 @@
     }
     return t;
   }
+
+  NF.tile = tile;
 
   /* ---------- ground cover: tufts on crossed cards ----------
    * One drawn strip of four plants: meadow grass, tall grass gone to seed, wild flowers, broad-leaved herbs. Greens are
@@ -191,16 +193,15 @@
     this.mesh.setColorAt(i, this._c);
   }
 
-  let grass = null, rocks = null, scene = null, sprayAcc = 0;
+  let grass = null, rocks = null, scene = null;
   function build() {
     scene = RJ.world.scene;
     grass = new Layer({ R: 110, S: 2.1, geo: grassGeo(), mat: grassMat() }); grass.place = placeGrass; grass.mesh.receiveShadow = true;
     grass.sl = new THREE.InstancedBufferAttribute(new Float32Array(grass.N * grass.N * 4), 4); grass.sl.setUsage(THREE.DynamicDrawUsage); grass.mesh.geometry.setAttribute("aSl", grass.sl);
     rocks = new Layer({ R: 1300, S: 34, geo: rockGeo(), mat: NF.rockMat() }); rocks.place = placeRock;
-    scene.add(grass.mesh); scene.add(rocks.mesh);
+    grass.mesh.name = "near-grass"; scene.add(grass.mesh); scene.add(rocks.mesh);
   }
 
-  const _v = new THREE.Vector3();
   /** Per frame, from world.update. focus = the jet (or whatever the camera follows). */
   let plan = null, planAb = null;
   NF.update = function (dt, cam, focus, vel) {
@@ -213,27 +214,11 @@
     U.time.value += dt;
     const p = cam.position, agl = p.y - W.ground(p.x, p.z);
     // grass only matters within a couple of hundred metres of the ground; boulders out to a kilometre and a half
-    grass.mesh.visible = agl < 260;
+    grass.mesh.visible = agl < 260 && !(RJ.lowpass && RJ.lowpass.busy()); // a wake of spray or sand covers what little grows there
     rocks.mesh.visible = agl < 1600;
     if (grass.mesh.visible) grass.update(p.x, p.z, S.quality === "ultra" ? 3000 : RJ.perf && RJ.perf.farShed ? 1200 : 2000);
     if (rocks.mesh.visible) rocks.update(p.x, p.z, 400);
     // downwash from the followed jet
     if (focus) { const fg = focus.y - W.ground(focus.x, focus.z); U.jet.value.set(focus.x, focus.y, focus.z, RJ.clamp(1 - (fg - 8) / 45, 0, 1)); }
-    // rooster tail: spray thrown up off the sea on very low, fast passes
-    if (focus && vel && RJ.fx && RJ.fx.smokeP) {
-      const sp = vel.length(), hw = focus.y; // sea level is 0
-      if (hw < 30 && hw > -1 && sp > 90 && W.isWaterAt(focus.x, focus.z)) {
-        const k = RJ.clamp((30 - hw) / 26, 0, 1) * RJ.clamp((sp - 90) / 160, 0, 1);
-        sprayAcc += dt * k * (S.quality === "ultra" ? 160 : 100);
-        const n = Math.min(24, Math.floor(sprayAcc)); sprayAcc -= n;
-        for (let i = 0; i < n; i++) {
-          const back = 6 + Math.random() * 30, lat = (Math.random() - 0.5) * (6 + hw * 0.6);
-          _v.copy(vel).setY(0).normalize();
-          const x = focus.x - _v.x * back + _v.z * lat, z = focus.z - _v.z * back - _v.x * lat;
-          RJ.fx.smokeP.spawn(x, 0.6, z, vel.x * 0.35 + (Math.random() - 0.5) * 8, 8 + Math.random() * 22 * k, vel.z * 0.35 + (Math.random() - 0.5) * 8,
-            0.9 + Math.random() * 1.1, 1.5 + k * 2, 7 + k * 10, 0.93, 0.96, 1, 0.3 + 0.35 * k, -14, 0.8);
-        }
-      }
-    }
   };
 })(window.RJ);

@@ -108,6 +108,32 @@ h2.title { font-family: var(--font-display); font-weight: 400; font-size: clamp(
 .cz-pick { overflow: hidden; }
 .cz-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 
+/* missile guide */
+.ms-list { display: grid; gap: 6px; }
+.ms-list[hidden] { display: none; }
+.ms-i { margin: 0 0 2px; font-size: 13px; color: var(--muted); }
+.ms-g { margin: 8px 0 0; font-size: 12px; font-weight: 700; color: var(--muted); }
+.ms { cursor: pointer; text-align: left; color: inherit; display: grid; gap: 4px; min-width: 0; padding: 8px 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; }
+.ms:hover { border-color: rgba(255,255,255,.32); }
+.ms[aria-pressed="true"] { border-color: var(--hazard); background: rgba(255,184,28,.08); }
+.ms-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ms-h b { font-size: 14px; }
+.ms[aria-pressed="true"] .ms-h b { color: var(--hazard); }
+.ms-h em { font-style: normal; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 3px; background: rgba(255,255,255,.12); flex: none; }
+.ms-h em.ir { background: rgba(255,122,50,.28); } .ms-h em.radar { background: rgba(80,160,255,.28); } .ms-h em.opt { background: rgba(90,215,130,.26); }
+.ms-d { font-size: 13px; color: var(--muted); }
+.ms-b { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.ms-r { display: grid; gap: 2px; min-width: 0; }
+.ms-r i { font-style: normal; font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.ms-r u { display: block; height: 4px; border-radius: 2px; background: rgba(255,255,255,.14); overflow: hidden; text-decoration: none; }
+.ms-r s { display: block; height: 100%; background: var(--hazard); text-decoration: none; }
+.ms-b.full { grid-template-columns: 1fr; gap: 4px; }
+.ms-b.full .ms-r { grid-template-columns: 74px 1fr 62px; align-items: center; gap: 8px; }
+.ms-b.full .ms-r i { font-size: 12px; } .ms-b.full .ms-r u { height: 6px; border-radius: 3px; }
+.ms-b.full .ms-r b { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.ms-x { display: grid; gap: 6px; margin-top: 2px; font-size: 13px; line-height: 1.35; }
+.ms-k { color: var(--muted); }
+
 .opts { display: grid; gap: 6px; }
 .opts.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .opt {
@@ -771,7 +797,7 @@ body.is-touch #lever { top: 22%; }
     <p class="eyebrow" style="margin:10px 0 4px">Customize</p>
     <div class="cz" id="hg-custom"></div>
     <p class="eyebrow" style="margin:6px 0 4px" id="hg-wpn-t">Missiles</p>
-    <div class="chips" id="hg-wpn"></div>
+    <div class="ms-list" id="hg-wpn"></div>
     <p class="eyebrow" style="margin:6px 0 4px" id="hg-bomb-t">Bombs</p>
     <div class="chips" id="hg-bomb"></div>
     <div class="lockbox" id="hg-lock" hidden></div>
@@ -1125,6 +1151,7 @@ if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElemen
 <script defer src="js/future-jets.js"></script>
 <script defer src="js/fx.js"></script>
 <script defer src="js/nearfield.js"></script>
+<script defer src="js/lowpass.js"></script>
 <script defer src="js/ribbons.js"></script>
 <script defer src="js/sonic.js"></script>
 <script defer src="js/audio.js"></script>

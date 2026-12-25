@@ -147,7 +147,14 @@
   }
 
   /* ---------- materials ---------- */
-  T.U = { time: { value: 0 }, near: { value: new THREE.Vector2(380, 430) }, far: { value: new THREE.Vector2(4500, 6000) }, map: { value: null } };
+  T.U = { time: { value: 0 }, near: { value: new THREE.Vector2(380, 430) }, far: { value: new THREE.Vector2(4500, 6000) }, map: { value: null },
+    // a low, fast jet (lowpass.js): a = its place and heading (x, z, dx, dz), k = how hard it presses
+    gust: { a: { value: new THREE.Vector4(0, 0, 0, -1) }, k: { value: 0 } } };
+  /** World-space lean (x, z; 1 = blown hard over) of a tree at c: thrown outwards and along, then swinging back in waves behind the jet. */
+  const GUST = ["uniform vec4 rjGa; uniform float rjGk;",
+    "vec2 rjGust(vec2 c){ vec2 r = c - rjGa.xy; float b = -dot(r, rjGa.zw), l = dot(r, vec2(-rjGa.w, rjGa.z)); if (b < -40.0 || b > 1400.0 || abs(l) > 260.0) return vec2(0.0);",
+    "  float a = smoothstep(-40.0, 25.0, b) * exp(-max(b, 0.0) / 420.0) * exp(-l * l / 11000.0) * (0.3 + 0.7 * cos(max(b, 0.0) * 0.019 + abs(l) * 0.012));",
+    "  return (vec2(-rjGa.w, rjGa.z) * (l < 0.0 ? -0.85 : 0.85) + rjGa.zw * 0.5) * a * rjGk; }"].join("\n");
   const TINT = [ // per kind: darker and lighter end of the leaf tint (multiplies the painted foliage)
     [[0.74, 0.84, 0.72], [1.04, 1.06, 0.82]], [[0.80, 0.88, 0.78], [1.12, 1.12, 0.90]], [[0.66, 0.80, 0.74], [0.90, 0.98, 0.84]], [[0.66, 0.80, 0.66], [1.08, 1.08, 0.86]],
     [[0.72, 0.86, 0.68], [1.10, 1.12, 0.78]], [[1.3, 1.28, 1.24], [1.75, 1.7, 1.6]], [[1.0, 1.1, 0.9], [1.3, 1.25, 1.0]], [[1.0, 1.02, 0.92], [1.6, 1.42, 1.05]]
@@ -157,11 +164,12 @@
   function nearMat() {
     const m = new THREE.MeshPhongMaterial({ map: T.tex, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, specular: 0x000000, shininess: 1 });
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { rjTime: T.U.time, rjNr: T.U.near }); RJ.world.addCloudShadows(sh, "vTW");
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float rjTime; varying vec3 vTW; varying float vTD;")
+      Object.assign(sh.uniforms, { rjTime: T.U.time, rjNr: T.U.near, rjGa: T.U.gust.a, rjGk: T.U.gust.k }); RJ.world.addCloudShadows(sh, "vTW");
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float rjTime; varying vec3 vTW; varying float vTD;\n" + GUST)
         .replace("#include <begin_vertex>", ["#include <begin_vertex>", "vTW = vec3(0.0); vTD = 0.0;", "#ifdef USE_INSTANCING",
           "{ vec3 o = instanceMatrix[3].xyz; float h = max(position.y, 0.0); float g = sin(rjTime * 0.7 + o.x * 0.011 + o.z * 0.008) * 0.5 + 0.5;",
           "  transformed.xz += (vec2(0.8, 0.6) * g * 0.0011 * h * h + vec2(sin(rjTime * 2.1 + o.x + position.y), cos(rjTime * 1.8 + o.z + position.x)) * 0.035 * smoothstep(1.0, 8.0, h));",
+          "  if (rjGk > 0.01) { vec2 w = rjGust(o.xz) * 0.024 * h * h; float sc = length(instanceMatrix[0].xyz); transformed.xz += vec2(dot(instanceMatrix[0].xz, w), dot(instanceMatrix[2].xz, w)) / max(sc, 0.001); transformed.y -= min(length(w) * 0.3, h * 0.3); }",
           "  vTW = (instanceMatrix * vec4(transformed, 1.0)).xyz; vTD = distance(o.xz, cameraPosition.xz); }", "#endif"].join("\n"));
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vTW; varying float vTD; uniform vec2 rjNr; " + DITHER)
         .replace("#include <map_fragment>", "if (rjDith(gl_FragCoord.xy) < smoothstep(rjNr.x, rjNr.y, vTD)) discard;\n#include <map_fragment>")
@@ -199,10 +207,10 @@
     return new THREE.ShaderMaterial({
       fog: true, side: THREE.DoubleSide,
       uniforms: Object.assign(THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), W.atmoUniforms(), W.cloudShadowU, { map: { value: T.imp.texture }, kd: { value: KU() }, tA: { value: TINT.map((t) => new THREE.Vector3(...t[0])) }, tB: { value: TINT.map((t) => new THREE.Vector3(...t[1])) },
-        nr: T.U.near, fr: T.U.far, sunDir: F.sunDir, sunCol: F.sunCol, skyAmb: F.skyAmb, gndAmb: F.gndAmb, tsc: { value: W.TREE_SCALE } }),
+        rjGa: T.U.gust.a, rjGk: T.U.gust.k, nr: T.U.near, fr: T.U.far, sunDir: F.sunDir, sunCol: F.sunCol, skyAmb: F.skyAmb, gndAmb: F.gndAmb, tsc: { value: W.TREE_SCALE } }),
       vertexShader: [
         "attribute vec4 a0; attribute vec4 a1; uniform vec2 kd[8]; uniform vec3 tA[8]; uniform vec3 tB[8]; uniform vec2 nr; uniform vec2 fr; uniform float tsc;",
-        "varying vec3 vU; varying float vRow; varying vec3 vT; varying vec3 vR; varying vec3 vUp; varying vec3 vV; varying vec2 vQ; varying float vVis; varying vec3 vW; varying float vNear;", W.GLSL_CURVE, "#include <fog_pars_vertex>",
+        "varying vec3 vU; varying float vRow; varying vec3 vT; varying vec3 vR; varying vec3 vUp; varying vec3 vV; varying vec2 vQ; varying float vVis; varying vec3 vW; varying float vNear;", GUST, W.GLSL_CURVE, "#include <fog_pars_vertex>",
         "void main(){",
         "  float kf = floor(a1.x + 1e-4), rnd = fract(a1.x); int k = int(kf); vec2 hr = kd[k]; float s = a0.w * tsc, r7 = fract(rnd * 7.13), r13 = fract(rnd * 13.7);",
         "  vec3 P = (modelMatrix * vec4(a0.xyz, 1.0)).xyz; float D = distance(P.xz, cameraPosition.xz);",
@@ -212,7 +220,7 @@
         "  vec3 C = P + vec3(0.0, H * 0.5, 0.0), v = cameraPosition - C; float L = length(v); v /= L;",
         "  float el = clamp(asin(clamp(v.y, 0.0, 1.0)), 0.0, 1.466); vec2 fh = normalize(v.xz + vec2(1e-5, 0.0)); vec3 f = vec3(fh.x * cos(el), sin(el), fh.y * cos(el));",
         "  vec3 rt = vec3(fh.y, 0.0, -fh.x), up = cross(f, rt); float V = H * cos(el) + 2.0 * R * sin(el); vec2 q = position.xy;",
-        "  vec3 w = C + rt * q.x * R * 1.02 + up * q.y * V * 0.5 + f * R * 0.45; if (s < 0.02 || D < nr.x) w = vec3(0.0, -1e5, 0.0);",
+        "  vec3 w = C + rt * q.x * R * 1.02 + up * q.y * V * 0.5 + f * R * 0.45; if (rjGk > 0.01) { float up = q.y * 0.5 + 0.5; w.xz += rjGust(P.xz) * 0.36 * H * up * up; } if (s < 0.02 || D < nr.x) w = vec3(0.0, -1e5, 0.0);",
         "  vNear = smoothstep(nr.x, nr.y, D); vRow = el / 0.48869; vU = vec3((rnd > 0.5 ? q.x : -q.x) * 0.5 + 0.5, q.y * 0.5 + 0.5, kf);",
         "  vT = mix(tA[k], tB[k], fract(rnd * 23.1)); if ((k == 3 || k == 4) && fract(rnd * 71.3) > 0.965) vT *= vec3(1.45, 1.02, 0.6);",
         "  vR = rt; vUp = up; vV = f; vQ = q; vVis = abs(a1.y); vW = w;",
@@ -273,6 +281,13 @@
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (lo + hi) / 2, 0), Math.hypot(1480, (hi - lo) / 2 + 110));
     const add = (mat, order) => { const m = new THREE.Mesh(g, mat); m.position.copy(mesh.position); m.matrixAutoUpdate = false; m.updateMatrix(); m.renderOrder = order; m.userData.rjTree = true; RJ.world.scene.add(m); out.push(m); return m; };
     add(T.matImp, 0); if (lone && RJ.world.Q.std) add(T.matShade, 1);
+  };
+  /** Up to `max` trees within r metres of a point, from the chunk's own list: [{x, y, z, h, r}] (reuses `out`). */
+  T.around = function (x, z, r, max, out) {
+    const W = RJ.world, S = W.TREE_SCALE, cx = Math.round(x / W.CH), cz = Math.round(z / W.CH), ch = W.chunks.get(cx + "," + cz), D = ch && ch.treeData; let n = 0;
+    if (D) { const lx = x - cx * W.CH, lz = z - cz * W.CH, r2 = r * r;
+      for (let i = 0; i < D.length && n < max; i += 8) { const dx = D[i] - lx, dz = D[i + 2] - lz; if (dx * dx + dz * dz > r2) continue; const k = T.KINDS[Math.floor(D[i + 4] + 1e-4)], o = out[n] || (out[n] = {}); n++; o.x = D[i] + cx * W.CH; o.y = D[i + 1]; o.z = D[i + 2] + cz * W.CH; o.h = k.H * D[i + 3] * S; o.r = k.R * D[i + 3] * S; } }
+    out.length = n; return out;
   };
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _u = new THREE.Vector3(0, 1, 0), _c = new THREE.Color(), last = new THREE.Vector3(1e9, 0, 0);
   T.dirty = true;

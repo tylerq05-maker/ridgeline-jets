@@ -2162,7 +2162,8 @@
     else W.updateChunks(focus, 6);
     updateFar(cam);
     if (W.updateRunway) W.updateRunway(dt, cam);
-    if (RJ.nearfield) RJ.nearfield.update(dt, cam, focus, focusVel); // grass, boulders and sea spray around the camera
+    if (RJ.nearfield) RJ.nearfield.update(dt, cam, focus, focusVel); // grass and boulders around the camera
+    if (RJ.lowpass) RJ.lowpass.update(dt, cam); // wakes on water and sand, the wave through the trees
     pickReflectionLevel(cam, dt);
     W.skyMesh.position.copy(cam.position);
     W.skyMat.uniforms.alt.value = cam.position.y; clearAbove(cam.position.y);
