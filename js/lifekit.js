@@ -207,13 +207,13 @@
   }
   /** A mesh that swaps level by distance: dist = [near→middle, middle→far, far→gone]. Added to the group, handled by the location. */
   LK.lod = function (site, fn, o) {
-    o = o || {}; const g = new THREE.Group(), G = LK.levels(fn, o.levels), D = o.dist || [350, 1600, 9000]; g.position.set(o.x || 0, o.y || 0, o.z || 0); g.rotation.y = o.ry || 0;
+    o = o || {}; const g = new THREE.Group(), G = Array.isArray(fn) ? fn : LK.levels(fn, o.levels), D = o.dist || [350, 1600, 9000]; g.position.set(o.x || 0, o.y || 0, o.z || 0); g.rotation.y = o.ry || 0;
     const M = G.map((q, l) => { if (!q) return null; const m = new THREE.Mesh(q, LK.material(l > 0)); m.castShadow = l === 0 && o.shadow !== false; m.receiveShadow = l === 0; m.visible = false; g.add(m); return m; });
     g.updateMatrix(); g.matrixAutoUpdate = false; site.group.add(g); const e = { g, M, D, x: g.position.x + (o.cx || 0), y: g.position.y + (o.cy || 0), z: g.position.z + (o.cz || 0), r: o.r || (G[0] || G[1]).boundingSphere.radius, cur: -2, join: M.length === 3 && M[0] && M[1] && M[2] && o.shadow !== false && D[1] > 900 }; site.lods.push(e); return e;
   };
   /** Many copies of a built thing: list of { x, y, z, ry, s, c } in the location's own metres; sorted into cells so far or hidden parts are skipped. */
   LK.scatter = function (site, fn, list, o) {
-    o = o || {}; const G = fn.isBufferGeometry ? [fn] : LK.levels(fn, o.levels), D = o.dist || [160, 700, 3000], cs = o.cell || 240, C = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
+    o = o || {}; const G = Array.isArray(fn) ? fn /* models shared between locations */ : fn.isBufferGeometry ? [fn] : LK.levels(fn, o.levels), D = o.dist || [160, 700, 3000], cs = o.cell || 240, C = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
     for (const i of list) { const k = Math.floor(i.x / cs) + "," + Math.floor(i.z / cs); if (!C.has(k)) C.set(k, []); C.get(k).push(i); }
     for (const L_ of C.values()) { let x = 0, y = 0, z = 0; for (const i of L_) { x += i.x / L_.length; y += (i.y || 0) / L_.length; z += i.z / L_.length; } let r = 0; for (const i of L_) r = Math.max(r, Math.hypot(i.x - x, i.z - z)); const g = new THREE.Group(); g.position.set(x, y, z);
       const M = G.map((q0, l) => { if (!q0) return null; const im = new THREE.InstancedMesh(q0, o.material || LK.material(l > 0), L_.length); L_.forEach((i, n) => { m4.compose(p.set(i.x - x, (i.y || 0) - y, i.z - z), q.setFromEuler(e.set(i.rx || 0, i.ry || 0, i.rz || 0, "YXZ")), s.set((i.s || 1) * (i.sx || 1), (i.s || 1) * (i.sy || 1), (i.s || 1) * (i.sz || 1))); im.setMatrixAt(n, m4); im.setColorAt(n, col.setRGB(...((o.tint && i.c) || [1, 1, 1]))); /* always a colour: r128 crashes when one material is shared by copies with and without */ }); im.frustumCulled = false; im.castShadow = l === 0 && !!o.shadow; im.receiveShadow = l === 0; im.visible = false; g.add(im); return im; });
@@ -231,7 +231,7 @@
     /** Height of the bare ground at a local point, in local metres. */
     S.ground = (x, z) => { const p = S.world(x, 0, z); return RJ.world.gen.height(p[0], p[2]) - S.y; };
     /** Something solid to fly into: a box from the ground to y (local metres), turned by ry. y0: free below it (bridges, roofs). */
-    S.solids = []; S.solid = (x, z, w, d, y, ry, y0) => { S.solids.push({ x, z, w: w / 2, d: d / 2, y, y0, c: Math.cos(ry || 0), s: Math.sin(ry || 0) }); };
+    S.solids = []; S.sr = S.r; S.solid = (x, z, w, d, y, ry, y0) => { S.sr = Math.max(S.sr, Math.hypot(x, z) + (w + d) / 2); S.solids.push({ x, z, w: w / 2, d: d / 2, y, y0, c: Math.cos(ry || 0), s: Math.sin(ry || 0) }); };
     LK.sites.push(S); return S;
   };
   /** Compile, upload and draw once out of sight, so nothing stutters when it appears. */
@@ -280,7 +280,7 @@
   LK.starters = []; LK.start = (f) => { LK.starters.push(f); if (A.built) f(A.plan, A); };
   /* solid things of the locations join the landmarks' own */
   const inside = (b, x, z) => { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.c - dz * b.s) < b.w && Math.abs(dx * b.s + dz * b.c) < b.d; };
-  if (A.heightAt) { const h0 = A.heightAt, s0 = A.solidAt; A.heightAt = function (x, z) { let h = h0(x, z); for (const S of LK.sites) { if (!S.solids.length || Math.abs(x - S.x) > S.r || Math.abs(z - S.z) > S.r) continue; const q = S.local(x, z); for (const b of S.solids) if (b.y0 == null && b.y + S.y > h && inside(b, q[0], q[1])) h = b.y + S.y; } return h; };
-    A.solidAt = function (p) { if (s0(p)) return true; for (const S of LK.sites) { if (!S.solids.length || Math.abs(p.x - S.x) > S.r || Math.abs(p.z - S.z) > S.r) continue; const q = S.local(p.x, p.z), y = p.y - S.y; for (const b of S.solids) if (b.y0 != null && y < b.y && y > b.y0 && inside(b, q[0], q[1])) return true; } return false; }; }
+  if (A.heightAt) { const h0 = A.heightAt, s0 = A.solidAt; A.heightAt = function (x, z) { let h = h0(x, z); for (const S of LK.sites) { if (!S.solids.length || Math.abs(x - S.x) > S.sr || Math.abs(z - S.z) > S.sr) continue; const q = S.local(x, z); for (const b of S.solids) if (b.y0 == null && b.y + S.y > h && inside(b, q[0], q[1])) h = b.y + S.y; } return h; };
+    A.solidAt = function (p) { if (s0(p)) return true; for (const S of LK.sites) { if (!S.solids.length || Math.abs(p.x - S.x) > S.sr || Math.abs(p.z - S.z) > S.sr) continue; const q = S.local(p.x, p.z), y = p.y - S.y; for (const b of S.solids) if (b.y0 != null && y < b.y && y > b.y0 && inside(b, q[0], q[1])) return true; } return false; }; }
   if (RJ.village) { const p0 = RJ.village.preload; RJ.village.preload = function (x, z) { return Promise.all([p0 && p0.apply(this, arguments), LK.preload(x, z)]); }; }
 })(window.RJ);

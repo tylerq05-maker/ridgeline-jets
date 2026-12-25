@@ -1,12 +1,12 @@
 /* A fast fly-in at 250 m/s: how long do the game's scripts take per frame, and does any drawn frame stand out?
- * node tools/transform/flyin.js URL quality landmark [from km] [height above the place, m]      R128=<three.min.js> for the app's three.js
+ * node tools/transform/flyin.js URL quality landmark (or x:z in the world) [from km] [height above the place, m]      R128=<three.min.js> for the app's three.js
  * Every step is 0.1 s of flight. Prints: longest script times (ms), frames over 16 ms, and the drawn frames furthest above the middle value of their neighbours. */
 const { boot } = require("../world/lib.js"), { r128 } = require("./r128.js");
 (async () => {
   const [url, q, id, km, up] = process.argv.slice(2), { b, p, errors } = await boot(url, { w: 160, h: 90, quality: q, route: r128() });
   try {
     const r = await p.evaluate(async ({ id, km, up }) => {
-      const LK = RJ.lifekit, W = RJ.world, A = RJ.atlas.byId[id], cam = RJ.camera, m = A.marker, g = Math.max(0, W.gen.height(m.x, m.z)), base = A.s && A.s.y > g + 500 ? A.s.y : g, pl = RJ.game.mode.player, vel = new THREE.Vector3(0, 0, -250), nap = (t) => new Promise((r) => setTimeout(r, t));
+      const LK = RJ.lifekit, W = RJ.world, A = RJ.atlas.byId[id] || { marker: { x: +id.split(":")[0], z: +id.split(":")[1] } }, cam = RJ.camera, m = A.marker, g = Math.max(0, W.gen.height(m.x, m.z)), base = A.s && A.s.y > g + 500 ? A.s.y : g, pl = RJ.game.mode.player, vel = new THREE.Vector3(0, 0, -250), nap = (t) => new Promise((r) => setTimeout(r, t));
       const place = (d) => { cam.position.set(m.x + d * 0.2, Math.max(base + up, W.gen.height(m.x + d * 0.2, m.z + d) + 120), m.z + d); cam.rotation.order = "YXZ"; cam.rotation.set(-0.05, Math.atan2(0.2, 1), 0); cam.updateMatrixWorld(); pl.pos.copy(cam.position); };
       await V.set({ x: m.x + km * 200, y: base + up, z: m.z + km * 1000, yaw: 0, pitch: 0 }); const D = [], T = [];
       for (let i = 0; i < 30; i++) { RJ.atlas.update(0.05, cam); V.frame(i < 4 ? 1 : 0); }

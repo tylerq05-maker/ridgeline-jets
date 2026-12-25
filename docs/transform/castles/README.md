@@ -38,4 +38,6 @@ Draw calls rise by 4 to 60 per view. Fly-ins at Emberspire and Ironmoat on Low: 
 - People checked against the solid floors. The harbour piers and some courtyard floors are not solid, so the tool reports those people wrongly.
 - Sound measured at all nine by day, at 4 km and during the event: heard, left and right differ, quieter far away. Nobody has listened to it.
 
-Not tested: a real graphics card, a phone, crashing into the new ramps in play. Houses, tents and harbour are not solid.
+Later: houses and harbour made solid, and the outer half of three ramps, which had no effect at first (docs/transform/country/README.md).
+
+Not tested: a real graphics card, a phone, crashing into the new ramps in play. Tents are not solid.

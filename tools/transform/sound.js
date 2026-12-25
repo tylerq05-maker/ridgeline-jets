@@ -38,6 +38,7 @@ const { chromium } = require("playwright");
       r.sources = S.sounds.length; r.day = await T.db(5); r.heard = Object.keys(T.heard);
       T.at(v.x + s.r * 0.9, v.y, v.z, 0); await wait(2500); r.left = await T.db(3); T.at(v.x + s.r * 0.9, v.y, v.z, Math.PI); await wait(2500); r.right = await T.db(3);
       T.at(v.x + 4000, v.y + 300, v.z); await wait(2500); r.far4km = await T.db(3);
+      if (!L.events.find(ev)) return r; // a place without an event
       T.at(v.x, v.y + 25, v.z + 30); T.heard = {}; T.once = {}; r.started = L.events.trigger(ev, true); const e = L.events.find(ev), t0 = performance.now(); r.event = [];
       while (e.on && performance.now() - t0 < 100000) { const q = await T.db(4); r.event.push(Math.max(q[0], q[1])); } r.ran = Math.round(e.T); if (e.on) L.events.stop(e); r.inEvent = Object.keys(T.heard); r.single = Object.keys(T.once); return r;
     }, [site, ev]); console.log(JSON.stringify(o));

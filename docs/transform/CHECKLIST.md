@@ -94,5 +94,5 @@ Details, timings and open points: docs/transform/WILD.md
 | Item | Done |
 |---|---|
 | Ninja village and Cape Halcyon: small additions only, kept as they are | [ ] |
-| Roads, railways, sea lanes and countryside between locations | [ ] |
+| Roads, railways, sea lanes and countryside between locations (js/loc-country.js; docs/transform/country) | [x] |
 | Full tour of every location, before/after pictures, speed table, long-session memory check | [ ] |
