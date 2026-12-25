@@ -38,7 +38,7 @@
     if (!(bx0 < bx1)) return; cp0[0] = Math.round((bx0 + bx1) / 2); cp0[1] = Math.round((bz0 + bz1) / 2);
     const y0 = Math.round(C.opts.ground(cp0[0], cp0[1])) || 0, X = cp0[0], Z = cp0[1];
     const V = { C, cars: [], peds: [], sit: [], segs: [], on: false };
-    const T = LK.site({ id: "city-" + id, name: L.NAMES[id] || id.toUpperCase(), x: X, y: y0, z: Z, rot: 0, r: Math.hypot(bx1 - bx0, bz1 - bz0) / 2 + 700, load: 5000, city: V,
+    const T = LK.site({ id: "city-" + id, name: L.NAMES[id] || id.toUpperCase(), x: X, y: y0, z: Z, rot: 0, r: Math.hypot(bx1 - bx0, bz1 - bz0) / 2 + 700, load: 5000, city: V, keep: true /* the street life is tied to the city itself */,
       async build(s) { const types = [...new Set(M.cars.split(" "))]; await LK.moves.ready(types); await fill(s, V, M); V.snd = voices(s); for (const f of L.extra[id] || []) { try { await f(s, V, C); } catch (e) { console.warn("City life " + id, e && e.stack || e); } } },
       update(s, dt, cam) { step(s, V, dt, cam); listen(s, V, dt, cam.position); for (const f of V.upd || []) f(dt, cam); } });
     T.quiet = true; T.crowdLod = 2.1; V.S = T; L.sites[id] = T; for (const f of L.places[id] || []) { try { f(C, V); } catch (e) { console.warn("City place " + id, e && e.stack || e); } } return T;

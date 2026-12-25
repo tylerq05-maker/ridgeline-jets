@@ -60,7 +60,19 @@ On the approach on Medium, one run each: the extra time of the longest drawn fra
 | lap 2 | 6046 | 284 | 286 | 325 MB | 1052 MB |
 | lap 3 | 6044 | 284 | 286 | 325 MB | 1052 MB |
 
-Nothing leaks. But a location stays in memory once visited: someone who sees the whole world in one session ends at about 1.4 GB (graphics memory not included). That may be too much for a phone; locations giving their memory back is not built.
+Nothing leaks, but in that version a location stayed in memory once visited.
+
+**Since then places far behind you are unloaded** (js/lifekit.js, `LK.unload`; rules in LIFEKIT.md), and cities and the park give back their copy on the graphics card beyond the horizon. The same 58 stops, Low, new renderer:
+
+| After | Models | Places loaded | Script memory | Data buffers | Graphics card (from the start of the tour) |
+|---|---|---|---|---|---|
+| lap 1, unloading off (`HOLD=1e9`) | 5653 | 95 | 324 MB | 1049 MB | 430 MB |
+| lap 1 | 2911 | 37 | 286 MB | 799 MB | 202 MB |
+| lap 2 | 3054 | 35 | 290 MB | 801 MB | 277 MB |
+
+On Medium with the old renderer (the Claude app), lap 1 ends with 105 MB of places (limit 110), 1103 MB of data buffers and 300 MB on the graphics card (starting from 317 MB of buffers); no comparison without unloading was made there.
+
+What is left is mostly the basic models of the eight cities, Starwick and the village (about 565 MB), which stay built.
 
 ## Low pass over water and desert
 The table above was measured before the new wakes (js/lowpass.js, 20d3433). This is 853869a against 20d3433, a pass at 250 m/s, 14 m up, on the new renderer (tools/transform/lowpass.js); pictures in `low-pass.jpg`.

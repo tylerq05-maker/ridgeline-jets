@@ -253,6 +253,8 @@
     p.x = o.x; p.z = o.z; p.y = o.y != null ? o.y : S.ground(o.x, o.z); p.yaw = p.py = o.yaw || 0; p.t0 = LK.now; p.gait = ID[o.gait || "walk"]; p.speed = (o.speed || 1.05 + RR() * 0.5) * (p.scale < 0.8 ? 0.85 : 1); p.react = o.react === false ? -1 : ID[o.react || (RR() < 0.5 ? "cheer" : RR() < 0.5 ? "wave" : "photo")]; p.grp = o.group || S.crowd || 0; p.vip = !!o.vip; p.air = !!o.air || ["swim", "float", "climb", "cling", "abseil", "skydive", "wingsuit", "hang", "dangle"].includes(o.act); p.do(o.act || "stand"); S.people.push(p); list.push(p); PP.changed = true; return p;
   };
   PP.remove = function (p) { let i = list.indexOf(p); if (i >= 0) list.splice(i, 1); i = p.S.people.indexOf(p); if (i >= 0) p.S.people.splice(i, 1); PP.changed = true; };
+  /** Everyone of a location leaves (it is being unloaded). */
+  PP.drop = function (S) { let n = 0; for (const p of list) if (p.S !== S) list[n++] = p; list.length = n; S.people = []; PP.changed = true; };
   const count = (n) => Math.max(1, Math.round(n * LK.amount()));
   /** n walkers on a net. They keep to their side, stop now and then, turn at crossings and never all at once. o.stops: actions for the pauses. */
   PP.walkers = function (S, net, n, o) {

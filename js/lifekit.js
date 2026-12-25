@@ -205,15 +205,20 @@
     for (const [k, q] of C) { const M = q.map(make), kx = Math.round(k / 4096), kz = k - kx * 4096; let y0 = 1e9, y1 = -1e9; for (const m of M) if (m) { m.geometry.computeBoundingBox(); y0 = Math.min(y0, m.geometry.boundingBox.min.y); y1 = Math.max(y1, m.geometry.boundingBox.max.y); } e.C.push({ M, x: (kx + 0.5) * cs, y: (y0 + y1) / 2, z: (kz + 0.5) * cs, h: (y1 - y0) / 2, d: 0, cur: -2 }); if (cnt > 3e5) { cnt = 0; await K.breathe(true); } }
     for (const q of src) { S.group.remove(q.g); q.M.forEach((m) => m.geometry.dispose()); } S.lods = S.lods.filter((q) => !q.join); S.lods.push(e); S.group.add(g);
   }
+  const share = (l) => { for (const g of l) if (g) g.userData.shared = true; return l; };
   /** A mesh that swaps level by distance: dist = [near→middle, middle→far, far→gone]. Added to the group, handled by the location. */
   LK.lod = function (site, fn, o) {
-    o = o || {}; const g = new THREE.Group(), G = Array.isArray(fn) ? fn : LK.levels(fn, o.levels), D = o.dist || [350, 1600, 9000]; g.position.set(o.x || 0, o.y || 0, o.z || 0); g.rotation.y = o.ry || 0;
+    o = o || {}; const g = new THREE.Group(), G = o.own ? fn : Array.isArray(fn) ? share(fn) : LK.levels(fn, o.levels), D = o.dist || [350, 1600, 9000]; g.position.set(o.x || 0, o.y || 0, o.z || 0); g.rotation.y = o.ry || 0;
     const M = G.map((q, l) => { if (!q) return null; const m = new THREE.Mesh(q, LK.material(l > 0)); m.castShadow = l === 0 && o.shadow !== false; m.receiveShadow = l === 0; m.visible = false; g.add(m); return m; });
     g.updateMatrix(); g.matrixAutoUpdate = false; site.group.add(g); const e = { g, M, D, x: g.position.x + (o.cx || 0), y: g.position.y + (o.cy || 0), z: g.position.z + (o.cz || 0), r: o.r || (G[0] || G[1]).boundingSphere.radius, cur: -2, join: M.length === 3 && M[0] && M[1] && M[2] && o.shadow !== false && D[1] > 900 }; site.lods.push(e); return e;
   };
+  /** The same for big things: one level at a time with the game going on in between (await it). */
+  LK.lodBig = async function (site, fn, o) {
+    const G = []; for (let l = 0; l < ((o && o.levels) || 3); l++) { await K.breathe(true); const b = new Builder(l), r = fn(b, l); /* a generator rests at every yield */ if (r && r.next) while (!r.next().done) await K.breathe(); await K.breathe(true); G.push(b.p.length ? K.geometry(b, 1) : null); } await K.breathe(true); return LK.lod(site, G, Object.assign({}, o, { own: true }));
+  };
   /** Many copies of a built thing: list of { x, y, z, ry, s, c } in the location's own metres; sorted into cells so far or hidden parts are skipped. */
   LK.scatter = function (site, fn, list, o) {
-    o = o || {}; const G = Array.isArray(fn) ? fn /* models shared between locations */ : fn.isBufferGeometry ? [fn] : LK.levels(fn, o.levels), D = o.dist || [160, 700, 3000], cs = o.cell || 240, C = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
+    o = o || {}; const G = Array.isArray(fn) ? share(fn) /* models shared between locations */ : fn.isBufferGeometry ? share([fn]) : LK.levels(fn, o.levels), D = o.dist || [160, 700, 3000], cs = o.cell || 240, C = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
     for (const i of list) { const k = Math.floor(i.x / cs) + "," + Math.floor(i.z / cs); if (!C.has(k)) C.set(k, []); C.get(k).push(i); }
     for (const L_ of C.values()) { let x = 0, y = 0, z = 0; for (const i of L_) { x += i.x / L_.length; y += (i.y || 0) / L_.length; z += i.z / L_.length; } let r = 0; for (const i of L_) r = Math.max(r, Math.hypot(i.x - x, i.z - z)); const g = new THREE.Group(); g.position.set(x, y, z);
       const M = G.map((q0, l) => { if (!q0) return null; const im = new THREE.InstancedMesh(q0, o.material || LK.material(l > 0), L_.length); L_.forEach((i, n) => { m4.compose(p.set(i.x - x, (i.y || 0) - y, i.z - z), q.setFromEuler(e.set(i.rx || 0, i.ry || 0, i.rz || 0, "YXZ")), s.set((i.s || 1) * (i.sx || 1), (i.s || 1) * (i.sy || 1), (i.s || 1) * (i.sz || 1))); im.setMatrixAt(n, m4); im.setColorAt(n, col.setRGB(...((o.tint && i.c) || [1, 1, 1]))); /* always a colour: r128 crashes when one material is shared by copies with and without */ }); im.frustumCulled = false; im.castShadow = l === 0 && !!o.shadow; im.receiveShadow = l === 0; im.visible = false; g.add(im); return im; });
@@ -246,10 +251,41 @@
     for (const m of off) m.visible = false;
   }
   LK.warm = warm;
+  /* ----- places left far behind give their memory back; they are built again, step by step, on the way back ----- */
+  const each = (o, f) => o.traverse((m) => { const g = m.geometry; if (g) { for (const k in g.attributes) { const a = g.attributes[k]; f(a.isInterleavedBufferAttribute ? a.data : a); } if (g.index) f(g.index); } if (m.instanceMatrix) f(m.instanceMatrix); if (m.instanceColor) f(m.instanceColor); });
+  const weigh = (o) => { const had = new Set(); let n = 0; each(o, (a) => { if (a.array && !had.has(a)) { had.add(a); n += a.array.byteLength; } }); return n; };
+  /** Before a build: note what the place is without it, or (built before) put it back to that. */
+  function fresh(S) {
+    if (!S.bare) { const v = {}; for (const k of Object.keys(S)) v[k] = Array.isArray(S[k]) ? S[k].slice() : S[k]; Object.defineProperty(S, "bare", { value: { v, kids: S.group.children.slice() } }); return; }
+    const v = S.bare.v, keep = { state: S.state, on: S.on, d: S.d, p: S.p, group: S.group }; for (const k of Object.keys(S)) if (!(k in v)) delete S[k]; for (const k in v) S[k] = Array.isArray(v[k]) ? v[k].slice() : v[k]; Object.assign(S, keep);
+  }
+  const bin = [];
+  /** Take a built place apart. Its solid boxes stay (they weigh nothing) until it is built again. */
+  LK.unload = function (S) {
+    if (S.state !== 2 || S.on || !S.bare || S.keep) return false; const kids = new Set(S.bare.kids), ev = new Set(S.bare.v.events || []);
+    if (LK.events) LK.events.drop(S, ev); if (LK.people) LK.people.drop(S);
+    for (const o of S.group.children.slice()) if (!kids.has(o)) { S.group.remove(o); o.traverse((m) => { if (m.geometry || m.dispose) bin.push(m); }); } RJ.world.scene.remove(S.group); if (S.trash) bin.push(...S.trash);
+    const solids = S.solids, sr = S.sr; fresh(S); S.solids = solids; S.sr = sr; S.state = 0; S.bytes = 0; S.p = null; LK.stats.unloaded = (LK.stats.unloaded || 0) + 1; return true;
+  };
+  /** A few buffers a frame, so that the clean-up itself is never felt. */
+  function empty(n) { while (bin.length && n-- > 0) { const m = bin.pop(); if (m.isTexture) { m.dispose(); continue; } const g = m.geometry; if (g && !g.userData.shared) g.dispose(); if (m.isInstancedMesh && m.dispose) m.dispose(); } }
+  /** Cities, the park and the like stay built, but far beyond the horizon their copy on the graphics card is given back.
+   *  It returns by itself, piece by piece, as each piece is drawn again. One branch of the scene per call. */
+  let at = 0; const _w = new THREE.Vector3();
+  function park(cam) {
+    const l = RJ.world.scene.children, lim = Math.max(26000, (cam.far || 0) * 1.6); let o = null; for (let i = 0; i < l.length && !o; i++) { const q = l[at++ % l.length]; if (q.children.length > 8 && !/^life/.test(q.name)) o = q; } if (!o) return;
+    o.traverse((m) => { const g = m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh && m.geometry; if (!g || g.userData.shared || !g.boundingSphere || !g.attributes.position || g.attributes.position.count < 600) return; const far = _w.copy(g.boundingSphere.center).applyMatrix4(m.matrixWorld).distanceTo(cam.position) - g.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis() > lim; if (far && !m.userData.lkPark) bin.push(m); if (far !== !!m.userData.lkPark) m.userData.lkPark = far; });
+  }
+  let ct = 0;
+  function tidy(dt, cam) {
+    empty(bin.length > 200 ? 14 : 7); if ((ct -= dt) > 0) return; ct = 1.5; let sum = 0, far = null, fd = 0;
+    for (const S of LK.sites) { if (S.state !== 2) continue; sum += S.bytes || 0; if (S.on) { S.left = 0; continue; } S.left = (S.left || 0) + 1.5; if (S.keep || S.left < 45) continue; const k = S.d - S.load * 1.15, w = Math.min(k, 40000) * ((S.bytes || 0) + 3e5); if (k > 6000 && w > fd) { fd = w; far = S; } }
+    LK.stats.held = sum; if (bin.length > 60) return; if (far && sum > (LK.hold || [60, 110, 180, 260][LK.q()]) * 1e6) LK.unload(far); else park(cam);
+  }
   let queue = Promise.resolve();
   LK.load = function (S) {
-    if (S.state) return S.p; S.state = 1;
-    return (S.p = queue = queue.then(async () => { const t = performance.now(); try { await LK.textures(); if (LK.prepare) await LK.prepare(); await S.build(S); await join(S); S.group.updateMatrixWorld(true); await warm(S.group); S.group.traverse((o) => { if (o !== S.group && !o.userData.moves) o.matrixAutoUpdate = false; }); RJ.world.scene.add(S.group); S.state = 2; S.ms = Math.round(performance.now() - t); } catch (e) { S.state = -1; console.warn("Location failed: " + S.id, e && e.stack || e); } }));
+    if (S.state) return S.p; S.state = 1; fresh(S);
+    return (S.p = queue = queue.then(async () => { const t = performance.now(); try { await LK.textures(); if (LK.prepare) await LK.prepare(); await S.build(S); await join(S); S.group.updateMatrixWorld(true); await warm(S.group); S.group.traverse((o) => { if (o !== S.group && !o.userData.moves) o.matrixAutoUpdate = false; }); RJ.world.scene.add(S.group); S.bytes = weigh(S.group); S.left = 0; S.state = 2; S.ms = Math.round(performance.now() - t); } catch (e) { S.state = -1; console.warn("Location failed: " + S.id, e && e.stack || e); } }));
   };
   const _l = new THREE.Vector3(), _f = new THREE.Frustum(), _m = new THREE.Matrix4(), _s = new THREE.Sphere();
   function levels(S, cam) {
@@ -267,7 +303,7 @@
     _f.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); LK.frustum = _f; lt -= dt; const re = lt <= 0; if (re) lt = 0.2; let near = null, nd = 1e9;
     for (const S of LK.sites) { const p = cam.position, d = (S.d = Math.max(0, Math.hypot(p.x - S.x, p.z - S.z, (p.y - S.y) * 0.7) - S.r)); if (d < S.load && !S.state) LK.load(S); if (S.state !== 2) continue; const on = d < S.load * 1.15;
       if (on !== S.on) { S.on = on; S.group.visible = on; if (S.show) S.show(S, on); } if (!on) continue; if (d < nd) { nd = d; near = S; } if (re || S.far !== (d > 4000)) { levels(S, cam); S.far = d > 4000; } if (S.update) { try { S.update(S, dt, cam, d); } catch (e) { if (!S.err) console.warn("Location " + S.id, e.stack || e); S.err = e; } } }
-    LK.near = near; if (LK.people) LK.people.update(dt, cam, near); if (LK.moves) LK.moves.update(dt, cam); if (LK.fx) LK.fx.update(dt, cam, near); if (LK.events) LK.events.update(dt, cam); if (LK.sound) LK.sound.update(dt, cam);
+    tidy(dt, cam); LK.near = near; if (LK.people) LK.people.update(dt, cam, near); if (LK.moves) LK.moves.update(dt, cam); if (LK.fx) LK.fx.update(dt, cam, near); if (LK.events) LK.events.update(dt, cam); if (LK.sound) LK.sound.update(dt, cam);
   };
   /** Load the locations round a point now (the loading screen waits for this). */
   LK.preload = (x, z) => { const l = LK.sites.filter((S) => Math.hypot(S.x - x, S.z - z) - S.r < S.load); if (l.length) K.urgent = true; return Promise.all(l.map(LK.load)).then(() => { if (l.length) K.urgent = false; }); };

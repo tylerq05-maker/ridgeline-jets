@@ -25,6 +25,14 @@ RJ.lifekit.start((plan, atlas) => {            // runs once the world's landmark
 Everything made in `build` is compiled and uploaded before it is first shown. Call `await LK.moves.ready(["sedan", "bus"])` for the vehicles you use.
 Presets: `LK.q()` 0 to 3 (Low to Ultra), `LK.amount()` 0.5 to 1.25. People, traffic and particles already scale with it.
 
+**Places are unloaded.** When the built places together hold more than 60 / 110 / 180 / 260 MB (Low to Ultra), one that has been out of sight for 45 s and is 6 km beyond its loading distance is taken apart, big and far ones first (`LK.unload`), and built again on the way back. So `build(S)` must be able to run twice:
+- Everything it makes goes into `S.group`, or is made through the kit (people, movers, sounds, events). Whatever it adds to `S` itself is removed for you.
+- Do not keep things from a build in variables outside `build`, and do not add to them (`list.push`) a second time.
+- A texture made for one place goes into `S.trash`. Models given as an array to `LK.lod`/`LK.scatter` count as shared and stay.
+- `keep: true` on `LK.site` leaves a place loaded for good (city street life, Starwick).
+- For a big building use `await LK.lodBig(S, fn, o)`: one level of detail per step; if `fn` is a generator, it also rests at every `yield`.
+- Check: `tools/transform/redo.js` builds every place, takes it apart and builds it again.
+
 ## 2. Buildings and props
 
 ```js

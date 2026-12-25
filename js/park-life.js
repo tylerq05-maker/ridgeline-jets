@@ -79,7 +79,7 @@
   /* ======================= the life kit's people, vehicles and boats ======================= */
   const LK = RJ.lifekit; if (!LK) return;
   const R9 = (() => { let s = 77123; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })(), pickR = (l) => l[Math.floor(R9() * l.length)];
-  LK.start((PK.lifeStart = () => { if (!PK.site || LF.S) return; const K = PK.K; const grp = []; LF.S = LK.site({ id: "starwick", name: "STARWICK", x: K.X0, y: K.E, z: K.Z0, rot: K.ROT, r: K.R0, load: 5600, async build(Z) { if (!LF.ready) { PK.preload && PK.preload(K.X0, K.Z0); await new Promise((r) => { LF.go = r; const w = setInterval(() => { if (LF.ready) { clearInterval(w); r(); } }, 300); }); } await fill(Z, grp); }, update(Z, dt, cam, d) { tick(Z, dt, cam, d, grp); }, show() {} }); if (PK.events) PK.events(LF.S); }));
+  LK.start((PK.lifeStart = () => { if (!PK.site || LF.S) return; const K = PK.K; const grp = []; LF.S = LK.site({ id: "starwick", name: "STARWICK", x: K.X0, y: K.E, z: K.Z0, rot: K.ROT, r: K.R0, load: 5600, keep: true, async build(Z) { if (!LF.ready) { PK.preload && PK.preload(K.X0, K.Z0); await new Promise((r) => { LF.go = r; const w = setInterval(() => { if (LF.ready) { clearInterval(w); r(); } }, 300); }); } await fill(Z, grp); }, update(Z, dt, cam, d) { tick(Z, dt, cam, d, grp); }, show() {} }); if (PK.events) PK.events(LF.S); }));
   async function fill(Z, grp) {
     const P = LK.people, M = LK.moves, base = Z.people.length; for (let i = 0; i < 7; i++) grp.push(P.group()); LF.grp = grp; const gOf = (x, z) => grp[PK.landOf(x, z)], KITS = ["tourist", "tourist", "city"];
     // walkers

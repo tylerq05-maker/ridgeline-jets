@@ -13,6 +13,8 @@
    *    phases: [{ name, secs (number or [a, b]), start(e), update(e, dt, k) }], cooldown (seconds), end(e), stop(e): put everything back at once,
    *    can(): may it start now?, cam(e, t, pos, look): places the camera in the LOCATION's metres and returns the field of view } */
   E.register = function (o) { const e = Object.assign({ near: 2200, show: 5200, first: [12, 35], every: [150, 320], cooldown: 30, phases: [], on: false, i: -1, t: 0, T: 0, k: 0, cool: 0, runs: 0, data: {} }, o); e.wait = rnd(e.first); E.all.push(e); (e.S.events = e.S.events || []).push(e); return e; };
+  /** The events of a location that is being unloaded (all but those in the set). */
+  E.drop = function (S, but) { E.all = E.all.filter((e) => { if (e.S !== S || but.has(e)) return true; if (e.on) E.stop(e); if (U && U.e === e) U.e = null; return false; }); };
   const rnd = (r) => (Array.isArray(r) ? r[0] + Math.random() * (r[1] - r[0]) : r);
   E.find = (id) => E.all.find((e) => e.id === id);
   /** Start an event (by id or object). Another big one that is running makes it wait, unless force. */
