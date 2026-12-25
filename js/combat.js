@@ -83,7 +83,7 @@
   };
 
   C.reset = function () {
-    if (RJ.nuke) RJ.nuke.reset();
+    if (RJ.nuke) RJ.nuke.reset(); if (RJ.meteor) RJ.meteor.reset();
     C.aircraft.forEach((a) => a.dispose());
     C.aircraft = [];
     C.missiles.forEach((m) => RJ.scene.remove(m.mesh)); C.missiles = [];

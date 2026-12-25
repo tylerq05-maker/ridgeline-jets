@@ -9,6 +9,7 @@
 | js/cityedge.js | The town around the real map of Tokyo, Dubai, Hong Kong, Rio, Chicago and Tampa, laid out as map tiles so it shares facades, streets, cars and people; the traced harbour, bays, lake and rivers; the bridge islands |
 | js/sf-homes.js | San Francisco's housing districts beyond the street map: painted streets, yards, parked and moving cars, bay-window fronts close up |
 | js/citylife.js | Cars, buses, taxis with working signals, and people, in a bubble round the camera on the real streets |
+| js/meteor.js | The meteor over New York (`]`, or the second row of the event panel; only the player starts it, `]` again turns time back). Everything is a function of `RJ.meteor.T`; each building's fate is an attribute (`aHit`) written while the sirens sound, drawn by a second facade material that is used only while there is damage. Hooks: `C.onMesh`, `C.after`, `C.still` in js/osmcity.js and js/citylife.js, `NYC.after`, and `wide`, `key`, `firm`, `E.hush` in js/lifekit-events.js. |
 | js/cityevents.js, js/cityfire.js, js/cityshows.js | The shows: `CE.harbor` fireworks, `CE.parade`, `CE.fire`, `CE.concert`, `CE.race`, `CE.fountains`, `CE.droneShow`, `CE.stadium` … |
 
 Start a show: fly near it and press `'` (or the button on the panel), `\` to watch. Test: `RJ.lifekit.events.trigger("nyc-harbor", true)`.

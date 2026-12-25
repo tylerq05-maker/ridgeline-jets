@@ -258,7 +258,7 @@
       const g = decodeGen(key); let r = g.next(); while (!r.done) r = g.next();
       return r.value;
     }
-    C.decode = decode;
+    C.decode = decode; C.decodeGen = decodeGen; // (C.onMesh, C.after: hooks of the meteor, js/meteor.js)
     /** Decode one tile a slice at a time (the block builder yields every few dozen buildings). */
     function* decodeGen(key) {
       let T = C.tiles.get(key);
@@ -527,7 +527,7 @@
       const g0 = yield* lo.geometryGen(); lo.free(); const g1 = yield* hi.geometryGen(); hi.free(); let g2 = null;
       if (RJ.streets) { const tb = Buf.take(tl.x, tl.z); yield* RJ.streets.trees(tb, C, T, opts); const mk = tb.mark; g2 = yield* tb.geometryGen(); tb.free(); if (g2) g2.userData.mark = mk; }
       out.low = mesh(g0, tl.x, tl.z, mat, opts.nearLayer); out.tall = mesh(g1, tl.x, tl.z, mat); out.trees = mesh(g2, tl.x, tl.z, leafMat(), opts.nearLayer);
-      for (const m of [out.low, out.tall]) if (m) m.userData.osm = { block: B.key, lod: 1 };
+      for (const m of [out.low, out.tall]) if (m) { m.userData.osm = { block: B.key, lod: 1 }; if (C.onMesh) yield* C.onMesh(m); }
       yield 1; // (each big upload gets a frame of its own)
       if (gr) { out.road = mesh(gr, tl.x, tl.z, RJ.streets.material(id), opts.nearLayer != null ? opts.nearLayer : 5); if (out.road) out.road.renderOrder = -1; }
       B.mid[k] = out;
@@ -535,12 +535,12 @@
     function* buildFar(B) {
       const fb = Buf.take(B.x, B.z); let n = 0;
       for (const tl of B.tiles) { yield* decodeGen(tl.key); for (const b of C.tiles.get(tl.key).B) { if ((b.h < 12 || b.area < 110) && !(b.edge && !b.kind && b.h > 8)) continue; addBuilding(fb, b, true); if ((++n & 15) === 0) yield; } }
-      const g = yield* fb.geometryGen(); fb.free(); B.far = mesh(g, B.x, B.z, mat) || true; if (B.far !== true) B.far.userData.osm = { block: B.key, lod: 2 };
+      const g = yield* fb.geometryGen(); fb.free(); B.far = mesh(g, B.x, B.z, mat) || true; if (B.far !== true) { B.far.userData.osm = { block: B.key, lod: 2 }; if (C.onMesh) yield* C.onMesh(B.far); }
     }
     function* buildRoads(B) { const Ts = []; for (const tl of B.tiles) { yield* decodeGen(tl.key); Ts.push(C.tiles.get(tl.key)); } const g = yield* RJ.streets.far(C, Ts, B, opts); B.rf = mesh(g, B.x, B.z, RJ.streets.material(id), opts.nearLayer != null ? opts.nearLayer : 5) || true; if (B.rf !== true) B.rf.renderOrder = -1; }
     function* buildCell(c) {
       const x = (c.i + 0.5) * C.CELL, z = (c.j + 0.5) * C.CELL, fb = Buf.take(x, z); yield* RJ.cityDetail.cell(fb, C, c, opts); c.n = c.B.length;
-      const g = yield* fb.geometryGen(); fb.free(); c.mesh = mesh(g, x, z, mat, opts.nearLayer != null ? opts.nearLayer : 5) || true; if (c.mesh !== true) { c.mesh.visible = true; c.mesh.castShadow = false; c.mesh.userData.osm = { lod: 0 }; }
+      const g = yield* fb.geometryGen(); fb.free(); c.mesh = mesh(g, x, z, mat, opts.nearLayer != null ? opts.nearLayer : 5) || true; if (c.mesh !== true) { c.mesh.visible = true; c.mesh.castShadow = false; c.mesh.userData.osm = { lod: 0 }; if (C.onMesh) yield* C.onMesh(c.mesh); }
     }
     const dropCell = (c) => { if (c.mesh && c.mesh !== true) kill(c.mesh); c.mesh = null; if (c.spots) { for (const q of c.spots) q.on = false; c.spots = null; } };
     const dropMid = (B) => { for (let k = 0; k < B.mid.length; k++) { const q = B.mid[k]; if (q) { kill(q.low); kill(q.tall); kill(q.road); kill(q.trees); B.mid[k] = null; } } };
@@ -552,7 +552,7 @@
     C.update = function (cam) {
       const tU = performance.now(); doze(cam);
       if (C.asleep) { if (reach(cam) > 26000) return; C.asleep = false; }
-      try { update(cam); } finally { const dt = performance.now() - tU; C.stats.lastMs = dt; if (dt > (C.stats.maxUpdateMs || 0)) C.stats.maxUpdateMs = dt; C.stats.updates = (C.stats.updates || 0) + 1; C.stats.sumMs = (C.stats.sumMs || 0) + dt; }
+      try { update(cam); if (C.after) C.after(cam); } finally { const dt = performance.now() - tU; C.stats.lastMs = dt; if (dt > (C.stats.maxUpdateMs || 0)) C.stats.maxUpdateMs = dt; C.stats.updates = (C.stats.updates || 0) + 1; C.stats.sumMs = (C.stats.sumMs || 0) + dt; }
     };
     /** Metres from the camera to the edge of the street map. */
     let mid = null;

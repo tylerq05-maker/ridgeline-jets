@@ -60,7 +60,7 @@
   /* ======================= the bubble ======================= */
   let tick = 0;
   function step(s, V, dt, cam) {
-    const C = V.C, cp = cam.position, low = cp.y - hereY(C, cp) < 330; tick++;
+    const C = V.C, cp = cam.position, low = cp.y - hereY(C, cp) < 330 && !(C.still && C.still(cp.x, cp.z)); tick++; // (nobody walks through ruins: js/meteor.js)
     if (!low) { if (V.on) { V.on = false; s.quiet = true; for (const m of V.cars) drop(m); for (const p of V.peds) { p.hide = true; p.w.g = null; p.next = 1e9; } for (const p of V.sit) { p.hide = true; p.spot = null; } LK.people.changed = true; } return; }
     if (!V.on) { V.on = true; V.fresh = 2; s.quiet = false; V.cx = 1e9; }
     dt = Math.min(dt, 0.1); const mv = Math.hypot(cp.x - V.cx, cp.z - V.cz);

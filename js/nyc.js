@@ -550,7 +550,7 @@
     }
     for (const f of NYC.solids) { const v = f(x, z); if (v > h) h = v; }
     if (NYC.osm) { const v = NYC.osm.heightAt(x, z); if (v > h) h = v; }
-    return h;
+    return NYC.after ? NYC.after(x, z, h) : h; // (js/meteor.js: what is left of it)
   };
   NYC.solids = []; // landmark collision functions (x, z) → top y
   NYC.deckSolids = []; // bridge decks (x, y, z) → inside: slabs you can fly under
