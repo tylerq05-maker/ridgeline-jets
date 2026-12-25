@@ -24,7 +24,7 @@ Columns: **Look** (models, ground, light) · **Life** (people, vehicles, animals
 | The Great Dam (docs/transform/dam) | [x] | [x] | [x] | [x] | [x] |
 | Sea Cliff Lighthouse (docs/transform/lighthouse) | [x] | [x] | [x] | [x] | [x] |
 | Alpine Lake (docs/transform/lake) | [x] | [x] | [x] | [x] | [x] |
-| The Canyon Bridge (docs/transform/bridge) | [x] | [x] | [x] | [x] | [ ] Medium met, Low +13 to +19% near the bridge |
+| The Canyon Bridge (docs/transform/bridge) | [x] | [x] | [x] | [x] | [ ] Medium met, Low +13 to +20% near the bridge (docs/transform/tour) |
 
 Notes on the four locations:
 - **Speed**: met at the dam, the lighthouse and the lake on Low and Medium (at most about 10% over before). Open at the bridge: met on Medium, on Low 13 to 19% over at 300 m and on the bridge (docs/transform/SPEED.md). Not measured on a real graphics card or a phone.
@@ -34,12 +34,12 @@ Notes on the four locations:
 | Location | Look | Life | Event | Sound | Speed |
 |---|---|---|---|---|---|
 | New York (docs/transform/nyc) | [x] | [x] | [x] | [x] | [x] |
-| San Francisco Bay (docs/transform/sf) | [x] | [x] | [x] | [x] | [ ] 500 m on Low 13 to 15 % slower |
+| San Francisco Bay (docs/transform/sf) | [x] | [x] | [x] | [x] | [x] |
 | Tokyo (docs/transform/tokyo) | [x] | [x] | [x] | [x] | [x] |
 | Dubai (docs/transform/dubai) | [x] | [x] | [x] | [x] | [x] |
 | Rio de Janeiro (docs/transform/rio) | [x] | [x] | [x] | [x] | [x] |
-| Hong Kong (docs/transform/hk) | [x] | [x] | [x] | [x] | [ ] faster in every view; one drawing step of 1.2 s on the way in, tree shadows (js/trees.js) (software renderer) |
-| Chicago (docs/transform/chicago) | [x] | [x] | [x] | [x] | [ ] faster except 500 m on Low, 8 to 11 % slower |
+| Hong Kong (docs/transform/hk) | [x] | [x] | [x] | [x] | [x] |
+| Chicago (docs/transform/chicago) | [x] | [x] | [x] | [x] | [x] |
 | Tampa (docs/transform/tampa) | [x] | [x] | [x] | [x] | [x] |
 
 ## Wave 3: airfields and military
@@ -88,11 +88,11 @@ Details, timings and open points: docs/transform/WILD.md
 | Huefold, the Dyers' City, id `citadel` (was the White Citadel) | [x] | [x] | [x] | [x] | [x] |
 | Millrace Gorge, id `elfvale` (was the Hidden Valley) | [x] | [x] | [x] | [x] | [x] |
 | Kelpwick Deep, id `bikini` (was the undersea town) | [x] | [x] | [x] | [x] | [x] |
-| The Ye Monument (surroundings and visitors only; statue unchanged) | [x] | [x] | [x] | [x] | [ ] |
+| The Ye Monument (surroundings and visitors only; statue unchanged) | [x] | [x] | [x] | [x] | [x] |
 
 ## Wave 6: final sweep
 | Item | Done |
 |---|---|
 | Ninja village and Cape Halcyon: small additions only, kept as they are (js/loc-edges.js; docs/transform/edges) | [x] |
 | Roads, railways, sea lanes and countryside between locations (js/loc-country.js; docs/transform/country) | [x] |
-| Full tour of every location, before/after pictures, speed table, long-session memory check | [ ] |
+| Full tour of every location, before/after pictures, speed table, long-session memory check (docs/transform/tour) | [x] |

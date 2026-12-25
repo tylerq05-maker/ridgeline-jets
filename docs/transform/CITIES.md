@@ -54,7 +54,7 @@ Software renderer (no graphics card), so only the ratio before : after counts; t
 | Chicago | 706 → **623** | 594 → 608 | 600 → **535** |
 | Tampa | 650 → **533** | 599 → **532** | 499 → **409** |
 
-Missed: San Francisco's 500 m view on Low is 13 to 15 % slower (the buildings are the largest single cost there; blending the windows into a pattern earlier won nothing). Chicago's 500 m view on Low is 2 to 11 % slower, depending on the run.
+The two open views, measured again on 25 December with both versions taking turns in one run (tools/transform/duel.js; steadier than two separate runs, which differed by up to 25 points): 500 m on Low, San Francisco +5 and +6 %, Chicago +1 and -1 %, Hong Kong -17 %. Met.
 
 San Francisco's street on Medium was 16 to 18 % slower until the trees were redone: overlapping leaf pictures cost more than all buildings together. Now the leaves are small in the picture itself, the crowns are a sixth smaller, and leaves take one shadow sample instead of the wide soft filter: 3 % slower than the old, empty street, and faster than it at night. Other streets after the same change, Medium: Chicago 1403 → **1047**, Tokyo 1436 → **1246**, Rio 1534 → **1050**.
 
@@ -81,7 +81,7 @@ Measured again after these repairs, in one tour of New York, San Francisco, Duba
 Crossing New York at 250 m/s: planning the outskirts of a neighbouring city took up to 115 ms in one step, now under 15. Left: 200 to 350 ms once at 12 km, where an airport paints its runway pictures in one go (js/world.js `runwayEndTex`, the same before). In 6 of 12 runs of the new version one more step of 90 to 170 ms appeared at a changing place, in none of 5 runs of the version before the trees and lots, and in none of 10 with the profiler on; the city's own work was 3 ms of it in the one that was taken apart, and its cause is not known.
 
 Drawing, traced draw by draw on a flight over all eight cities (Medium, software renderer; the tracing itself makes frames slower):
-- Hong Kong's step of 1.2 s at 38 km is not the city: the flight passes over a forest there, and 1.0 s of it is the sun shadow of about 390 trees (js/trees.js, shadow map 2048 x 2048). The same trees cause steps of 0.5 to 1.6 s on the way to Chicago and San Francisco. Not changed here.
+- Hong Kong's step of 1.2 s at 38 km is not the city: the flight passes over a forest there, and 1.0 s of it is the sun shadow of about 390 trees (js/trees.js, shadow map 2048 x 2048). The same trees cause steps of 0.5 to 1.6 s on the way to Chicago and San Francisco. Fixed since (cb554b7): measured again on 25 December, no step left there (tour/README.md).
 - Hong Kong at 7.5 km (1.1 s) and Chicago at 8.6 km (1.2 s) were shaders built a second time. The volcano's lamp (js/realms.js) left the scene with its mountain, and three.js builds every lit shader again when the number of lamps changes. The volcano now borrows the explosions' lamp, which is always there: the number stays the same on all eight flights, and near the volcano there is one lamp less to compute. Those rebuilds are gone; the step at Chicago is now 0.8 s, for other reasons.
 - The atomic blast (js/nuke.js) still adds a lamp of its own and has the same effect while it burns.
 - The game's own work never took more than 0.4 s in a step (at 12 km, where the airport is built).

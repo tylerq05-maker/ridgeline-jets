@@ -33,7 +33,7 @@ const PICK = (id) => {
   for (const k of ["sky10k", "high2k", "low500", "street"]) V[k + "N"] = Object.assign({}, V[k], { time: "night" });
   return V;
 };
-(async () => {
+if (require.main !== module) module.exports = { PAGE }; else (async () => {
   const [, , mode, url, out, id, list, a5, a6] = process.argv, cross = mode === "cross", quality = (cross ? list : a5) || "medium", small = mode !== "shots";
   const { b, p, errors } = await boot(url, { route, quality, w: cross ? 320 : small ? 640 : 1280, h: cross ? 180 : small ? 360 : 720 });
   await p.evaluate(PAGE);
