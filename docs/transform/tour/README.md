@@ -62,6 +62,18 @@ On the approach on Medium, one run each: the extra time of the longest drawn fra
 
 Nothing leaks. But a location stays in memory once visited: someone who sees the whole world in one session ends at about 1.4 GB (graphics memory not included). That may be too much for a phone; locations giving their memory back is not built.
 
+## Low pass over water and desert
+The table above was measured before the new wakes (js/lowpass.js, 20d3433). This is 853869a against 20d3433, a pass at 250 m/s, 14 m up, on the new renderer (tools/transform/lowpass.js); pictures in `low-pass.jpg`.
+
+| | Low | Medium |
+|---|---|---|
+| Water | +3 % | +1 % |
+| Desert | +4 % | 0 % |
+
+On the old renderer, Low: water +6 %, desert -1 %, no errors.
+
+The longest step of the script grew from 4 to 15 ms over water on Medium, and stayed under 14 ms elsewhere (one pass each). The forest wave was not measured.
+
 ## Pictures
 `before-after.jpg`: left before, right today, in pairs. Closer pictures are in each location's own folder; Starwick is new and has no "before".
 
