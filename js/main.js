@@ -72,7 +72,7 @@
   };
   cam.reset = function (focus) {
     const d = focus.vis.dims;
-    cam.offs.set(0, Math.max(2.5, d.height * 0.9 + d.len * 0.08), d.len * 1.3 + d.span * 0.3 + 6).applyQuaternion(focus.q);
+    cam.offs.set(0, Math.max(2.5, d.height * 0.9 + d.len * 0.08), d.len * 1.12 + d.span * 0.28 + 4.5).applyQuaternion(focus.q);
     cam.up.copy(focus.up); if (cam.upC) cam.upC.copy(focus.up); cam.gS = 0;
   };
   cam.kick = (a) => { if (RJ.settings.shake) cam.shake = Math.min(2, cam.shake + a); };
@@ -95,7 +95,7 @@
     const d = f.vis.dims;
     // your squadron in close formation: the camera eases back and up so the wingmen are in the shot
     const sqK = f.isPlayer ? cam.distK || 1 : 1; // the Distant view pulls well back
-    const upO = Math.max(2.5, d.height * 0.9 + d.len * 0.08) * (1 + (sqK - 1) * 0.9), back = (d.len * 1.3 + d.span * 0.3 + 6) * sqK;
+    const upO = Math.max(2.5, d.height * 0.9 + d.len * 0.08) * (1 + (sqK - 1) * 0.9), back = (d.len * 1.12 + d.span * 0.28 + 4.5) * sqK;
     // the G you see is eased, so a snatch at the stick swings the camera instead of jolting it
     cam.gS = RJ.damp(cam.gS || 0, f.state === "flying" ? RJ.clamp(f.g - 1, -2, 8) : 0, 4, dt);
     const pull = Math.max(0, cam.gS);
@@ -804,7 +804,7 @@
     for (let d = -PASS_T * SPEED * 0.6; d <= PASS_T * SPEED * 0.6; d += 150) for (const off of [-350, 0, 350]) hi = Math.max(hi, RJ.world.ground(show.c.x + dir.x * d - dir.z * off, show.c.z + dir.z * d + dir.x * off));
     show.alt = hi + 260;
     show.prev = null;
-    show.shot = show.pass % 3; show.t = 0;
+    show.shot = (show.pass + 1) % 3; show.t = 0; // the first thing you see is the close shot from the wing
   }
   function formationAt(t, outP, outQ) {
     const turn = show.shot === 1 ? 0.035 : 0; // the air-to-air pass is a gentle banked turn
@@ -844,11 +844,11 @@
       const side = fv.set(-Math.sin(show.yaw), 0, -Math.cos(show.yaw)).cross(fv2.set(0, 1, 0));
       camera.position.set(show.c.x + side.x * 190, show.alt - 35, show.c.z + side.z * 190);
       const d = camera.position.distanceTo(mid);
-      fov = RJ.clamp(2 * Math.atan(70 / d) / RJ.DEG, 9, 50);
+      fov = RJ.clamp(2 * Math.atan(42 / d) / RJ.DEG, 5, 50);
       camera.lookAt(mid);
     } else if (show.shot === 1) {
       // air-to-air: camera ship flying off the right wing, slightly behind and above
-      camera.position.copy(P).addScaledVector(right, 48 + Math.sin(show.t * 0.3) * 6).addScaledVector(fwd, -30 + show.t * 2.5).addScaledVector(up, 9);
+      camera.position.copy(P).addScaledVector(right, 34 + Math.sin(show.t * 0.3) * 4).addScaledVector(fwd, 6 + show.t * 1.6).addScaledVector(up, 6.5);
       camera.up.copy(up);
       camera.lookAt(mid);
       camera.up.set(0, 1, 0);

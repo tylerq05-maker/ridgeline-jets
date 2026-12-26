@@ -40,6 +40,8 @@
     "  vec2 uv = vec2(dot(satU, vec3(xz, 1.0)), dot(satV, vec3(xz, 1.0)));",
     "  vec2 eg = min(uv, 1.0 - uv);",
     "  float w = satOn * smoothstep(0.0, 0.04, min(eg.x, eg.y)) * (1.0 - smoothstep(satC.z, satC.w, length(xz - satC.xy))) * smoothstep(satX.z, satX.w, length(xz - satX.xy));",
+    // one photo pixel covers tens of metres: near the camera the sharp procedural ground takes over most of it
+    "  w *= mix(0.38, 1.0, smoothstep(700.0, 5200.0, max(length(xz - cameraPosition.xz), cameraPosition.y)));",
     "  if (w < 0.002) return base;",
     "  vec3 s = texture2D(satTex, uv).rgb;",
     "  float l = dot(s, vec3(0.299, 0.587, 0.114));",

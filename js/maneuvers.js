@@ -197,10 +197,9 @@
     if (I.action("cobra")) M.start(pl, "cobra");
     if (I.action("kulbit")) M.start(pl, "kulbit");
     if (I.action("psm")) M.togglePSM(pl);
-    if (!hinted && pl.state === "flying" && M.can(pl, "cobra")) {
-      hinted = true;
-      const K = (a) => RJ.keyLabel(RJ.settings.keys[a]);
-      RJ.ui.flash("ADVANCED MANEUVERS", M.can(pl, "kulbit") ? `${K("cobra")} Cobra · ${K("kulbit")} Kulbit · ${K("psm")} Post-stall mode` : `${K("cobra")} Pugachev's Cobra`, 2.2);
-    }
+    // Free Flight shows this as a quiet tip a little later (modes.js)
+    if (!hinted && pl.state === "flying" && M.can(pl, "cobra") && !(RJ.game.mode && RJ.game.mode.kind === "free")) { hinted = true; RJ.ui.flash("ADVANCED MANEUVERS", keys(pl), 2.2); }
   };
+  const keys = (pl) => { const K = (a) => RJ.keyLabel(RJ.settings.keys[a]); return M.can(pl, "kulbit") ? `${K("cobra")} Cobra · ${K("kulbit")} Kulbit · ${K("psm")} Post-stall mode` : `${K("cobra")} Pugachev's Cobra`; };
+  M.tip = (pl) => (M.can(pl, "cobra") ? "Advanced maneuvers: " + keys(pl) : "");
 })();

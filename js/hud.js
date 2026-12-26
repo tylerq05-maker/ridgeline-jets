@@ -110,7 +110,8 @@
     const small = W < 600;
 
     if (pl.alive) {
-      if (!gunsight) ladder(cam, C);
+      H.out = s.camMode !== "cockpit"; // seen from outside: the jet is the picture, the instruments stay off it
+      if (!gunsight) ladder(cam, C, pl);
       // boresight / gun cross (nose direction incl. AoA)
       const noseDir = tv.set(0, 0, -1).applyQuaternion(pl.mesh.quaternion);
       const bore = proj(tv.copy(pl.pos).addScaledVector(noseDir, 800), cam);
@@ -207,14 +208,16 @@
     if (pl.alive && pl.spec.x99 && RJ.x99 && RJ.settings.hud) RJ.x99.hud(x, W, Hh, pl, cam, proj);
   };
 
-  function ladder(cam, C) {
+  function ladder(cam, C, pl) {
     const cf = tv.set(0, 0, -1).applyQuaternion(cam.quaternion);
     const cr = V3(1, 0, 0).applyQuaternion(cam.quaternion), cu = V3(0, 1, 0).applyQuaternion(cam.quaternion);
     const pitch = Math.asin(RJ.clamp(cf.y, -1, 1)), roll = Math.atan2(cr.y, cu.y);
     const ppr = Hh / (cam.fov * DEG);
     x.save();
     const w = Math.min(520, W * 0.66);
-    x.beginPath(); x.rect(W / 2 - w / 2, Hh * 0.18, w, Hh * 0.6); x.clip();
+    x.beginPath(); x.rect(W / 2 - w / 2, Hh * 0.18, w, Hh * 0.6);
+    if (H.out) { const p = proj(pl.pos, cam); if (p.on) { const R = pl.vis.dims.span * 0.62 * Hh / (2 * Math.tan(cam.fov * DEG / 2) * Math.max(4, pl.pos.distanceTo(cam.position))); x.rect(p.x + R, p.y - R * 0.55, -2 * R, R * 1.1); } x.globalAlpha = 0.5; }
+    x.clip("evenodd");
     x.translate(W / 2, Hh / 2); x.rotate(roll);
     for (let d = -80; d <= 80; d += 10) {
       const y = (pitch - d * DEG) * ppr;
@@ -286,16 +289,16 @@
     box(rx, RJ.fmtInt(ft), "FT");
     const vs = pl.vel.y * 196.85; // ft/min
     text(`M ${pl.mach.toFixed(2)}   G ${pl.g.toFixed(1)}`, lx, cy + 50, "center", 13);
-    text(`α ${(pl.aoa / RJ.DEG).toFixed(1)}°  β ${((pl.beta || 0) / RJ.DEG).toFixed(1)}°`, lx, cy + 66, "center", 12);
+    if (!H.out) text(`α ${(pl.aoa / RJ.DEG).toFixed(1)}°  β ${((pl.beta || 0) / RJ.DEG).toFixed(1)}°`, lx, cy + 66, "center", 12);
     text(`R ${RJ.fmtInt(Math.max(0, pl.agl) * 3.281)}`, rx, cy + 50, "center", 13);
     text(`VS ${vs >= 0 ? "+" : ""}${RJ.fmtInt(vs / 100)}`, rx, cy + 66, "center", 13);
     // second speed unit, metres, and the ground elevation below (useful in the Himalaya)
     const alt2 = SU[0] === "KT" ? ["MPH", 2.23694] : ["KT", 1.94384];
-    text(`IAS ${Math.round(kt)} ${SU[0]}`, lx, cy + 82, "center", 12);
-    text(`BANK ${Math.round(Math.abs(pl.bank) / RJ.DEG)}°`, lx, cy + 98, "center", 11);
+    text(`IAS ${Math.round(kt)} ${SU[0]}`, lx, cy + (H.out ? 66 : 82), "center", 12);
+    if (!H.out) text(`BANK ${Math.round(Math.abs(pl.bank) / RJ.DEG)}°`, lx, cy + 98, "center", 11);
     void alt2;
-    text(`${RJ.fmtInt(pl.pos.y)} M`, rx, cy + 82, "center", 12);
-    text(`GND ${RJ.fmtInt(Math.max(0, pl.pos.y - pl.agl))} M`, rx, cy + 98, "center", 11);
+    if (!H.out) text(`${RJ.fmtInt(pl.pos.y)} M`, rx, cy + 82, "center", 12);
+    if (!H.out) text(`GND ${RJ.fmtInt(Math.max(0, pl.pos.y - pl.agl))} M`, rx, cy + 98, "center", 11);
   }
 
   function heading(pl, C) {

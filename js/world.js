@@ -445,6 +445,7 @@
     const i = RJ.clamp(Math.floor(fx), 0, ch.n - 1), j = RJ.clamp(Math.floor(fz), 0, ch.n - 1);
     const u = RJ.clamp(fx - i, 0, 1), v = RJ.clamp(fz - j, 0, 1);
     const H = ch.heights, a = H[j * N1 + i], b = H[j * N1 + i + 1], c = H[(j + 1) * N1 + i], d = H[(j + 1) * N1 + i + 1];
+    if (Math.abs(a - d) < Math.abs(b - c)) return u > v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v; // the mesh's split (terrain-gen.js)
     if (u + v <= 1) return a + (b - a) * u + (c - a) * v;
     return d + (c - d) * (1 - u) + (b - d) * (1 - v);
   }
@@ -1843,6 +1844,9 @@
         "  vec4 mvPosition = viewMatrix * vec4(c, 1.0);",
         "  float s = info.x; float r = info.y; float cs = cos(r), sn = sin(r);",
         "  vec2 q = vec2(position.x * cs - position.y * sn, position.x * sn + position.y * cs);",
+        "#ifdef MIST",
+        "  q *= vec2(2.6, 0.5);", // a lone round puff reads as a ball: mist lies in flat banks
+        "#endif",
         "  mvPosition.xy += q * s;",
         "  gl_Position = projectionMatrix * mvPosition;",
         "  vUv = uv;",

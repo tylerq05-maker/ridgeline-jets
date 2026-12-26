@@ -1048,8 +1048,9 @@
       let p = 0;
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const a = j * N1g + i, b = a + 1, cc = a + N1g, d = cc + 1;
-        index[p++] = a; index[p++] = cc; index[p++] = b;
-        index[p++] = b; index[p++] = cc; index[p++] = d;
+        // split each cell along its flatter diagonal: a fixed split turns every cliff edge into a row of saw teeth
+        if (Math.abs(heights[a] - heights[d]) < Math.abs(heights[b] - heights[cc])) { index[p++] = a; index[p++] = cc; index[p++] = d; index[p++] = a; index[p++] = d; index[p++] = b; }
+        else { index[p++] = a; index[p++] = cc; index[p++] = b; index[p++] = b; index[p++] = cc; index[p++] = d; }
       }
       for (let side = 0; side < 4; side++) for (let i = 0; i < n; i++) {
         const t0 = edges[side * N1g + i], t1 = edges[side * N1g + i + 1];
@@ -1063,6 +1064,7 @@
         const i = clamp(Math.floor(fx), 0, n - 1), j = clamp(Math.floor(fz), 0, n - 1);
         const u = clamp(fx - i, 0, 1), w = clamp(fz - j, 0, 1);
         const a = heights[j * N1g + i], b = heights[j * N1g + i + 1], cc = heights[(j + 1) * N1g + i], d = heights[(j + 1) * N1g + i + 1];
+        if (Math.abs(a - d) < Math.abs(b - cc)) return u > w ? a + (b - a) * u + (d - b) * w : a + (d - cc) * u + (cc - a) * w; // same split as the mesh
         if (u + w <= 1) return a + (b - a) * u + (cc - a) * w;
         return d + (cc - d) * (1 - u) + (b - d) * (1 - w);
       };

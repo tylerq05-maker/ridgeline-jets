@@ -115,6 +115,8 @@
   /* ---------- uniforms ---------- */
   const flat = (r, g, b, a) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; };
   G.U = {
+    // 0 by day … 1 at night: pale sand must not glow under the moon's lifted light
+    gNight: { get value() { const e = RJ.world.sunElev; return e == null ? 0 : 1 - RJ.smooth(-7, 5, e); }, set value(v) { /* follows the sun */ } },
     gNoise: { value: null }, gCanopy: { value: null }, gFields: { value: null }, gRelief: { value: null },
     gTGrass: { value: null }, gTRock: { value: null }, gTSand: { value: null }, gTSnow: { value: null }
   };
@@ -192,6 +194,7 @@
     "  return c; }"
   ].join("\n");
   G.GLSL = [
+    "uniform float gNight; vec3 rjNite(vec3 a) { float l = max(dot(a, vec3(0.30, 0.59, 0.11)), 0.001), t = l < 0.24 ? l : 0.24 + (l - 0.24) * 0.22; return a * mix(1.0, t / l, gNight); }",
     "uniform sampler2D gNoise; uniform sampler2D gCanopy; uniform sampler2D gFields; uniform sampler2D gRelief;",
     "#ifndef RJ_GLOW", "uniform sampler2D gTGrass; uniform sampler2D gTRock; uniform sampler2D gTSand; uniform sampler2D gTSnow;", "#endif",
     "varying vec4 vCov0; varying vec4 vCov1; varying vec2 vAux;",
@@ -253,7 +256,7 @@
     "  c = mix(c, mix(vec3(0.455, 0.430, 0.390), vec3(0.560, 0.450, 0.340), ds) * (0.72 + 0.56 * a4), scree * 0.85);",
     "  vec3 rn3 = vec3(0.0);",
     "  if (rock > 0.0) {",
-    "    float hx = P.y + (nB.r - 0.5) * 90.0 + (nC.b - 0.5) * 16.0, st = texture2D(gNoise, vec2(hx / 610.0, 0.37)).g, st2 = 0.5, cr = 0.5;",
+    "    float hx = P.y + (nB.r - 0.5) * 90.0 + (nC.b - 0.5) * 16.0, st = mix(0.5, texture2D(gNoise, vec2(hx / 610.0, 0.37)).g, 0.7), st2 = 0.5, cr = 0.5;",
     "#ifdef RJ_GLOW",
     // Low: fractures from one noise read on the face itself
     "    { vec2 sd = mix(P.zy, P.xy, step(abs(N.x), abs(N.z))); vec4 fr = texture2D(gNoise, vec2(sd.x + sd.y * 0.35, sd.y - sd.x * 0.22) / vec2(780.0, 1500.0)); cr = 0.5 + (fr.r * 0.45 + fr.b * 0.25 + fr.a * 0.30 - 0.5) * 0.8; }",
@@ -262,7 +265,7 @@
     "#endif",
     "    vec3 q = mix(vec3(0.430, 0.418, 0.402), vec3(0.590, 0.556, 0.505), st);",
     "    q = mix(q, mix(vec3(0.545, 0.330, 0.215), vec3(0.730, 0.560, 0.400), smoothstep(0.25, 0.8, st)), smoothstep(0.28, 0.5, dry));",
-    "    q *= 0.84 + 0.32 * mix(0.5, st2, mid * (0.4 + 0.6 * a1)) ;",
+    "    q *= 0.90 + 0.20 * mix(0.5, st2, mid * (0.4 + 0.6 * a1)) ;",
     "#ifndef RJ_GLOW",
     // biplanar photo rock at two scales, projected from the side the face looks to
     "    if (D < 9000.0) { vec2 sd = abs(N.x) > abs(N.z) ? P.zy : P.xy; float sg = abs(N.x) > abs(N.z) ? 0.0 : 1.0; float up = smoothstep(0.55, 0.8, N.y); vec2 u0 = up > 0.5 ? p : sd;",
@@ -270,10 +273,11 @@
     "      vec2 gx = up > 0.5 ? dPx.xz : sg < 0.5 ? dPx.zy : dPx.xy, gy = up > 0.5 ? dPy.xz : sg < 0.5 ? dPy.zy : dPy.xy;",
     "      vec4 r1 = texture2DGradEXT(gTRock, u0 / 210.0 + 0.13, gx / 210.0, gy / 210.0), r2 = texture2DGradEXT(gTRock, u0 / 37.0, gx / 37.0, gy / 37.0); float k1 = 1.0 - smoothstep(4000.0, 9000.0, D);",
     "      cr = 0.5 + (r1.b - 0.5) * 0.9 * k1 + (r2.b - 0.5) * 0.7 * mid; vec2 n2 = (r1.rg * 2.0 - 1.0) * 0.8 * k1 + (r2.rg * 2.0 - 1.0) * 0.8 * mid;",
-    "      if (near > 0.0) { vec4 r3 = texture2DGradEXT(gTRock, u0 / 6.3, gx / 6.3, gy / 6.3); cr += (r3.b - 0.5) * 0.6 * near; n2 += (r3.rg * 2.0 - 1.0) * 0.8 * near; }",
+    "      if (near > 0.0) { vec4 r3 = texture2DGradEXT(gTRock, u0 / 6.3, gx / 6.3, gy / 6.3); cr += (r3.b - 0.5) * 0.75 * near; n2 += (r3.rg * 2.0 - 1.0) * 1.0 * near;",
+    "        float cl = 1.0 - smoothstep(40.0, 220.0, D); if (cl > 0.0) { vec4 r4 = texture2DGradEXT(gTRock, u0.yx / 1.7, gx.yx / 1.7, gy.yx / 1.7); cr += (r4.b - 0.5) * 0.7 * cl; n2 += (r4.gr * 2.0 - 1.0) * 0.6 * cl; } }",
     "      rn3 = up > 0.5 ? vec3(n2.x, 0.0, -n2.y) : mix(vec3(0.0, n2.y, n2.x), vec3(n2.x, n2.y, 0.0), sg); }",
     "#endif",
-    "    float flat_ = smoothstep(0.45, 0.85, N.y); q *= clamp(0.45 + 1.1 * cr, 0.3, 1.7) * (0.70 + 0.60 * mix(0.5, rl.b, flat_)) * (0.88 + 0.24 * mix(0.5, rl.a, flat_));",
+    "    float flat_ = smoothstep(0.45, 0.85, N.y); q *= clamp(0.36 + 1.28 * cr, 0.3, 1.8) * (0.70 + 0.60 * mix(0.5, rl.b, flat_)) * (0.88 + 0.24 * mix(0.5, rl.a, flat_));",
     "    c = mix(c, q, rock); dN = mix(dN, dN * 1.15 + rn3 * 0.75, rock); }",
     // beach sand, wet at the waterline
     "  float sb = smoothstep(0.32, 0.55, sandV + (nC.g - 0.5) * 0.35 + (nB.a - 0.5) * 0.25) * (1.0 - rock);",
@@ -311,7 +315,7 @@
       fragmentShader: ["uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 skyAmb; uniform vec3 gndAmb; uniform vec3 fogCol; uniform vec3 fogSunDir; uniform vec3 fogSunCol; uniform vec4 fogParams;",
         "varying vec2 vShade; varying vec3 vC; varying vec3 vN; varying vec3 vW;", RJ.sat ? RJ.sat.GLSL : "vec3 rjSat(vec3 b, vec2 p) { return b; }", G.GLSL, W.GLSL_FOGFAR || "",
         "void main(){ vec3 D = vW - cameraPosition; float L = length(D); vec3 n0 = normalize(vN), dN; float gl, wat;",
-        "  vec3 alb = rjSat(rjGround(vW, n0, L, vC, dN, gl, wat), vW.xz), n = normalize(n0 + dN);",
+        "  vec3 alb = rjNite(rjSat(rjGround(vW, n0, L, vC, dN, gl, wat), vW.xz)), n = normalize(n0 + dN);",
         "  vec3 col = alb * (sunCol * vShade.x * max(dot(n, sunDir), 0.0) + mix(gndAmb, skyAmb, n.y * 0.5 + 0.5) * vShade.y);",
         "  gl_FragColor = vec4(rjFogMix(col, D, L, fogCol), 1.0); }"].join("\n") });
   }
@@ -327,15 +331,15 @@
         .replace("#include <project_vertex>", "#include <project_vertex>\n" + G.VMAIN + "\nvShade = shade.xy; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = mat3(modelMatrix) * normal; vVD = -mvPosition.z;");
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\nvarying vec2 vShade; varying vec3 vWP; varying vec3 vWN; varying float vVD;\n" + (RJ.sat ? RJ.sat.GLSL + "\n" : "") + G.GLSL + (o.giant ? "\nuniform vec4 rjGA[6]; uniform vec4 rjGB[6]; uniform float rjGN; uniform float rjGOn; uniform vec3 rjGSun;" : ""))
-        .replace("#include <color_fragment>", "vec3 rjN0 = normalize(vWN), rjDN; float rjGl, rjWat; diffuseColor.rgb = rjGround(vWP, rjN0, vVD, vColor.rgb, rjDN, rjGl, rjWat);" + (RJ.sat ? "\ndiffuseColor.rgb = rjSat(diffuseColor.rgb, vWP.xz);" : ""))
+        .replace("#include <color_fragment>", "vec3 rjN0 = normalize(vWN), rjDN; float rjGl, rjWat; diffuseColor.rgb = rjGround(vWP, rjN0, vVD, vColor.rgb, rjDN, rjGl, rjWat);" + (RJ.sat ? "\ndiffuseColor.rgb = rjSat(diffuseColor.rgb, vWP.xz);" : "") + "\ndiffuseColor.rgb = rjNite(diffuseColor.rgb);")
         .replace("#include <specularmap_fragment>", "float specularStrength = rjGl;")
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(rjN0 + rjDN, 0.0)).xyz);")
-        .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vShade.x; reflectedLight.directSpecular *= vShade.x; reflectedLight.indirectDiffuse *= vShade.y * 2.3;\n" + (o.giant || ""));
+        .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vShade.x; reflectedLight.directSpecular *= vShade.x; reflectedLight.indirectDiffuse *= (0.16 + 0.84 * vShade.y) * 2.3;\n" + (o.giant || ""));
       if (o.giant) Object.assign(sh.uniforms, { rjGA: W.giant.a, rjGB: W.giant.b, rjGN: W.giant.n, rjGOn: W.giant.on, rjGSun: W.giant.sun });
       if (RJ.sat) RJ.sat.attach(sh.uniforms);
       if (o.clouds) W.addCloudShadows(sh, "vWP");
     };
-    m.customProgramCacheKey = () => "rjGround" + (o.clouds ? "C" : "");
+    m.customProgramCacheKey = () => "rjGround2" + (o.clouds ? "C" : "");
     return m;
   };
   /** Far terrain: the same surface and light as the near chunks (uniforms shared with W.farMat), drawn by the backdrop camera. */
@@ -362,7 +366,7 @@
         "  if (wat < 0.996) { float nr = 1.0 - smoothstep(8500.0, 11000.0, L); vec3 alb = vec3(0.0), d2;",
         "    if (nr < 1.0) alb = rjGroundFar(vW, n0, lw, vC, dN);",
         "    if (nr > 0.0) { vec3 a2 = rjGround(vW, n0, L, vC, d2, gl, w0); alb = mix(alb, a2, nr); dN = mix(dN, d2, nr); }",
-        "    alb = rjSat(alb, vW.xz); vec3 n = normalize(n0 + dN); col = alb * (sunL * max(dot(n, sunDir), 0.0) + mix(gndAmb, skyAmb, n.y * 0.5 + 0.5)); }",
+        "    alb = rjNite(rjSat(alb, vW.xz)); vec3 n = normalize(n0 + dN); col = alb * (sunL * max(dot(n, sunDir), 0.0) + mix(gndAmb, skyAmb, n.y * 0.5 + 0.5)); }",
         "  if (wat > 0.0) { vec3 N, R; float fr; vec3 wc = rjSea(vW, -V, L, L > 7000.0 ? rjWavesFar(vW.xz, lw) : rjWaves(vW.xz, 1.0, L), 1.0, deepC * (0.35 + 0.65 * clamp(length(sunCol) * 0.7, 0.0, 1.0)), sunL, sunDir, N, R, fr); col = mix(col, wc, wat); }",
         "  gl_FragColor = vec4(rjFogMix(col, D, L, fogCol), 1.0);",
         "}"

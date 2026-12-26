@@ -429,7 +429,10 @@
       if (RJ.game.allowBombs && pl.bombs > 0) return `Hold ${RJ.keyLabel(RJ.settings.keys.guns)} to drop bombs. The circle marks the impact point.`;
       const wl = this.armed ? RJ.airspace.wanted.level : 0;
       if (wl) return RJ.airspace.wanted.contact ? `Wanted ${"★".repeat(wl)}: military jets are hunting you. Fight, or break contact (get far away and stop shooting) to lose them.` : `Searching for you ${"★".repeat(wl)}. Stay out of sight and the stars will fade.`;
-      if (this.armed) return `Live airspace: ${RJ.keyLabel(RJ.settings.keys.target)} picks the aircraft nearest your nose, ${RJ.keyLabel(RJ.settings.keys.missile)} fires a missile once locked. Attacking traffic brings the military.`;
+      // tips take turns: Arthur greets first, each tip stays long enough to read, then the screen is yours
+      const T = this.sessionT || 0; if (T < 12 || T > 34) return "";
+      if (T > 24) return RJ.mnv ? RJ.mnv.tip(pl) : "";
+      if (this.armed) return `${RJ.keyLabel(RJ.settings.keys.target)} targets the nearest aircraft · ${RJ.keyLabel(RJ.settings.keys.missile)} fires a missile once locked · attacking traffic brings the military`;
       return "Explore. Climb for speed records or dive into the valleys.";
     }
     dispose() { (this.ringMeshes || []).forEach((m) => RJ.scene.remove(m)); if (RJ.airspace) RJ.airspace.stop(); if (this.act && this.act.dispose) this.act.dispose(); if (this.spec0) this.o.aircraft = this.spec0; }

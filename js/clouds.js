@@ -315,7 +315,7 @@
     // aerial perspective: distant clouds fade into the haze
     "  float dist = wsum > 1e-4 ? dsum / wsum : t0;",
     // (wavelength dependent, like the terrain fog: far cumulus go blue-grey before they melt into the horizon)
-    "  vec3 fogF = max(1.0 - exp(-fogDen * dist * vec3(0.8, 0.96, 1.3)), vec3(0.92, 0.96, 1.0) * smoothstep(25000.0, 150000.0, dist));",
+    "  vec3 fogF = max(1.0 - exp(-fogDen * dist * vec3(0.8, 0.96, 1.3)), vec3(0.92, 0.96, 1.0) * smoothstep(16000.0, 95000.0, dist));",
     "  float fm = dot(rd.xz, fogSunDir.xz) / max(length(rd.xz) * length(fogSunDir.xz), 0.001);",
     "  col = mix(col, (fogCol + (fogB + fogC * fm) * fm) * (1.0 - T), clamp(fogF, 0.0, 0.96));",
     "  float far = smoothstep(slab.w * 0.6, slab.w * 0.97, dist); col *= 1.0 - far; T = mix(T, 1.0, far);",

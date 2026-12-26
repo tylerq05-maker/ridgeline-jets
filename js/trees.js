@@ -16,8 +16,9 @@
 
   /* ---------- foliage atlas: 4 × 2 cells of 256 px ---------- */
   function atlas() {
-    const S = 256, c = document.createElement("canvas"); c.width = S * 4; c.height = S * 2; const g = c.getContext("2d"), rnd = mul(2024);
-    const cell = (i, fn) => { g.save(); g.beginPath(); g.rect((i % 4) * S, Math.floor(i / 4) * S, S, S); g.clip(); g.translate((i % 4) * S, Math.floor(i / 4) * S); fn(); g.restore(); };
+    // trees stand several times life size (W.TREE_SCALE): twice the pixels and leaves half as big keep the foliage fine
+    const K = 2, S = 256 * K, c = document.createElement("canvas"); c.width = S * 4; c.height = S * 2; const g = c.getContext("2d"), rnd = mul(2024);
+    const cell = (i, fn) => { g.save(); g.beginPath(); g.rect((i % 4) * S, Math.floor(i / 4) * S, S, S); g.clip(); g.translate((i % 4) * S, Math.floor(i / 4) * S); g.scale(K, K); fn(); g.restore(); };
     const col = (r, gg, b, v) => `rgb(${(r * v) | 0},${(gg * v) | 0},${(b * v) | 0})`;
     const line = (x0, y0, x1, y1, w, st) => { g.strokeStyle = st; g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
     g.lineCap = "round";
@@ -26,20 +27,20 @@
       line(0, 128, 246, 132, 5, "rgb(74,56,40)");
       for (let k = 0; k < 74; k++) { const t = k / 74, x = 4 + t * 240, sd = k % 2 ? 1 : -1, L = (1 - t * 0.93) * 108 * (0.72 + rnd() * 0.36), a = sd * (0.75 + rnd() * 0.35), ex = x + Math.cos(a) * L * 0.75, ey = 129 + Math.sin(a) * L;
         line(x, 129, ex, ey, 2, "rgb(70,60,40)");
-        for (let q = 0; q < 26; q++) { const u = 0.08 + (q / 26) * 0.95, px = x + (ex - x) * u, py = 129 + (ey - 129) * u, v = 0.62 + rnd() * 0.55, n = 9 + rnd() * 8, b = a + (rnd() - 0.5) * 2.2; line(px, py, px + Math.cos(b) * n, py + Math.sin(b) * n, 2.6, col(98, 128, 82, v)); } }
+        for (let q = 0; q < 54; q++) { const u = 0.08 + (q / 54) * 0.95, px = x + (ex - x) * u, py = 129 + (ey - 129) * u, v = 0.62 + rnd() * 0.55, n = 6 + rnd() * 6, b = a + (rnd() - 0.5) * 2.2; line(px, py, px + Math.cos(b) * n, py + Math.sin(b) * n, 1.7, col(98, 128, 82, v)); } }
     });
     // 1 pine tuft
-    cell(1, () => { for (let k = 0; k < 34; k++) { const a0 = rnd() * 6.28, r0 = Math.sqrt(rnd()) * 88, cx = 128 + Math.cos(a0) * r0, cy = 128 + Math.sin(a0) * r0 * 0.8, lit = 0.7 + 0.4 * (1 - cy / 256);
-      for (let q = 0; q < 46; q++) { const a = rnd() * 6.28, L = 16 + rnd() * 20, v = lit * (0.62 + rnd() * 0.55); line(cx, cy, cx + Math.cos(a) * L, cy + Math.sin(a) * L * 0.9, 2.2, col(112, 134, 78, v)); } } });
+    cell(1, () => { for (let k = 0; k < 78; k++) { const a0 = rnd() * 6.28, r0 = Math.sqrt(rnd()) * 88, cx = 128 + Math.cos(a0) * r0, cy = 128 + Math.sin(a0) * r0 * 0.8, lit = 0.7 + 0.4 * (1 - cy / 256);
+      for (let q = 0; q < 46; q++) { const a = rnd() * 6.28, L = 10 + rnd() * 14, v = lit * (0.62 + rnd() * 0.55); line(cx, cy, cx + Math.cos(a) * L, cy + Math.sin(a) * L * 0.9, 1.4, col(112, 134, 78, v)); } } });
     // 2 oak leaves, 3 birch leaves, 5 shrub
     const leaves = (n, r, sz, C) => () => { for (let k = 0; k < 9; k++) { const a = rnd() * 6.28, L = 60 + rnd() * 40; line(128, 150, 128 + Math.cos(a) * L, 128 + Math.sin(a) * L, 3, "rgb(78,62,46)"); }
       for (let k = 0; k < n; k++) { const a = rnd() * 6.28, q = Math.pow(rnd(), 0.6) * r * (0.82 + 0.2 * Math.sin(a * 5 + 1) + 0.1 * Math.sin(a * 9)), x = 128 + Math.cos(a) * q, y = 128 + Math.sin(a) * q * 0.92, v = (0.6 + rnd() * 0.5) * (1.12 - y / 640) * (0.72 + 0.28 * k / n); g.fillStyle = col(C[0] + rnd() * 16, C[1], C[2], v); g.beginPath(); g.ellipse(x, y, sz * (0.7 + rnd() * 0.6), sz * 0.55, rnd() * 3.14, 0, 7); g.fill(); } };
-    cell(2, leaves(620, 112, 11, [118, 134, 62])); cell(3, leaves(430, 112, 8.5, [142, 152, 72])); cell(5, leaves(520, 114, 9, [120, 126, 74]));
+    cell(2, leaves(1900, 114, 6.2, [120, 130, 66])); cell(3, leaves(1350, 114, 4.9, [142, 148, 76])); cell(5, leaves(1600, 115, 5.2, [120, 124, 76]));
     // 4 palm frond
     cell(4, () => { const y = (x) => 128 - Math.sin(x / 256 * 3) * 16; for (let x = 2; x < 250; x += 3) { const L = Math.sin(Math.min(1, x / 90) * 1.57) * (1 - Math.pow(x / 256, 3)) * 100; for (const s of [-1, 1]) line(x, y(x), x + 34, y(x) + s * L * (0.85 + rnd() * 0.3), 4, col(126, 140, 70, 0.65 + rnd() * 0.5)); } for (let x = 0; x < 250; x += 6) line(x, y(x), x + 7, y(x + 7), 5, "rgb(150,140,84)"); });
     // 6 bark, 7 birch bark (opaque)
-    cell(6, () => { g.fillStyle = "rgb(98,80,62)"; g.fillRect(0, 0, S, S); for (let k = 0; k < 420; k++) { const x = rnd() * S, y = rnd() * S; line(x, y, x + (rnd() - 0.5) * 10, y + 14 + rnd() * 34, 1.5 + rnd() * 4, col(98, 80, 62, 0.5 + rnd() * 0.85)); } });
-    cell(7, () => { g.fillStyle = "rgb(214,210,200)"; g.fillRect(0, 0, S, S); for (let k = 0; k < 90; k++) { const x = rnd() * S, y = rnd() * S; line(x, y, x + 8 + rnd() * 46, y + (rnd() - 0.5) * 4, 1.5 + rnd() * 5, col(70, 64, 58, 0.7 + rnd() * 0.5)); } });
+    cell(6, () => { g.fillStyle = "rgb(98,80,62)"; g.fillRect(0, 0, 256, 256); for (let k = 0; k < 420; k++) { const x = rnd() * 256, y = rnd() * 256; line(x, y, x + (rnd() - 0.5) * 10, y + 14 + rnd() * 34, 1.5 + rnd() * 4, col(98, 80, 62, 0.5 + rnd() * 0.85)); } });
+    cell(7, () => { g.fillStyle = "rgb(214,210,200)"; g.fillRect(0, 0, 256, 256); for (let k = 0; k < 90; k++) { const x = rnd() * 256, y = rnd() * 256; line(x, y, x + 8 + rnd() * 46, y + (rnd() - 0.5) * 4, 1.5 + rnd() * 5, col(70, 64, 58, 0.7 + rnd() * 0.5)); } });
     // colour under transparent texels: spread the average so mipmaps never pull in black or white fringes
     const im = g.getImageData(0, 0, S * 4, S * 2), d = im.data;
     for (let i = 0; i < 8; i++) { const x0 = (i % 4) * S, y0 = Math.floor(i / 4) * S; let r = 0, gg = 0, b = 0, w = 0;
@@ -172,13 +173,13 @@
           "  if (rjGk > 0.01) { vec2 w = rjGust(o.xz) * 0.024 * h * h; float sc = length(instanceMatrix[0].xyz); transformed.xz += vec2(dot(instanceMatrix[0].xz, w), dot(instanceMatrix[2].xz, w)) / max(sc, 0.001); transformed.y -= min(length(w) * 0.3, h * 0.3); }",
           "  vTW = (instanceMatrix * vec4(transformed, 1.0)).xyz; vTD = distance(o.xz, cameraPosition.xz); }", "#endif"].join("\n"));
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vTW; varying float vTD; uniform vec2 rjNr; " + DITHER)
-        .replace("#include <map_fragment>", "if (rjDith(gl_FragCoord.xy) < smoothstep(rjNr.x, rjNr.y, vTD)) discard;\n#include <map_fragment>")
+        .replace("#include <map_fragment>", "if (rjDith(gl_FragCoord.xy) < smoothstep(rjNr.x, rjNr.y, vTD)) discard;\n#include <map_fragment>\n{ float rjLv = sin(vTW.x * 0.83 + sin(vTW.y * 0.61) * 1.7) * sin(vTW.z * 0.91 + sin(vTW.y * 0.47 + 2.0) * 1.9); diffuseColor.rgb *= 0.90 + 0.17 * rjLv; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.86); }")
         .replace("#include <normal_fragment_maps>", "normal = normalize(vNormal);") // crown normals, the same on both sides of a card
         .replace("#include <lights_fragment_end>", ["#include <lights_fragment_end>", "reflectedLight.indirectDiffuse *= 3.1;", "#if NUM_DIR_LIGHTS > 0",
           // light through the leaves: wrapped sunlight, strongest when looking toward the sun
           "{ vec3 rjV = -normalize(vViewPosition); float rjBl = pow(max(dot(rjV, directionalLights[0].direction), 0.0), 3.0); reflectedLight.directDiffuse = reflectedLight.directDiffuse * 0.85 + directionalLights[0].color * diffuseColor.rgb * (0.13 + rjBl * 0.4) * rjCloudShadow(vTW); }", "#endif"].join("\n"));
     };
-    m.customProgramCacheKey = () => "rjTreeNear";
+    m.customProgramCacheKey = () => "rjTreeNear2";
     return m;
   }
   function depthMat() { return new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: T.tex, alphaTest: 0.42, side: THREE.DoubleSide }); }

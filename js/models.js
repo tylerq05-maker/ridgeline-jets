@@ -121,13 +121,14 @@
     m.userData.rjGlass = true;
     return m;
   }
-  /** Panel seams: fine dark lines on a staggered grid of ~1.3 x 0.9 m panels in the part's own frame (scaled to
+  /** Painted skin: panels that differ a little in tone and sheen, faint streaks along the airflow, and the sky's light
+   * on edges turned away from you, which lifts the jet off the ground behind it. Panel seams: fine dark lines on a staggered grid of ~1.3 x 0.9 m panels in the part's own frame (scaled to
    * metres), anti-aliased with screen derivatives and faded out before they get thinner than a pixel, so they show
    * up close and never shimmer at range. Only on painted skin; glass, metal and nozzles are left alone. */
   function panelLines(m) {
     if (m.userData.rjPanels) return; m.userData.rjPanels = true;
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
-    m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : "") + "|rjPanels";
+    m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : "") + "|rjPanels3";
     m.onBeforeCompile = (sh, r) => {
       if (prev) prev.call(m, sh, r);
       sh.vertexShader = sh.vertexShader
@@ -137,12 +138,22 @@
         .replace("#include <common>", "#include <common>\nvarying vec3 vRjPP; varying vec3 vRjPN;")
         .replace("#include <color_fragment>", [
           "#include <color_fragment>",
-          "{ vec3 rjA = abs(normalize(vRjPN)); vec2 rjU = (rjA.x > max(rjA.y, rjA.z) ? vRjPP.zy : rjA.y > rjA.z ? vRjPP.xz : vRjPP.xy) / vec2(1.3, 0.9);",
+          "float rjTone = 0.0; { vec3 rjA = abs(normalize(vRjPN)); vec2 rjU = (rjA.x > max(rjA.y, rjA.z) ? vRjPP.zy : rjA.y > rjA.z ? vRjPP.xz : vRjPP.xy) / vec2(1.3, 0.9);",
           "  rjU.x += floor(rjU.y) * 0.43;",
           "  vec2 rjFw = fwidth(rjU), rjD = 0.5 - abs(fract(rjU) - 0.5);",
           "  vec2 rjL = 1.0 - smoothstep(vec2(0.008), vec2(0.008) + rjFw * 1.3, rjD);",
           "  float rjLn = max(rjL.x, rjL.y) * (1.0 - smoothstep(0.02, 0.07, max(rjFw.x, rjFw.y)));",
-          "  diffuseColor.rgb *= 1.0 - rjLn * 0.3; }"
+          "  vec2 rjC = floor(rjU); float rjH = fract(sin(dot(rjC, vec2(17.3, 41.9))) * 4375.85), rjFar = 1.0 - smoothstep(0.15, 0.6, max(rjFw.x, rjFw.y));",
+          "  float rjS = sin(rjU.y * 23.0 + sin(rjU.x * 1.7 + rjH * 6.0) * 1.3) * sin(rjU.y * 9.1 + 1.7);",
+          "  rjTone = ((rjH - 0.5) * 0.9 + rjS * 0.35) * rjFar;",
+          "  diffuseColor.rgb *= (1.0 - rjLn * 0.42) * (1.0 + rjTone * 0.13); }"
+        ].join("\n"))
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + rjTone * 0.16, 0.05, 1.0);")
+        .replace("#include <lights_fragment_end>", [
+          "#include <lights_fragment_end>",
+          "#if NUM_HEMI_LIGHTS > 0",
+          "{ float rjE = 1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0); rjE *= rjE; vec3 rjSk = hemisphereLights[0].skyColor; reflectedLight.indirectSpecular += mix(vec3(dot(rjSk, vec3(0.3, 0.59, 0.11))), rjSk, 0.35) * rjE * rjE * 0.45; }",
+          "#endif"
         ].join("\n"));
     };
     m.needsUpdate = true;
@@ -706,6 +717,7 @@
       const b = M.body, c = b.color.clone();
       if (key === "dark") c.multiplyScalar(0.72); // intakes, bays and trim read a shade darker than the skin
       const p = new THREE.MeshStandardMaterial({ name: "rjPaint-" + key, color: c, roughness: b.roughness, metalness: b.metalness, side: THREE.DoubleSide, envMapIntensity: b.envMapIntensity });
+      if (RJ.settings.quality !== "low") panelLines(p);
       if (b.userData.rjPat) p.userData.rjPat = b.userData.rjPat;
       p.userData.rjPBR = true;
       per.set(key, p);

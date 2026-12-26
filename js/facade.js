@@ -320,7 +320,7 @@
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.0, envMapIntensity: 1.0, name: "facade" });
     m.extensions = { derivatives: true };
     m.userData.u = Object.assign({}, F.U, { uWet: RJ.cityKit ? RJ.cityKit.WET : { value: 0 }, uProbe: { value: null }, uProbeK: { value: 0 }, uBlast: RJ.blastU || (RJ.blastU = { value: new THREE.Vector4(0, 0, 0, 0) }) }, extra || {});
-    m.customProgramCacheKey = () => "rjFacade6";
+    m.customProgramCacheKey = () => "rjFacade7";
     F.signs();
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, m.userData.u);
@@ -346,6 +346,14 @@
           "  vec3 pr = textureCube(uProbe, Rw).rgb;",
           "  outgoingLight = mix(outgoingLight, pr * 0.9, clamp(fGlass * (0.25 + Fr * 0.7), 0.0, 0.85) * (1.0 - fRough));",
           "}",
+          // Medium has no probe: glass mirrors a plain sky over a ragged line of rooftops, worked out from the direction alone
+          "#if NUM_HEMI_LIGHTS > 0",
+          "else if (uFine > 0.5 && fGlass > 0.3) {",
+          "  vec3 Nw = normalize((vec4(normal, 0.0) * viewMatrix).xyz), Vw = normalize(vWP - cameraPosition), Rw = reflect(Vw, Nw); float Fr = pow(1.0 - max(dot(-Vw, Nw), 0.0), 5.0);",
+          "  float az = atan(Rw.z, Rw.x) * 14.0 + floor(vWP.y / 60.0) * 0.7, hz = fract(sin(floor(az) * 43.7) * 917.3), line = 0.02 + 0.20 * hz * hz; float up = smoothstep(line, line + 0.015 + fwidth(Rw.y), Rw.y);",
+          "  vec3 sk = hemisphereLights[0].skyColor * mix(vec3(2.35, 2.25, 2.1), vec3(1.15, 1.45, 1.8), smoothstep(0.0, 0.7, Rw.y)); vec3 rf = mix(sk * (0.42 + 0.26 * hz) * (1.0 + 0.35 * smoothstep(-0.15, 0.0, Rw.y)), sk, up);",
+          "  outgoingLight = mix(outgoingLight, rf, clamp(fGlass * (0.42 + 0.5 * Fr), 0.0, 0.85) * (1.0 - fRough)); }",
+          "#endif",
           RJ.OUT_CHUNK].join("\n"));
       if (RJ.world.addCloudShadows) RJ.world.addCloudShadows(sh, "vWP");
     };
