@@ -61,7 +61,7 @@
   /* ======================= what they all share ======================= */
   const small = (id, o, fn) => kind(id, Object.assign({ open: 92 }, o), fn);
   /** The drive: from the house out to the nearest road (p.lane metres past the level ground); with no road near, a short one to a parking circle. */
-  const drive = (H, z0, o) => { const c = H.dry ? [1.16, 0.96, 0.7] : GRAVEL, q = Object.assign({ l: L.gravel, c, lines: false, up: 0.34 }, o); if (!H.p.lane) { const z = Math.min(64, z0 + 30); H.street([[0, z0], [0, z]], 5, q); H.floor(ring(0, z, 12, 24), { l: q.l, c: q.c, up: 0.3 }); H.keep(0, z, 13); return; } const e = 84 + H.p.lane / HM.grown; H.street([[0, z0], [0, 84], [0, e]].filter((p, i, a) => !i || p[1] > a[i - 1][1] + 1), 5, q); };
+  const drive = (H, z0, o) => { const c = H.dry ? [1.16, 0.96, 0.7] : GRAVEL, q = Object.assign({ l: L.gravel, c, lines: false, up: 0.34 }, o); if (!H.p.lane) { const z = Math.min(64, z0 + 30); H.street([[0, z0], [0, z]], 5, q); H.floor(ring(0, z, 12, 24), { l: q.l, c: q.c, up: 0.3 }); H.keep(0, z, 13); H.parking = [0, z, 14]; return; } const e = 84 + H.p.lane / HM.grown; H.street([[0, z0], [0, 84], [0, e]].filter((p, i, a) => !i || p[1] > a[i - 1][1] + 1), 5, q); };
   /** A mown lawn: the ground itself, so it runs into the meadow without an edge. */
   const lawn = (H, r) => { H.ops.push({ op: "mown", x0: 0, z0: 0, x1: 0, z1: 0, r: (r || 62) - 14, fall: 20, lush: true }); };
   const yard = (H, x, z, w, d, l) => H.floor(EK.round(x, z, w, d, 20, 4), { l: l || L.gravel, c: H.dry ? [1.12, 0.92, 0.68] : GRAVEL, up: 0.26 });

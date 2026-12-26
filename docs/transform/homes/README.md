@@ -1,6 +1,6 @@
 # Homes, farms, small towns and roads (wave 2 of filling the open land)
 
-596 places and 170 pieces of road between the big locations. Engine `js/homes.js` (`RJ.homes`), shared buildings `js/homes-models.js`, layouts `js/homes-green.js`, `js/homes-wild.js` and `js/homes-small.js`, positions `js/homes-data.js`. How to add a kind: docs/transform/LIFEKIT.md, "Homes, farms and small towns".
+596 places and 170 roads (228 sections) between the big locations. Engine `js/homes.js` (`RJ.homes`), shared buildings `js/homes-models.js`, layouts `js/homes-green.js`, `js/homes-wild.js` and `js/homes-small.js`, positions `js/homes-data.js`. How to add a kind: docs/transform/LIFEKIT.md, "Homes, farms and small towns".
 
 | Group | Kinds |
 |---|---|
@@ -23,3 +23,16 @@ Flat dry land with nothing within about 600 m, measured on a grid, before and af
 | 30 km | 82 % | 32 % |
 | 60 km | 76 % | 63 % |
 
+Cost of the same views before and after, software renderer on the r128 engine (relative only), median ms per frame:
+
+| View | Low before | Low after | Medium before | Medium after |
+|---|---|---|---|---|
+| Low over woods (260 m) | 147, 151 | 151, 155 | 511 | 486 |
+| High (700 m) | 136, 138 | 140, 141 | 388 | 400 |
+| Forest edge (260 m) | 131, 131 | 137, 135 | 421 | 428 |
+
+Flying low for 9 s on Medium: frames over 30 ms 4 before, 5 after, with 63 places built on the way instead of 9. Time to the menu and into a flight: no difference beyond the scatter between runs.
+
+Checks: `homes.js` (all 824 pieces, r128 Low and r170 Medium, no faults), `feet.js` (people; it now measures against the exact ground, coarse far tiles gave false alarms), pictures below.
+
+![Town, sky gate, country seat, town at night](wave2.jpg)
