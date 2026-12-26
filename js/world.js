@@ -312,7 +312,8 @@
         "var gen = makeTerrainGen();",
         "self.onmessage = function (e) {",
         "  var r = e.data; if (r.type === 'dem') { gen.setDEM(r.grids, r.sf); return; }",
-        "  gen.setAirbase(r.ab); gen.setSites(r.sites || []);",
+        "  if (r.type === 'sites') { gen.setSites(r.sites || []); return; }", // sent once per plan, not with every request
+        "  gen.setAirbase(r.ab);",
         "  if (r.type === 'far') { var fo = gen.buildFar(r); self.postMessage(fo, [fo.pos.buffer, fo.nor.buffer, fo.col.buffer, fo.cov0.buffer, fo.cov1.buffer, fo.aux.buffer, fo.vis.buffer, fo.index.buffer]); return; }",
         "  var o = gen.buildChunk(r); o.reqId = r.reqId;",
         "  var tr = [o.pos.buffer, o.nor.buffer, o.col.buffer, o.shade.buffer, o.cov0.buffer, o.cov1.buffer, o.aux.buffer, o.index.buffer, o.heights.buffer, o.treeData.buffer, o.rockData.buffer, o.falls.buffer];",
@@ -346,8 +347,13 @@
     return {
       cx: it.cx, cz: it.cz, lod: it.lod, n: W.Q.lods[it.lod], size: W.CH, bakeN: it.lod === 0 ? W.Q.bake : it.lod === 1 ? 12 : 8,
       sun: [W.lightDir.x, W.lightDir.y, W.lightDir.z], sunKey: W.sunKey, trees: it.trees, near: it.lod === 0, treeSpacing: W.Q.treeSpacing,
-      ab: W.airbase || null, sites: W.sites, reqId: ++reqSeq
+      ab: W.airbase || null, reqId: ++reqSeq
     };
+  }
+  /** A request to a worker; the planned places go ahead of it whenever they have changed. */
+  function post(slot, req) {
+    if (slot.sites !== W.sites) { slot.sites = W.sites; slot.w.postMessage({ type: "sites", sites: W.sites }); }
+    slot.w.postMessage(req);
   }
   function request(it) {
     const req = makeReq(it);
@@ -356,7 +362,7 @@
       for (const s of W.workers) if (s.busy < best.busy) best = s;
       best.busy++;
       W.pending.set(key(it.cx, it.cz), req);
-      best.w.postMessage(req);
+      post(best, req);
     } else {
       gen.setAirbase(W.airbase || null); gen.setSites(W.sites);
       createChunk(gen.buildChunk(req));
@@ -1004,7 +1010,7 @@
       F.center = { x: cx, z: cz, sunKey: W.sunKey, q: W.Q }; F.pending = true;
       let best = W.workers[0]; for (const s of W.workers) if (s.busy < best.busy) best = s;
       best.busy++;
-      best.w.postMessage({ type: "far", ring: S.ring, n: S.n(), spacing: sp, cx, cz, sun: [W.lightDir.x, W.lightDir.y, W.lightDir.z], ab: W.airbase || null, sites: W.sites, reqId: ++F.reqId });
+      post(best, { type: "far", ring: S.ring, n: S.n(), spacing: sp, cx, cz, sun: [W.lightDir.x, W.lightDir.y, W.lightDir.z], ab: W.airbase || null, reqId: ++F.reqId });
       return;
     }
   }

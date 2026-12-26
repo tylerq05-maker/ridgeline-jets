@@ -1139,7 +1139,10 @@
       }
 
       // trees planted by a location (js/loc-*.js): [x, z, kind, height in metres] from the site's centre
-      if (req.trees) for (const st of SITES) if (st.trees) { const ox = req.cx * size, oz = req.cz * size; for (let i = 0; i < st.trees.length; i++) { const t = st.trees[i], x = st.x + t[0], z = st.z + t[1]; if (x < x0 || z < z0 || x >= x0 + size || z >= z0 + size) continue; const h = sample(x, z); trees.push(x - ox, h - 0.3, z - oz, t[3] / ([19.5, 18, 17.5, 14, 15.5, 13, 12.5, 3.6][t[2]] * 4), t[2] + ((i * 0.618) % 1) * 0.999, -0.95, (sample(x + 15, z) - h) / 15, (sample(x, z + 15) - h) / 15); } }
+      if (req.trees) for (const st of SITES) if (st.trees) {
+        if (st._tr === undefined) { let q = 0; for (const t of st.trees) q = Math.max(q, Math.abs(t[0]), Math.abs(t[1])); st._tr = q; } // how far this place's trees reach
+        if (st.x + st._tr < x0 || st.x - st._tr > x0 + size || st.z + st._tr < z0 || st.z - st._tr > z0 + size) continue;
+        const ox = req.cx * size, oz = req.cz * size; for (let i = 0; i < st.trees.length; i++) { const t = st.trees[i], x = st.x + t[0], z = st.z + t[1]; if (x < x0 || z < z0 || x >= x0 + size || z >= z0 + size) continue; const h = sample(x, z); trees.push(x - ox, h - 0.3, z - oz, t[3] / ([19.5, 18, 17.5, 14, 15.5, 13, 12.5, 3.6][t[2]] * 4), t[2] + ((i * 0.618) % 1) * 0.999, -0.95, (sample(x + 15, z) - h) / 15, (sample(x, z + 15) - h) / 15); } }
 
       // --- waterfalls: streams dropping off canyon walls into rivers ---
       const falls = [];
