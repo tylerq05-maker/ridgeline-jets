@@ -104,3 +104,4 @@ Details, timings and open points: docs/transform/WILD.md
 | Wave 2: 155 towns, farms, vineyards, ranches, lakes, camps, 439 single homes, joined by roads (js/homes*.js; docs/transform/homes) | [x] |
 | Wave 3: Talcarra, a city carved into the canyon walls: sea gate, five bridges, citadel on an island, great fall (js/canyon-*.js; docs/transform/canyon) | [x] |
 | Talcarra's wonders: falcons, sky clock, leaping water, turquoise lagoon, green rim, night show (js/canyon-wonders.js) | [x] |
+| Goalhaven, the soccer city: giant stadium with a live match, two colossi, trophy loop, split-ball museum, goal-shaped hotel, fan village (js/goal-*.js; docs/transform/soccer) | [x] |

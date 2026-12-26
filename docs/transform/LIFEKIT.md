@@ -70,7 +70,7 @@ const g = P.group();  P.crowd(S, area, 80, { group: g });  LK.excite(g, 1, 8);  
 p.go(x, y, z, speed, "run");  p.do("wave");  p.face(x, z);  p.pos();  p.show(false);
 ```
 Outfits: `Object.keys(P.SETS)`: city, tourist, worker, ground, soldier, sailor, hiker, climber, monk, medieval, knight, farmer, swimmer, diver, fisher, rescue, rafter, wingsuit, guide, chef, band, formal. An array picks among several.
-Actions: `P.actions`. Walking only through `go`, `net` or `crowd`, so feet never slide. No two neighbours look or move alike. Beyond a few hundred metres people become simple figures, then coloured dots.
+Actions: `P.actions`. Walking only through `go`, `net` or `crowd`, so feet never slide. Soccer: outfit `soccer`, moves `ready, kick, head, diveL, diveR, slide, wings`; `p.once("kick", 0.6)` makes a move once and goes back. `P.add` options `bot` (colour of trousers or shorts) and `lit: true` (stands in floodlight after dark). No two neighbours look or move alike. Beyond a few hundred metres people become simple figures, then coloured dots.
 
 ## 4. Vehicles, boats, trains, animals: `LK.moves`
 

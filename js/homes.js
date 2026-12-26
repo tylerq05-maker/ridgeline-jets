@@ -118,9 +118,10 @@
   const curve = (R, step) => { const o = [], A = R.all, at = (i) => A[LK.clamp(i, 0, A.length - 1)]; for (let i = R.i0; i < R.i1; i++) { const q = [at(i - 1), at(i), at(i + 1), at(i + 2)], n = Math.max(1, Math.round(Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]) / step)); for (let k = 0; k < n; k++) { const t = k / n; o.push([cr(q[0][0], q[1][0], q[2][0], q[3][0], t), mix(q[1][2], q[2][2], t), cr(q[0][1], q[1][1], q[2][1], q[3][1], t)]); } } const e = A[R.i1]; o.push([e[0], e[2], e[1]]); return o; };
 
   /* ======================= the ground ======================= */
+  const out = (no) => !!(RJ.goal && RJ.goal.skipHome(no)); // homes that made way for a bigger place (the numbers of the others stay)
   LK.plan((gen, plan, sites) => {
     HM.places.forEach((p, no) => {
-      const k = HM.kinds[p.k]; if (!k) return; const h = lay(p, no), c = cos(p.rot), s = sin(p.rot), T = (x, z) => [x * c + z * s, -x * s + z * c], open = k.open || 400;
+      const k = HM.kinds[p.k]; if (!k || out(no)) return; const h = lay(p, no), c = cos(p.rot), s = sin(p.rot), T = (x, z) => [x * c + z * s, -x * s + z * c], open = k.open || 400;
       const ops = [{ op: "set", x0: 0, z0: 0, x1: 0, z1: 0, e0: p.y, e1: p.y, gx: p.gx, gz: p.gz, r: h.R + 5, fall: p.small ? 70 : 150 }, { op: "dry", x0: 0, z0: 0, x1: 0, z1: 0, r: h.R, fall: 0 }, { op: "open", x0: 0, z0: 0, x1: 0, z1: 0, r: p.small ? h.R : open - 40, fall: p.small ? 30 : 60, wob: p.small ? 8 : 26 }, { op: "mown", x0: 0, z0: 0, x1: 0, z1: 0, r: p.small ? h.R - 14 : 395, fall: p.small ? 20 : 40, soft: open < 300, lush: !!k.lush }]; if (p.small) ops.push({ op: "mown", x0: 0, z0: 0, x1: 0, z1: 0, r: h.R * 0.62, fall: 20 }); if (open < 300) for (const t of h.streets) for (let i = 0; i < t.pts.length - 1; i += t.pts.length > 12 ? 4 : 1) { const e = t.pts[Math.min(t.pts.length - 1, i + (t.pts.length > 12 ? 4 : 1))], a = T(...t.pts[i]), b = T(...e); ops.push({ op: "mown", x0: a[0], z0: a[1], x1: b[0], z1: b[1], r: t.w * 0.5 + 3, fall: 3 }); if (p.small && p.lane) ops.push({ op: "open", x0: 0, z0: 0, ...((e) => ({ x1: e[0], z1: e[1] }))(T(0, h.R + p.lane)), r: 7, fall: 8 }); }
       for (const q of h.ops) { const a = T(q.x0, q.z0), b = T(q.x1 == null ? q.x0 : q.x1, q.z1 == null ? q.z0 : q.z1), e = Object.assign({}, q, { x0: a[0], z0: a[1], x1: b[0], z1: b[1] }); if (q.e0 != null) { e.e0 = q.e0 + p.y; e.e1 = (q.e1 == null ? q.e0 : q.e1) + p.y; } ops.push(e); }
       sites.push({ type: "works", kind: "home", x: p.x, z: p.z, r: p.small ? h.R + 80 + (p.lane || 0) : FLAT + 160, fall: 1, noClear: true, ops, trees: h.trees.map(([x, z, q, t]) => { const w = T(x, z); return [Math.round(w[0] * 10) / 10, Math.round(w[1] * 10) / 10, q, Math.round(t * 10) / 10]; }) });
@@ -203,7 +204,7 @@
   }
 
   LK.start(() => {
-    HM.places.forEach((p, no) => { const k = HM.kinds[p.k]; if (!k) return; const S = LK.site({ id: p.id, name: k.title, x: p.x, y: p.y, z: p.z, rot: p.rot, r: p.small ? 150 : 450, load: LK.q() ? (p.small ? 3600 : 5000) : p.small ? 2300 : 3800, /* Low sees less far */ build: (S) => build(S, p, no), update: swap }); HM.list.push(S); if (k.name) { S.title = k.name(HM.places.filter((e, i) => i < no && e.k === p.k).length); EK.mark(S, k.sub, { name: S.title, up: k.up || 60, r: 700, xp: 80, icon: k.icon || "home" }); } });
+    HM.places.forEach((p, no) => { const k = HM.kinds[p.k]; if (!k || out(no)) return; const S = LK.site({ id: p.id, name: k.title, x: p.x, y: p.y, z: p.z, rot: p.rot, r: p.small ? 150 : 450, load: LK.q() ? (p.small ? 3600 : 5000) : p.small ? 2300 : 3800, /* Low sees less far */ build: (S) => build(S, p, no), update: swap }); HM.list.push(S); if (k.name) { S.title = k.name(HM.places.filter((e, i) => i < no && e.k === p.k).length); EK.mark(S, k.sub, { name: S.title, up: k.up || 60, r: 700, xp: 80, icon: k.icon || "home" }); } });
     HM.roads.forEach((R, no) => LK.site({ id: "road-" + no, x: R.x, y: RJ.world.gen.height(R.x, R.z), z: R.z, rot: 0, r: R.r, load: LK.q() ? 4600 : 3000, build: (S) => road(S, R, no) }));
   });
   /** House colours: warm whites, clay, sage, sky, straw, rose. */

@@ -68,6 +68,14 @@
     ["dangle", 1.6, (P, a) => { const s = sin(a); set(P, 0, s * 0.1, 0, 1.4 + s * 0.4, 0.9, 0.6, 1.4 - s * 0.4, 0.9, 0.6, 0.3 + s * 0.4, 0.5, 0.3 - s * 0.4, 0.5, 0, 0.3); P[3] = 3.0; }],
     ["seat", 6, (P, a) => { sit(P, sin(a) * 1.5); P[3] = 0; P[4] = P[8] = 0.6; P[13] = P[15] = 0.9; }],
     ["play", 2, (P, a) => { const s = sin(a * 2); set(P, 0.05, 0.25, 0, 0.9, 0.25, 1.7 + s * 0.06, 0.45, 0.2, 1.4 + s * 0.35, 0.08, 0.1 + Math.abs(s) * 0.1, -0.05, 0.08, 0.2, 0.15); }],
+    // soccer (js/goal-match.js): moves made once with p.once(), and two that go on
+    ["ready", 1.6, (P, a) => { const s = sin(a); set(P, 0.34, 0, s * 0.03, 0.55, 0.55, 0.7, 0.55, 0.55, 0.7, 0.55 + s * 0.05, 0.95 + s * 0.08, 0.45 - s * 0.05, 0.95 - s * 0.08, 0, -0.3); }],
+    ["kick", 1, (P, a, t) => { const w = ss(0, 0.34, t) * (1 - ss(0.34, 0.52, t)), h = ss(0.36, 0.56, t) * (1 - ss(0.68, 1, t)); set(P, 0.1 + w * 0.12 - h * 0.3, w * 0.45 - h * 0.4, -0.1 * (w + h), 0.3 + w * 1.1 - h * 0.5, 0.35 + w * 0.7, 0.5, 0.3 - w * 0.9 + h * 1.1, 0.35 + w * 0.3, 0.5, 0.12 - h * 0.15, 0.25, -w * 0.95 + h * 1.45, 0.15 + w * 1.5, 0, 0.12); }],
+    ["head", 1, (P, a, t) => { const u = Math.max(0, sin(Math.PI * Math.min(1, t * 1.25))), b = ss(0.1, 0.4, t) * (1 - ss(0.42, 0.55, t)), f = ss(0.42, 0.55, t) * (1 - ss(0.75, 1, t)); set(P, -b * 0.42 + f * 0.5, 0, 0, 1.1 * u, 0.6, 0.9, 1.1 * u, 0.6, 0.9, -b * 0.45 + 0.1, 0.35 + b * 0.8, -b * 0.35, 0.35 + b * 0.7, 0, -b * 0.3 + f * 0.35); P[16] = u * 0.75; }],
+    ["diveL", 1, (P, a, t) => { const g = ss(0.05, 0.42, t) * (1 - ss(0.86, 1, t)); set(P, 0.15, 0, g * -1.38, 0.5 + g * 2.2, 0.3, 0.5 - g * 0.35, 0.5 + g * 2.0, 0.2, 0.6 - g * 0.35, 0.5 - g * 0.3, 0.9 - g * 0.6, 0.5 + g * 0.35, 0.9 + g * 0.1, 0, -0.1); P[16] = sin(Math.PI * Math.min(1, t / 0.62)) * 0.75; }],
+    ["diveR", 1, (P, a, t) => { const g = ss(0.05, 0.42, t) * (1 - ss(0.86, 1, t)); set(P, 0.15, 0, g * 1.38, 0.5 + g * 2.0, 0.2, 0.6 - g * 0.35, 0.5 + g * 2.2, 0.3, 0.5 - g * 0.35, 0.5 + g * 0.35, 0.9 + g * 0.1, 0.5 - g * 0.3, 0.9 - g * 0.6, 0, -0.1); P[16] = sin(Math.PI * Math.min(1, t / 0.62)) * 0.75; }],
+    ["slide", 1, (P, a, t) => { const g = ss(0, 0.2, t) * (1 - ss(0.8, 1, t)); set(P, g * 0.35, 0, 0, 0.2 - g * 0.9, 0.5 + g * 0.4, 0.4, 0.2 + g * 0.6, 0.5, 0.6, g * 0.45, 0.15 + g * 1.5, g * 0.3, 0.1, 0, g * 0.5); P[3] = -g * 1.12; }],
+    ["wings", 1, (P, a) => { const s = sin(a), c = cos(a); set(P, 0.2, -s * 0.1, s * 0.16, 0.05, 1.5, 0.06, 0.05, 1.5, 0.06, s * 0.8 + 0.15, Math.max(0, -c) * 1.4 + 0.2, -s * 0.8 + 0.15, Math.max(0, c) * 1.4 + 0.2, 0, -0.25); }, 0, 2.4],
   ];
   const ID = (PP.id = {}), LOOP = [], STRIDE = []; ACT.forEach((a, i) => { ID[a[0]] = i; LOOP.push(a[1]); STRIDE.push(a[4] || 0); });
   PP.actions = ACT.map((a) => a[0]); PP.STRIDE = STRIDE;
@@ -82,7 +90,7 @@
   const TOP = 0, BOT = 1, SKIN = 2, HAIR = 3, ACC = 4, SHOE = 5, SLEEVE = 6, SHIN = 7, RAW = 8;
   // wardrobe parts: number = bit in the outfit's mask
   const PT = (PP.PART = { short: 1, long: 2, pony: 3, cap: 4, sunhat: 5, hardhat: 6, beanie: 7, hood: 8, beard: 9, skirt: 10, coat: 11, backpack: 12, bag: 13, umbrella: 14, vest: 15, float: 16, camera: 17, phone: 18, tool: 19, box: 20, glasses: 21,
-    flag: 22, rod: 23, scarf: 24, helmet: 25, tank: 26, oar: 27, lantern: 28, balloon: 29, headband: 30, robe: 31, apron: 32, stick: 33, wings: 34, tie: 35, guitar: 36, capeback: 37, shield: 38, spear: 39, rope: 40, armband: 41 });
+    flag: 22, rod: 23, scarf: 24, helmet: 25, tank: 26, oar: 27, lantern: 28, balloon: 29, headband: 30, robe: 31, apron: 32, stick: 33, wings: 34, tie: 35, guitar: 36, capeback: 37, shield: 38, spear: 39, rope: 40, armband: 41, socks: 42, gloves: 43 });
   // bones: 0 hips 1 chest 2 head 3,4 left arm 5,6 right arm 7,8 left leg 9,10 right leg 11 skirt 12 back cloth
   function figure(lod) {
     const s = new LK.Shape(), n = lod === 0 ? 9 : 5; s.seg = n; s.lean = lod === 1; const B = (b, slot, part) => s.at(b, slot, part || 0, 0).c([1, 1, 1]), near = lod === 0;
@@ -124,6 +132,8 @@
     B(1, ACC, PT.apron); s.panel([-0.12, 1.32, 0.15], [0.12, 1.32, 0.15], [0.16, 0.96, 0.155], [-0.16, 0.96, 0.155]); B(11, ACC, PT.apron); s.panel([-0.16, 0.97, 0.155], [0.16, 0.97, 0.155], [0.17, 0.6, 0.2], [-0.17, 0.6, 0.2]);
     if (near) { B(1, ACC, PT.tie); s.panel([-0.02, 1.43, 0.09], [0.02, 1.43, 0.09], [0.035, 1.12, 0.142], [-0.035, 1.12, 0.142]); }
     if (near) { B(3, ACC, PT.armband); s.limb([[0.234, 1.27, 0, 0.062, 0.066], [0.236, 1.21, 0, 0.056, 0.06]]); }
+    // soccer: long socks, a keeper's gloves
+    for (const d of [1, -1]) { const x = d * 0.095; B(d > 0 ? 8 : 10, ACC, PT.socks); s.limb([[x, 0.43, 0.006, 0.065, 0.072], [x, 0.33, -0.012, 0.067, 0.076], [x, 0.09, 0, 0.051, 0.055]]); const g = d * 0.243; B(d > 0 ? 4 : 6, ACC, PT.gloves); s.limb([[g, 0.95, 0, 0.04, 0.042], [g, 0.86, 0.006, 0.042, 0.062], [g, 0.75, 0.012, 0.026, 0.046]], 6); }
     // things carried
     B(1, ACC, PT.backpack); s.limb([[0, 1.03, -0.2, 0.13, 0.075], [0, 1.1, -0.215, 0.15, 0.095], [0, 1.34, -0.205, 0.145, 0.085], [0, 1.44, -0.18, 0.09, 0.05]], near ? 8 : 5); if (near) { s.box(0, 1.08, -0.325, 0.18, 0.14, 0.05); for (const d of [1, -1]) s.box(d * 0.11, 1.12, 0.118, 0.032, 0.3, 0.02); }
     B(1, ACC, PT.bag); s.box(0.2, 0.86, 0.02, 0.08, 0.2, 0.24, 0.9); s.panel([0.17, 1.06, 0.09], [0.2, 1.06, 0.06], [-0.1, 1.44, 0.09], [-0.13, 1.43, 0.09]);
@@ -161,7 +171,7 @@
     "{ float q = smoothstep(0.0, 0.45, tm), d = mod(i0.w - i2.w + 3.14159, 6.28318) - 3.14159; yaw = i0.w - d * (1.0 - q); }",
     "if (!on) { bp = vec3(0.0, 0.5, 0.0); bn = 0.0; }",
     lod === 2 ? "bp.x += (bn < 0.5 ? sin((i2.y + tm * i2.z) * 6.2832) * 0.05 * step(0.4, i2.z) : 0.0);" : [
-      "lkPose(i2.x, i2.y + tm * i2.z, 1.0); { float ex = lkEx[int(mod(i3.y, 16.0))], w = smoothstep(i5.w * 0.6, i5.w * 0.6 + 0.3, ex); if (w > 0.001 && i3.x >= 0.0) lkPose(i3.x, i5.w * 7.0 + vTime * (0.42 + i5.w * 0.2), min(w, 0.999)); }",
+      "lkPose(i2.x, i2.y + tm * i2.z, 1.0); { float ex = lkEx[int(mod(i3.y, 16.0))], w = smoothstep(fract(i5.w) * 0.6, fract(i5.w) * 0.6 + 0.3, ex); if (w > 0.001 && i3.x >= 0.0) lkPose(i3.x, i5.w * 7.0 + vTime * (0.42 + i5.w * 0.2), min(w, 0.999)); }",
       "float hL = qD.x, kL = qD.y, hR = qD.z, kR = qD.w, fem = step(1.5, i3.w), gir = i3.w - fem * 2.0, kid = step(sc, 0.8);",
       "float lenL = 0.47 * cos(hL) + 0.48 * cos(hL - kL), lenR = 0.47 * cos(hR) + 0.48 * cos(hR - kR), dropH = 0.95 - max(0.12, max(lenL, lenR));",
       "if (bn < 1.5) { float g = gir * mix(1.0, mix(1.1, 0.86, smoothstep(0.95, 1.1, bp.y)) + 0.02, fem); bp.x *= g; bp.z *= gir * (1.0 + (gir - 1.0) * 1.6 * smoothstep(1.4, 1.1, bp.y)); if (fem > 0.5 && bp.z > 0.05) bp.z += 0.03 * smoothstep(0.12, 0.0, abs(bp.y - 1.27)); } else if (bn > 2.5 && bn < 10.5 && aB.y < 7.5) { float cx = bn < 6.5 ? 0.232 : 0.095; cx *= bp.x > 0.0 ? 1.0 : -1.0; bp.x = cx + (bp.x - cx) * (gir * (1.0 - fem * 0.14)); bp.z *= gir * (1.0 - fem * 0.1); } if (bn == 2.0) { bp = vec3(0.0, 1.46, 0.0) + (bp - vec3(0.0, 1.46, 0.0)) * (1.0 + kid * 0.32); }",
@@ -174,7 +184,7 @@
       "bp.y -= dropH; bp = pZ(bp, vec3(0.0, 0.2, 0.0), qA.z); if (abs(qA.w) > 0.01) bp = pX(bp, vec3(0.0, 0.85, 0.0), qA.w); if (qA.w < 0.0) bp.y -= 0.72 * sin(min(1.57, -qA.w)); bp.y += qE;"].join("\n"),
     "bp = pY(bp, vec3(0.0), yaw); objectNormal = gN;"].join("\n");
   const BODY = (lod) => "transformed = bp * sc + at;" + (lod === 2 ? "{ float d = distance((modelMatrix * vec4(at, 1.0)).xyz, cameraPosition), g = max(1.0, d * lkPix / (0.42 * sc)); transformed = at + vec3(bp.x * g, bp.y * mix(1.0, g, 0.42), bp.z * g) * sc; }" : "") +
-    "{ vec3 ca = unp(i5.x); float sl = aB.y; vec3 top = unp(i4.x), bot = unp(i4.y), sk = unp(i4.z), wear = vec3(1.0); float bare = mod(floor(i5.y), 2.0), sho = i5.z - 2.0 * floor(i5.z * 0.5); if (sl > 7.5) wear = color; else if (sl < 0.5) wear = top; else if (sl < 1.5) wear = bot; else if (sl < 2.5) wear = sk; else if (sl < 3.5) wear = unp(i4.w); else if (sl < 4.5) wear = ca; else if (sl < 5.5) wear = bot * 0.25 + vec3(0.03, 0.026, 0.024) + 0.5 * step(0.7, fract(i5.w * 17.0)); else if (sl < 6.5) wear = bare > 0.5 ? sk : top; else wear = sho > 0.5 ? sk : bot; vCo = wear * (0.8 + 0.2 * smoothstep(0.0, 1.2, position.y)); vGw = aB.w; }\n";
+    "{ vec3 ca = unp(i5.x); float sl = aB.y; vec3 top = unp(i4.x), bot = unp(i4.y), sk = unp(i4.z), wear = vec3(1.0); float bare = mod(floor(i5.y), 2.0), sho = i5.z - 2.0 * floor(i5.z * 0.5); if (sl > 7.5) wear = color; else if (sl < 0.5) wear = top; else if (sl < 1.5) wear = bot; else if (sl < 2.5) wear = sk; else if (sl < 3.5) wear = unp(i4.w); else if (sl < 4.5) wear = ca; else if (sl < 5.5) wear = bot * 0.25 + vec3(0.03, 0.026, 0.024) + 0.5 * step(0.7, fract(i5.w * 17.0)); else if (sl < 6.5) wear = bare > 0.5 ? sk : top; else wear = sho > 0.5 ? sk : bot; vCo = wear * (0.8 + 0.2 * smoothstep(0.0, 1.2, position.y)); vGw = max(aB.w, step(1.5, i5.w) * vNight * 0.24); }\n";
   function material(lod) {
     if (!tab) tab = { value: table() };
     return LK.patch(new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x141414, shininess: 12, side: THREE.DoubleSide, name: "lifePeople" + lod }), { key: "people" + lod, lite: 1, fill: 2.0, uniforms: { lkAct: tab, lkPix: PP.pix },
@@ -210,6 +220,7 @@
     guide: { top: cl([0x2f6b52]), bot: cl([0x8a7a5e]), acc: cl([0xe0a72e]), parts: [P_.cap], maybe: [[P_.flag, 0.6]], bare: 0.8 },
     chef: { top: cl([0xf2f0ea]), bot: cl([0x33373c]), acc: cl([0xf2f0ea, 0xa83028]), parts: [P_.apron], bare: 0.6 },
     band: { top: cl([0xa83028]), bot: cl([0x20242a]), acc: cl([0xe0c060]), parts: [P_.cap], one: true },
+    soccer: { top: cl([0xf4f4f0]), bot: cl([0x20242a]), acc: cl([0xf4f4f0]), parts: [P_.socks], bare: 1, shorts: 1, one: true },
     formal: { top: cl([0x1b1c22, 0x2a2c34, 0x3a3c48]), bot: cl([0x1b1c22, 0x2a2c34]), acc: BRIGHT, maybe: [[P_.tie, 0.6], [P_.coat, 0.3]], skirt: 0.6 } });
   const pick = (l, R) => l[Math.floor(R() * l.length)];
   /** Dress one person: { c: [top, bottom, skin, hair], acc, ma, mb, girth, scale } */
@@ -239,6 +250,8 @@
   class Person { constructor() { this.x = this.y = this.z = this.yaw = this.vx = this.vy = this.vz = this.t0 = 0; this.act = 0; this.ph = 0; this.rate = 0; this.py = 0; this.react = -1; this.grp = 0; this.next = 1e9; this.lod = -1; this.slot = -1; this.hide = false; } }
   /** Put someone into an action, standing still (seconds in one loop vary a little between people). */
   Person.prototype.do = function (act, rate) { const a = typeof act === "string" ? ID[act] : act, now = LK.now; if (a == null) throw new Error("no action " + act); this.settle(now); this.act = a; this.rate = (rate || 1) * (0.88 + this.seed * 0.24) / LOOP[a]; this.ph = (this.seed * 13.7) % 1; this.dirty = true; return this; };
+  /** A move made one time from its beginning, over `secs` seconds. It would start again: give the next order before that. */
+  Person.prototype.once = function (act, secs) { this.do(act); this.ph = 0; this.rate = 0.985 / secs; return this; };
   /** Fold the way covered so far into the start point. */
   Person.prototype.settle = function (now) { const t = Math.max(0, now - this.t0); this.x += this.vx * t; this.y += this.vy * t; this.z += this.vz * t; this.ph = (this.ph + t * this.rate) % 1; this.vx = this.vy = this.vz = 0; this.t0 = now; if (t > 0.45) this.py = this.yaw; };
   /** Walk in a straight line to a point; returns the seconds it takes. */
@@ -249,7 +262,7 @@
   Person.prototype.pos = function (o) { const t = Math.max(0, LK.now - this.t0); o[0] = this.x + this.vx * t; o[1] = this.y + this.vy * t; o[2] = this.z + this.vz * t; return o; };
   /** Add one person to a location. o: { kit, x, y, z, yaw, act, react, group, kids, child, add, scale } — all in the location's metres. */
   PP.add = function (S, o) { S.seen = LK.now;
-    const p = new Person(), d = PP.dress(o.kit || "city", RR, o); p.S = S; p.c = d.c; p.acc = d.acc; p.ma = d.ma; p.mb = d.mb; p.girth = d.girth; p.scale = d.scale * (o.scale || 1); p.seed = RR(); p.id = seed++; if (o.top != null) p.c[0] = LK.hex(o.top); if (o.acc != null) p.acc = LK.hex(o.acc);
+    const p = new Person(), d = PP.dress(o.kit || "city", RR, o); p.S = S; p.c = d.c; p.acc = d.acc; p.ma = d.ma; p.mb = d.mb; p.girth = d.girth; p.scale = d.scale * (o.scale || 1); p.seed = RR(); p.id = seed++; if (o.top != null) p.c[0] = LK.hex(o.top); if (o.lit) p.lit = true; if (o.bot != null) p.c[1] = LK.hex(o.bot); if (o.acc != null) p.acc = LK.hex(o.acc);
     p.x = o.x; p.z = o.z; p.y = o.y != null ? o.y : S.ground(o.x, o.z); p.yaw = p.py = o.yaw || 0; p.t0 = LK.now; p.gait = ID[o.gait || "walk"]; p.speed = (o.speed || 1.05 + RR() * 0.5) * (p.scale < 0.8 ? 0.85 : 1); p.react = o.react === false ? -1 : ID[o.react || (RR() < 0.5 ? "cheer" : RR() < 0.5 ? "wave" : "photo")]; p.grp = o.group || S.crowd || 0; p.vip = !!o.vip; p.air = !!o.air || ["swim", "float", "climb", "cling", "abseil", "skydive", "wingsuit", "hang", "dangle"].includes(o.act); p.do(o.act || "stand"); S.people.push(p); list.push(p); PP.changed = true; return p;
   };
   PP.remove = function (p) { let i = list.indexOf(p); if (i >= 0) list.splice(i, 1); i = p.S.people.indexOf(p); if (i >= 0) p.S.people.splice(i, 1); PP.changed = true; };
@@ -308,13 +321,13 @@
     if (LK.movesReady) await LK.movesReady(); if (LK.fxReady) await LK.fxReady();
   };
   function write(p, e, o, w) {
-    const a = e.a, S = p.S, c = S.cr == null ? (S.cr = Math.cos(S.rot)) : S.cr, s = S.sr == null ? (S.sr = Math.sin(S.rot)) : S.sr; S.world(p.x, p.y, p.z, _v); a[o] = _v.x - org.x; a[o + 1] = _v.y - org.y; a[o + 2] = _v.z - org.z; a[o + 3] = p.yaw + S.rot; a[o + 4] = p.vx * c + p.vz * s; a[o + 5] = p.vy; a[o + 6] = -p.vx * s + p.vz * c; a[o + 7] = p.t0; a[o + 8] = p.act; a[o + 9] = p.ph; a[o + 10] = p.rate; a[o + 11] = p.py + S.rot; a[o + 12] = p.react; a[o + 13] = p.grp + (p.air ? 16 : 0); a[o + 14] = p.scale; a[o + 15] = p.girth; a[o + 16] = p.c[0]; a[o + 17] = p.c[1]; a[o + 18] = p.c[2]; a[o + 19] = p.c[3]; a[o + 20] = p.acc; a[o + 21] = p.ma; a[o + 22] = p.mb; a[o + 23] = p.seed;
+    const a = e.a, S = p.S, c = S.cr == null ? (S.cr = Math.cos(S.rot)) : S.cr, s = S.sr == null ? (S.sr = Math.sin(S.rot)) : S.sr; S.world(p.x, p.y, p.z, _v); a[o] = _v.x - org.x; a[o + 1] = _v.y - org.y; a[o + 2] = _v.z - org.z; a[o + 3] = p.yaw + S.rot; a[o + 4] = p.vx * c + p.vz * s; a[o + 5] = p.vy; a[o + 6] = -p.vx * s + p.vz * c; a[o + 7] = p.t0; a[o + 8] = p.act; a[o + 9] = p.ph; a[o + 10] = p.rate; a[o + 11] = p.py + S.rot; a[o + 12] = p.react; a[o + 13] = p.grp + (p.air ? 16 : 0); a[o + 14] = p.scale; a[o + 15] = p.girth; a[o + 16] = p.c[0]; a[o + 17] = p.c[1]; a[o + 18] = p.c[2]; a[o + 19] = p.c[3]; a[o + 20] = p.acc; a[o + 21] = p.ma; a[o + 22] = p.mb; a[o + 23] = p.seed + (p.lit ? 2 : 0); // + 2: stands in floodlight after dark
   }
   const near = [], cmp = (a, b) => a.d - b.d;
   function tier(cam) {
     const C = cam.position, zoom = Math.tan((cam.fov || 60) * 0.00873) / 0.577, D = [[20, 60, 450], [42, 190, 1300], [64, 320, 3600], [90, 460, 4500]][LK.q()]; for (const e of pool) { e.n = 0; e.who.length = 0; } near.length = 0; lastC.copy(C);
     org.set(Math.round(C.x / 512) * 512, 0, Math.round(C.z / 512) * 512); if (LK.near) org.y = Math.round(LK.near.y / 64) * 64; PP.pix.value = (1.15 / (RJ.renderer ? RJ.renderer.domElement.height || 720 : 720)) * 2 * Math.tan((cam.fov || 60) * 0.00873);
-    for (const S of LK.sites) { if (!S.on || S.quiet) continue; const l = S.local(C.x, C.z), cy = C.y - S.y; for (const p of S.people) { p.slot = -1; if (p.hide) continue; const t = Math.max(0, LK.now - p.t0), dx = p.x + p.vx * t - l[0], dy = p.y + p.vy * t - cy, dz = p.z + p.vz * t - l[1]; p.d = Math.sqrt(dx * dx + dy * dy + dz * dz) * zoom * (S.crowdLod || 1); if (p.d < D[2] || (p.vip && p.d < D[2] * 2)) near.push(p); } }
+    for (const S of LK.sites) { if (!S.on || S.quiet) continue; const l = S.local(C.x, C.z), cy = C.y - S.y; for (const p of S.people) { p.slot = -1; if (p.hide) continue; const t = Math.max(0, LK.now - p.t0), dx = p.x + p.vx * t - l[0], dy = p.y + p.vy * t - cy, dz = p.z + p.vz * t - l[1]; p.d = (Math.sqrt(dx * dx + dy * dy + dz * dz) * zoom * (S.crowdLod || 1)) / (p.scale > 1.5 ? p.scale * 0.6 : 1); /* giants are seen from further away */ if (p.d < D[2] || (p.vip && p.d < D[2] * 2)) near.push(p); } }
     near.sort(cmp); for (const p of near) { let k = p.d < D[0] ? 0 : p.d < D[1] ? 1 : 2; while (k < 3 && pool[k].n >= pool[k].cap) k++; if (k > 2) continue; const e = pool[k]; p.lod = k; p.slot = e.n++; e.who.push(p); write(p, e, p.slot * FL); p.dirty = false; }
     let n = 0; for (const e of pool) { e.g.instanceCount = e.n; e.m.visible = e.n > 0; e.m.position.copy(org); e.m.updateMatrix(); e.m.updateMatrixWorld(true); if (e.sh) { e.sh.geometry.instanceCount = e.n; e.sh.visible = e.n > 0 && LK.night() < 0.9; e.sh.position.copy(org); e.sh.updateMatrixWorld(true); } e.dirty = e.n > 0; n += e.n; } PP.drawn = n; PP.tiers = pool.map((e) => e.n);
   }
