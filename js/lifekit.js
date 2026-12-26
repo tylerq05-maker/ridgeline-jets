@@ -244,9 +244,9 @@
     const r = RJ.view && RJ.view.renderer || RJ.renderer, off = []; o.traverse((m) => { if (!m.visible) { off.push(m); m.visible = true; } }); // (for the buffer the world is drawn into: a shader built for the screen is a different one, and the right one would be built in the middle of a frame)
     if (RJ.warmUp) { const P = RJ.post, t = r && r.getRenderTarget(); if (r && P && P.enabled && P.ok && P.rtScene) r.setRenderTarget(P.rtScene); const q = RJ.warmUp(o); if (r) r.setRenderTarget(t); await q; }
     if (r && RJ.camera) { const LY = 30, W = RJ.world.scene, cam = RJ.camera.clone(), rt = new THREE.WebGLRenderTarget(8, 8), list = [], lights = []; cam.layers.set(LY); W.traverse((l) => { if (l.isLight) lights.push(l); }); o.traverse((m) => { if (m.isMesh || m.isPoints || m.isLine) list.push(m); });
-      const sv = o.visible; if (!o.parent) W.add(o); o.updateMatrixWorld(true); let i = 0; while (i < list.length) { const b = []; let w = 0; while (i < list.length && w < 60000) { const m = list[i++], g = m.geometry; b.push(m); w += g.attributes.position ? g.attributes.position.count + 2500 : 1000; }
-        const st = b.map((m) => m.frustumCulled), au = r.shadowMap.autoUpdate, old = r.getRenderTarget(); for (const m of b) { m.frustumCulled = false; m.layers.enable(LY); } for (const l of lights) l.layers.enable(LY); o.visible = true; r.shadowMap.autoUpdate = false; try { r.setRenderTarget(rt); r.render(W, cam); } catch (e) { /* drawn on first sight instead */ }
-        r.setRenderTarget(old); r.shadowMap.autoUpdate = au; o.visible = false; for (const l of lights) l.layers.disable(LY); b.forEach((m, k) => { m.frustumCulled = st[k]; m.layers.disable(LY); }); await K.nextFrame(); }
+      const sv = o.visible, up = []; for (let a = o.parent; a && a !== W; a = a.parent) if (!a.visible) up.push(a); /* a part of a place that is out of sight just now */ if (!o.parent) W.add(o); o.updateMatrixWorld(true); let i = 0; while (i < list.length) { const b = []; let w = 0; while (i < list.length && w < 60000) { const m = list[i++], g = m.geometry; b.push(m); w += g.attributes.position ? g.attributes.position.count + 2500 : 1000; }
+        const st = b.map((m) => m.frustumCulled), au = r.shadowMap.autoUpdate, old = r.getRenderTarget(); for (const m of b) { m.frustumCulled = false; m.layers.enable(LY); } for (const l of lights) l.layers.enable(LY); o.visible = true; for (const a of up) a.visible = true; r.shadowMap.autoUpdate = false; try { r.setRenderTarget(rt); r.render(W, cam); } catch (e) { /* drawn on first sight instead */ }
+        r.setRenderTarget(old); r.shadowMap.autoUpdate = au; o.visible = false; for (const a of up) a.visible = false; for (const l of lights) l.layers.disable(LY); b.forEach((m, k) => { m.frustumCulled = st[k]; m.layers.disable(LY); }); await K.nextFrame(); }
       o.visible = sv; rt.dispose(); }
     for (const m of off) m.visible = false;
   }
@@ -282,7 +282,7 @@
     for (const S of LK.sites) { if (S.state !== 2) continue; sum += S.bytes || 0; if (S.on) { S.left = 0; continue; } S.left = (S.left || 0) + 1.5; if (S.keep || S.left < 45) continue; const k = S.d - S.load * 1.15, w = Math.min(k, 40000) * ((S.bytes || 0) + 3e5); if (k > 6000 && w > fd) { fd = w; far = S; } }
     LK.stats.held = sum; if (bin.length > 60) return; if (far && sum > (LK.hold || [60, 110, 180, 260][LK.q()]) * 1e6) LK.unload(far); else park(cam);
   }
-  let queue = Promise.resolve();
+  let queue = Promise.resolve(); LK.enqueue = (f) => (queue = queue.then(f)); LK.weigh = weigh; // one thing at a time, also for places that build a second part later (S.close, js/homes.js)
   LK.load = function (S) {
     if (S.state) return S.p; S.state = 1; fresh(S);
     return (S.p = queue = queue.then(async () => { const t = performance.now(); try { await LK.textures(); if (LK.prepare) await LK.prepare(); await S.build(S); await join(S); S.group.updateMatrixWorld(true); await warm(S.group); S.group.traverse((o) => { if (o !== S.group && !o.userData.moves) o.matrixAutoUpdate = false; }); RJ.world.scene.add(S.group); S.bytes = weigh(S.group); S.left = 0; S.state = 2; S.ms = Math.round(performance.now() - t); } catch (e) { S.state = -1; console.warn("Location failed: " + S.id, e && e.stack || e); } }));
@@ -306,7 +306,7 @@
     tidy(dt, cam); LK.near = near; if (LK.people) LK.people.update(dt, cam, near); if (LK.moves) LK.moves.update(dt, cam); if (LK.fx) LK.fx.update(dt, cam, near); if (LK.events) LK.events.update(dt, cam); if (LK.sound) LK.sound.update(dt, cam);
   };
   /** Load the locations round a point now (the loading screen waits for this). */
-  LK.preload = (x, z) => { const l = LK.sites.filter((S) => Math.hypot(S.x - x, S.z - z) - S.r < S.load); if (l.length) K.urgent = true; return Promise.all(l.map(LK.load)).then(() => { if (l.length) K.urgent = false; }); };
+  LK.preload = (x, z) => { const l = LK.sites.filter((S) => Math.hypot(S.x - x, S.z - z) - S.r < S.load); if (l.length) K.urgent = true; return Promise.all(l.map(LK.load)).then(() => Promise.all(l.map((S) => S.close && Math.hypot(S.x - x, S.z - z) - S.r < 2200 && S.close()))).then(() => { if (l.length) K.urgent = false; }); };
   // wiring: runs with the landmarks, and loads with the village behind the loading screen
   const A = RJ.atlas, up = A.update; A.update = function (dt, cam) { up.call(A, dt, cam); LK.update(dt, cam); };
   const en = A.ensure; A.ensure = function () { const had = A.built; en.apply(A, arguments); if (!had && A.built) for (const f of LK.starters) try { f(A.plan, A); } catch (e) { console.warn("Life kit starter", e); } };

@@ -8,7 +8,7 @@
 (function (RJ) {
   "use strict";
   const LK = RJ.lifekit, W = RJ.wild, EK = RJ.estate, DATA = RJ.homesData; if (!LK || !W || !EK || !DATA) return;
-  const L = LK.L, X = LK.fx, M = LK.moves, P = LK.people, { O, mix, hsh } = W, PI = Math.PI, TAU = PI * 2, sin = Math.sin, cos = Math.cos, abs = Math.abs, FLAT = 425, GATE = 460;
+  const L = LK.L, X = LK.fx, M = LK.moves, P = LK.people, { O, mix, hsh } = W, PI = Math.PI, TAU = PI * 2, sin = Math.sin, cos = Math.cos, abs = Math.abs, FLAT = 425, GATE = 460, SMALL = 84;
   const HM = (RJ.homes = { kinds: {}, models: {}, crops: {}, list: [], made: {} });
   /** A building or thing shared by all places. size: [width, depth, height] for collisions (omit: nothing solid); o: { deep, dist, plant } */
   HM.model = (id, size, make, o) => { HM.models[id] = Object.assign({ id, size, make }, o); };
@@ -22,13 +22,13 @@
   HM.geos = geos;
 
   /* ======================= the layout of one place ======================= */
-  function Layout(p, no) { this.p = p; this.no = no; this.items = []; this.trees = []; this.plants = []; this.used = []; this.draws = []; this.tiles = []; this.lamps = []; this.ops = []; this.waters = []; this.lives = []; this.streets = []; this.dry = p.dry; this.n = 0; /* the side of the road for the main thing: away from the side road, which always comes from -x */ this.side = p.used & 4 || no % 2 ? 1 : -1; }
+  function Layout(p, no) { this.p = p; this.R = p.small ? SMALL : FLAT; /* the even ground reaches this far */ this.no = no; this.items = []; this.trees = []; this.plants = []; this.used = []; this.draws = []; this.tiles = []; this.lamps = []; this.ops = []; this.waters = []; this.lives = []; this.streets = []; this.dry = p.dry; this.n = 0; /* the side of the road for the main thing: away from the side road, which always comes from -x */ this.side = p.used & 4 || no % 2 ? 1 : -1; }
   const H = Layout.prototype;
   /** A steady random number 0..1 for this place. */
   H.r = function (k) { return hsh(this.no * 13 + 7, k == null ? ++this.n * 1.37 + 90 : k); };
   H.pick = function (a, k) { return a[Math.floor(this.r(k) * a.length) % a.length]; };
   H.y = function (x, z) { return this.p.a * x + this.p.b * z; };
-  H.free = function (x, z, r) { return Math.hypot(x, z) + r * 0.6 < FLAT - 8 && !this.used.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + r) && !this.streets.some((s) => s.near(x, z) < s.w / 2 + r); };
+  H.free = function (x, z, r) { return Math.hypot(x, z) + r * 0.6 < this.R - 4 && !this.used.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + r) && !this.streets.some((s) => s.near(x, z) < s.w / 2 + r); };
   H.keep = function (x, z, r) { this.used.push([x, z, r]); };
   /** Nothing stands on a road: a building that would touch one moves aside (up to 48 m), a house in a row is left out. Returns [x, z] or null. */
   H.clear = function (w, d, x, z, ry, row) {
@@ -59,7 +59,7 @@
   /** The through road and, if a neighbour lies that way, the side road. */
   H.through = function (w, o) { const g = this.p.used, l = [], n = this.no * 1.3; for (let i = 0; i <= 20; i++) { const z = mix(-GATE, GATE, i / 20); l.push([sin((z / GATE) * PI) * sin(n) * 9, z]); } const a = this.street(l, w || 9, o); if (g & 4) this.street([[-GATE, 0], [-GATE * 0.5, sin(n) * 3], [0, 0]], w || 9, o); return a; };
   /** Fields: a grid of 24 m tiles of one crop. c: one colour or a list (stripes). */
-  H.field = function (x, z, nx, nz, ry, crop, c, o) { o = o || {}; const co = cos(ry), si = sin(ry), k0 = crop === "grass" ? 0.82 : 1, cs = (Array.isArray(c && c[0]) ? c : [c || [1, 1, 1]]).map((q) => q.map((v) => v * k0)), T = 24; let k = 0; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const u = (i - (nx - 1) / 2) * T, v = (j - (nz - 1) / 2) * T, X_ = x + u * co + v * si, Z_ = z - u * si + v * co; if (Math.hypot(X_, Z_) > FLAT - 14 || (o.ok && !o.ok(X_, Z_, u, v)) || (o.free !== false && !this.free(X_, Z_, 13))) continue; const q = cs[(o.by === "z" ? j : i) % cs.length], t = 0.93 + hsh(i * 7 + j, this.no) * 0.14; this.tiles.push({ crop, x: X_, z: Z_, ry, c: q.map((w) => w * t), u, v, i, j }); k++; } if (o.claim !== false && k) this.field.last = [x, z]; return k; };
+  H.field = function (x, z, nx, nz, ry, crop, c, o) { o = o || {}; const co = cos(ry), si = sin(ry), k0 = crop === "grass" ? 0.82 : 1, cs = (Array.isArray(c && c[0]) ? c : [c || [1, 1, 1]]).map((q) => q.map((v) => v * k0)), T = 24; let k = 0; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const u = (i - (nx - 1) / 2) * T, v = (j - (nz - 1) / 2) * T, X_ = x + u * co + v * si, Z_ = z - u * si + v * co; if (Math.hypot(X_, Z_) > this.R - 12 || (o.ok && !o.ok(X_, Z_, u, v)) || (o.free !== false && !this.free(X_, Z_, 13))) continue; const q = cs[(o.by === "z" ? j : i) % cs.length], t = 0.93 + hsh(i * 7 + j, this.no) * 0.14; this.tiles.push({ crop, x: X_, z: Z_, ry, c: q.map((w) => w * t), u, v, i, j }); k++; } if (o.claim !== false && k) this.field.last = [x, z]; return k; };
   /** Everything only this place has: fn(b, lod, y(x, z)). */
   H.draw = function (fn, o) { this.draws.push([fn, o || {}]); };
   H.light = function (x, y, z, c, s) { const k = c || [1, 0.78, 0.48]; this.lamps.push([x, this.y(x, z) + y, z, k[0], k[1], k[2], s || 2]); };
@@ -98,7 +98,8 @@
   };
 
   const spec = (a, no) => { const [k, x, z, y, gx, gz, rot, used] = a, r = rot / 100, c = cos(r), s = sin(r), X_ = gx / 1000, Z_ = gz / 1000; return { k, x, z, y, gx: X_, gz: Z_, rot: r, used, a: X_ * c - Z_ * s, b: X_ * s + Z_ * c, id: "home-" + no }; };
-  HM.places = DATA.places.map(spec); HM.places.forEach((p) => { p.dry = /^(hacienda|oasis|roadstop|mirrors|pueblo|villa|pivot)$/.test(p.k); });
+  HM.places = DATA.places.map(spec); for (const a of DATA.small || []) { const p = spec([...a.slice(0, 7), 0], HM.places.length); p.small = true; p.lane = a[7] || 0; HM.places.push(p); } // (single homes come after the big places, so those keep their numbers)
+  HM.places.forEach((p) => { p.dry = /^(hacienda|oasis|roadstop|mirrors|pueblo|villa|pivot|s-adobe|s-desert|s-ranch|s-camp)$/.test(p.k); });
   const lay = (p, no) => { const h = new Layout(p, no), k = HM.kinds[p.k]; if (!k) return null; k.lay(h);
     // streets laid after a building: the same rule once more
     h.items = h.items.filter((i) => { if (!i.road) return true; const q = i.solid, r = h.clear(q[2], q[3], i.x, i.z, i.ry, /^(town|cottage)/.test(i.id)); if (!r) { h.solids.splice(h.solids.indexOf(q), 1); return false; } if (r[0] !== i.x || r[1] !== i.z) { const d = h.y(r[0], r[1]) - h.y(i.x, i.z); i.x = q[0] = r[0]; i.z = q[1] = r[1]; i.y += d; q[4] += d; } return true; });
@@ -115,9 +116,9 @@
   LK.plan((gen, plan, sites) => {
     HM.places.forEach((p, no) => {
       const k = HM.kinds[p.k]; if (!k) return; const h = lay(p, no), c = cos(p.rot), s = sin(p.rot), T = (x, z) => [x * c + z * s, -x * s + z * c], open = k.open || 400;
-      const ops = [{ op: "set", x0: 0, z0: 0, x1: 0, z1: 0, e0: p.y, e1: p.y, gx: p.gx, gz: p.gz, r: FLAT + 5, fall: 150 }, { op: "dry", x0: 0, z0: 0, x1: 0, z1: 0, r: FLAT, fall: 0 }, { op: "open", x0: 0, z0: 0, x1: 0, z1: 0, r: open - 40, fall: 60, wob: 26 }, { op: "mown", x0: 0, z0: 0, x1: 0, z1: 0, r: 395, fall: 40, soft: open < 300, lush: !!k.lush }]; if (open < 300) for (const t of h.streets) for (let i = 0; i < t.pts.length - 1; i += t.pts.length > 12 ? 4 : 1) { const e = t.pts[Math.min(t.pts.length - 1, i + (t.pts.length > 12 ? 4 : 1))], a = T(...t.pts[i]), b = T(...e); ops.push({ op: "mown", x0: a[0], z0: a[1], x1: b[0], z1: b[1], r: t.w * 0.5 + 3, fall: 3 }); }
+      const ops = [{ op: "set", x0: 0, z0: 0, x1: 0, z1: 0, e0: p.y, e1: p.y, gx: p.gx, gz: p.gz, r: h.R + 5, fall: p.small ? 70 : 150 }, { op: "dry", x0: 0, z0: 0, x1: 0, z1: 0, r: h.R, fall: 0 }, { op: "open", x0: 0, z0: 0, x1: 0, z1: 0, r: p.small ? open - 12 : open - 40, fall: p.small ? 24 : 60, wob: p.small ? 8 : 26 }, { op: "mown", x0: 0, z0: 0, x1: 0, z1: 0, r: p.small ? 74 : 395, fall: p.small ? 14 : 40, soft: open < 300, lush: !!k.lush }]; if (p.small) ops.push({ op: "mown", x0: 0, z0: 0, x1: 0, z1: 0, r: 52, fall: 14 }); if (open < 300) for (const t of h.streets) for (let i = 0; i < t.pts.length - 1; i += t.pts.length > 12 ? 4 : 1) { const e = t.pts[Math.min(t.pts.length - 1, i + (t.pts.length > 12 ? 4 : 1))], a = T(...t.pts[i]), b = T(...e); ops.push({ op: "mown", x0: a[0], z0: a[1], x1: b[0], z1: b[1], r: t.w * 0.5 + 3, fall: 3 }); if (p.small && p.lane) ops.push({ op: "open", x0: 0, z0: 0, ...((e) => ({ x1: e[0], z1: e[1] }))(T(0, h.R + p.lane)), r: 7, fall: 8 }); }
       for (const q of h.ops) { const a = T(q.x0, q.z0), b = T(q.x1 == null ? q.x0 : q.x1, q.z1 == null ? q.z0 : q.z1), e = Object.assign({}, q, { x0: a[0], z0: a[1], x1: b[0], z1: b[1] }); if (q.e0 != null) { e.e0 = q.e0 + p.y; e.e1 = (q.e1 == null ? q.e0 : q.e1) + p.y; } ops.push(e); }
-      sites.push({ type: "works", kind: "home", x: p.x, z: p.z, r: FLAT + 160, fall: 1, noClear: true, ops, trees: h.trees.map(([x, z, q, t]) => { const w = T(x, z); return [Math.round(w[0] * 10) / 10, Math.round(w[1] * 10) / 10, q, Math.round(t * 10) / 10]; }) });
+      sites.push({ type: "works", kind: "home", x: p.x, z: p.z, r: p.small ? h.R + 80 + (p.lane || 0) : FLAT + 160, fall: 1, noClear: true, ops, trees: h.trees.map(([x, z, q, t]) => { const w = T(x, z); return [Math.round(w[0] * 10) / 10, Math.round(w[1] * 10) / 10, q, Math.round(t * 10) / 10]; }) });
     });
     HM.roads.forEach((R, no) => { const l = curve(R, 90), a = l[0], e = l[l.length - 1], cx = (a[0] + e[0]) / 2, cz = (a[2] + e[2]) / 2, ops = [], trees = []; let r = 0; for (const q of l) r = Math.max(r, Math.hypot(q[0] - cx, q[2] - cz));
       for (let i = 0; i < l.length - 1; i++) { const u = l[i], v = l[i + 1], g = { x0: u[0] - cx, z0: u[2] - cz, x1: v[0] - cx, z1: v[2] - cz }; ops.push(Object.assign({ op: "set", e0: u[1], e1: v[1], r: 13, fall: 30, mow: 1 }, g), Object.assign({ op: "open", r: 20, fall: 22 }, g)); }
@@ -143,33 +144,45 @@
   /** A road or street as one strip with edges, lines and pavement. */
   const strip = (b, l, w, o) => b.road(l, w, { l: o.l == null ? L.asphalt : o.l, c: o.c || [0.5, 0.5, 0.51], walk: b.lod < 2 ? o.walk : 0, skirt: 3, slope: 0.5, lines: o.lines, sl: o.sl == null ? L.plaster : o.sl, sc: o.sc || (o.dry ? [0.74, 0.6, 0.42] : [0.36, 0.42, 0.2]) });
 
+  /* A place is built in two steps. First the far version: one mesh, light and quick, seen from many kilometres away. The rest
+   * (copies of the buildings in three stages, gardens, people, animals, cars) is made when you come near: S.close(). */
   async function build(S, p, no) {
-    const h = (S.lay = lay(p, no)), q = LK.q(), low = q < 1, yy = (x, z) => (Math.hypot(x, z) < FLAT ? h.y(x, z) : S.ground(x, z)), near = new THREE.Group(), N = { group: near, lods: S.lods, trash: S.trash || (S.trash = []), ground: S.ground }, far = []; S.near = near; S.group.add(near); near.matrixAutoUpdate = false;
-    /* buildings: copies of shared models */
-    const by = new Map(); for (const i of h.items) (by.get(i.id) || by.set(i.id, []).get(i.id)).push(i);
-    for (const [id, l] of by) { const g = await geos(id), m = HM.models[id]; LK.scatter(N, g, l, { dist: m.dist || [190, 640, 1e5], cell: m.cell || 330, tint: true, shadow: !low && m.shadow !== false }); if (g[2] && !m.small) for (const i of l) far.push([g[2], mat4(i), i.c]); await LK.breathe(); }
+    const h = (S.lay = lay(p, no)), q = LK.q(), low = q < 1, yy = (x, z) => (Math.hypot(x, z) < h.R ? h.y(x, z) : S.ground(x, z)), far = []; if (!S.trash) S.trash = [];
+    for (const i of h.items) { const m = HM.models[i.id]; if (m && !m.small) { const g = await geos(i.id); if (g[2]) far.push([g[2], mat4(i), i.c]); } }
     for (const s of h.solids || []) S.solid(...s);
     /* fields */
-    const cr_ = new Map(); for (const t of h.tiles) (cr_.get(t.crop) || cr_.set(t.crop, []).get(t.crop)).push(t);
-    for (const [id, l] of cr_) { const g = await geos("crop-" + id), list = l.map((t) => { const c = cos(t.ry), s = sin(t.ry), a = p.a * c - p.b * s, b = p.a * s + p.b * c; return { x: t.x, z: t.z, y: h.y(t.x, t.z) + 0.18, ry: t.ry, rx: -Math.atan(b), rz: Math.atan(a), c: t.c }; }); LK.scatter(N, g, list, { dist: [150, 520, 1e5], cell: 330, tint: true }); for (const i of list) far.push([g[2], mat4(i), i.c]); await LK.breathe(); }
+    const cr_ = (S.crops = new Map()), a0 = -Math.atan(p.b), b0 = Math.atan(p.a); for (const t of h.tiles) (cr_.get(t.crop) || cr_.set(t.crop, []).get(t.crop)).push(t);
+    for (const [id, l] of cr_) { const g = await geos("crop-" + id), list = l.map((t) => { const c = cos(t.ry), s = sin(t.ry), a = p.a * c - p.b * s, b = p.a * s + p.b * c; return { x: t.x, z: t.z, y: h.y(t.x, t.z) + 0.18, ry: t.ry, rx: -Math.atan(b), rz: Math.atan(a), c: t.c }; }); cr_.set(id, list); for (const i of list) far.push([g[2], mat4(i), i.c]); } void a0; void b0; await LK.breathe();
     /* streets and what only this place has */
     const own = [], step = low ? 26 : 16; for (const s of h.streets) { const l = []; for (let i = 0; i < s.pts.length - 1; i++) { const [a, b] = [s.pts[i], s.pts[i + 1]], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); for (let k = 0; k < n; k++) l.push([mix(a[0], b[0], k / n), 0, mix(a[1], b[1], k / n)]); } const e = s.pts[s.pts.length - 1]; l.push([e[0], 0, e[1]]); for (const v of l) v[1] = yy(v[0], v[2]) + (s.o.up || 0.32); s.line = l; own.push((b) => strip(b, l, s.w, Object.assign({ dry: h.dry }, s.o))); if (s.o.lamps) { let d = 0, at = s.o.lamps * 0.5, side = 1; for (let i = 0; i < l.length - 1; i++) { const a = l[i], b = l[i + 1], g = Math.hypot(b[0] - a[0], b[2] - a[2]); while (at < d + g) { const t = (at - d) / g, nx = -(b[2] - a[2]) / g, nz = (b[0] - a[0]) / g, u = s.w / 2 + 1.4, x = mix(a[0], b[0], t) + nx * u * side, z = mix(a[2], b[2], t) + nz * u * side; h.posts = h.posts || []; h.posts.push({ x, y: yy(x, z), z, ry: Math.atan2(-nx * side, -nz * side) }); h.lamps.push([x - nx * side * 1.8, yy(x, z) + 7.3, z - nz * side * 1.8, 1, 0.8, 0.5, 2.6]); side = -side; at += s.o.lamps; } d += g; } } }
     for (const w of h.waters) own.push((b) => b.rim(w.P, w.y, 1.1, 0.35, O(L.concrete, w.rim, { deep: 2.5 })));
     for (const [fn] of h.draws) own.push((b, l) => fn(b, l, yy));
-    if (own.length) { const g = []; for (const k of [0, 1, 2]) { const b = new LK.Builder(k); for (const f of own) { f(b, k); await LK.breathe(); } g.push(b.p.length ? dusk(RJ.vkit.geometry(b, 1), 251) : null); await LK.breathe(); } LK.lod(N, g, { dist: [230, 760, 1e5], own: true, r: 470, shadow: !low }); if (g[2]) far.push([g[2], null, null]); }
+    const one = async (k) => { const b = new LK.Builder(k); for (const f of own) { f(b, k); await LK.breathe(); } return b.p.length ? dusk(RJ.vkit.geometry(b, 1), 251) : null; };
+    if (own.length) { S.own2 = await one(2); if (S.own2) far.push([S.own2, null, null]); }
+    if (h.spins) for (const q of h.spins) far.push([(await geos(q.id))[2], mat4(q), null]);
+    if (h.waters.length) far.push([LK.levels((b, l) => { if (l === 2) for (const w of h.waters) b.plate2(w.P, w.y + 0.1, O(L.plain, (w.c || [0.1, 0.62, 0.7]).map((v) => v * 0.9 + 0.06))); })[2], null, null]);
+    const G = bake(far); await LK.breathe(); if (G) { const m = new THREE.Mesh(G, LK.material(true)); S.group.add(m); S.farMesh = m; }
+    S.isFar = true; S.near = null; S.limit = (p.small ? [430, 700, 1000, 1400] : [620, 1050, 1500, 2100])[q]; let going = null;
+    S.close = () => going || (going = LK.enqueue(async () => { if (S.state !== 2 && S.state !== 1) return; const keep = S.keep, G0 = S.group, near = new THREE.Group(); S.keep = true; near.visible = false; near.matrixAutoUpdate = false; near.name = "near:" + S.id; G0.add(near); S.group = near;
+      try { await details(S, p, h, one, own); } catch (e) { console.warn("Location, near version: " + S.id, (e && e.stack) || e); } S.group = G0; near.updateMatrixWorld(true); await LK.warm(near); near.traverse((o) => { if (!o.userData.moves) o.matrixAutoUpdate = false; }); near.visible = false; S.near = near; S.keep = keep; S.bytes = LK.weigh(G0); }));
+  }
+  async function details(S, p, h, one, own) {
+    const q = LK.q(), low = q < 1, N = { group: S.group, lods: S.lods, trash: S.trash, ground: S.ground }, near = S.group;
+    /* buildings: copies of shared models */
+    const by = new Map(); for (const i of h.items) (by.get(i.id) || by.set(i.id, []).get(i.id)).push(i);
+    for (const [id, l] of by) { const g = await geos(id), m = HM.models[id]; LK.scatter(N, g, l, { dist: m.dist || [190, 640, 1e5], cell: m.cell || 330, tint: true, shadow: !low && m.shadow !== false }); await LK.breathe(); }
+    for (const [id, list] of S.crops) { LK.scatter(N, await geos("crop-" + id), list, { dist: [150, 520, 1e5], cell: 330, tint: true }); await LK.breathe(); }
+    if (own.length) { const g = [await one(0), await one(1), S.own2]; LK.lod(N, g, { dist: [230, 760, 1e5], own: true, r: h.R + 45, shadow: !low }); }
     if (h.posts) LK.scatter(N, await geos("lamp"), h.posts, { dist: [150, 420, 900], cell: Infinity, tint: true });
-    if (h.waters.length) { const g = { group: near }; EK.water(g, h.waters.map((w) => ({ P: w.P, y: w.y, c: w.c, deep: w.deep, glow: w.glow, rough: w.rough }))); far.push([LK.levels((b, l) => { if (l === 2) for (const w of h.waters) b.plate2(w.P, w.y + 0.1, O(L.plain, (w.c || [0.1, 0.62, 0.7]).map((v) => v * 0.9 + 0.06))); })[2], null, null]); }
+    if (h.waters.length) EK.water({ group: near }, h.waters.map((w) => ({ P: w.P, y: w.y, c: w.c, deep: w.deep, glow: w.glow, rough: w.rough })));
     await LK.breathe();
     /* plants in their own colours */
     const pl = new Map(); for (const t of h.plants) (pl.get(t.geo) || pl.set(t.geo, []).get(t.geo)).push(t); for (const [g, l] of pl) { W.plant(S, PLANTS[g](), low && l.length > 160 ? l.filter((_, i) => i % 2) : l, 330, g === "vine" || g === "bush" ? [90, 300, 1500] : [130, 480, 3600], !low && g !== "vine"); await LK.breathe(); }
-    if (h.spins) { const T = []; for (const q of h.spins) { const g = await geos(q.id), m = new THREE.Mesh(g[1], LK.material(true)), o = new THREE.Group(); o.position.set(q.x, q.y, q.z); o.rotation.y = q.ry; m.userData.moves = o.userData.moves = true; o.add(m); near.add(o); T.push([m, q.v]); far.push([g[2], mat4(q), null]); } S.ticks.push((dt) => { if (!S.isFar) for (const t of T) t[0].rotation.z -= dt * t[1]; }); }
+    if (h.spins) { const T = []; for (const q of h.spins) { const g = await geos(q.id), m = new THREE.Mesh(g[1], LK.material(true)), o = new THREE.Group(); o.position.set(q.x, q.y, q.z); o.rotation.y = q.ry; m.userData.moves = o.userData.moves = true; o.add(m); near.add(o); T.push([m, q.v]); } S.ticks.push((dt) => { if (!S.isFar) for (const t of T) t[0].rotation.z -= dt * t[1]; }); }
     if (h.lamps.length) X.lights(S, h.lamps);
-    /* from far away: one mesh */
-    const G = bake(far); if (G) { const m = new THREE.Mesh(G, LK.material(true)); m.visible = false; S.group.add(m); S.farMesh = m; } await LK.breathe();
     for (const f of h.lives) { await f(S, h); await LK.breathe(); }
-    near.visible = true; S.isFar = false; S.limit = [620, 1050, 1500, 2100][q];
   }
-  const swap = (S, dt, cam, d) => { const f = S.isFar ? d > S.limit * 0.94 : d > S.limit; if (f === S.isFar || !S.farMesh) return; S.isFar = f; S.farMesh.visible = f; S.near.visible = !f; };
+  const swap = (S, dt, cam, d) => { if (!S.near) { if (d < S.limit * 1.35 + 250 && S.close) S.close(); return; } const f = S.isFar ? d > S.limit * 0.94 : d > S.limit; if (f === S.isFar) return; S.isFar = f; if (S.farMesh) S.farMesh.visible = f; S.near.visible = !f; };
 
   /* ----- one stretch of road between two places ----- */
   async function road(S, R, no) {
@@ -185,7 +198,7 @@
   }
 
   LK.start(() => {
-    HM.places.forEach((p, no) => { const k = HM.kinds[p.k]; if (!k) return; const S = LK.site({ id: p.id, name: k.title, x: p.x, y: p.y, z: p.z, rot: p.rot, r: 450, load: 5000, build: (S) => build(S, p, no), update: swap }); HM.list.push(S); if (k.name) { S.title = k.name(HM.places.filter((e, i) => i < no && e.k === p.k).length); EK.mark(S, k.sub, { name: S.title, up: k.up || 60, r: 700, xp: 80, icon: k.icon || "home" }); } });
+    HM.places.forEach((p, no) => { const k = HM.kinds[p.k]; if (!k) return; const S = LK.site({ id: p.id, name: k.title, x: p.x, y: p.y, z: p.z, rot: p.rot, r: p.small ? 100 : 450, load: p.small ? 3600 : 5000, build: (S) => build(S, p, no), update: swap }); HM.list.push(S); if (k.name) { S.title = k.name(HM.places.filter((e, i) => i < no && e.k === p.k).length); EK.mark(S, k.sub, { name: S.title, up: k.up || 60, r: 700, xp: 80, icon: k.icon || "home" }); } });
     HM.roads.forEach((R, no) => LK.site({ id: "road-" + no, x: R.x, y: RJ.world.gen.height(R.x, R.z), z: R.z, rot: 0, r: R.r, load: 4600, build: (S) => road(S, R, no) }));
   });
   /** House colours: warm whites, clay, sage, sky, straw, rose. */
