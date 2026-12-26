@@ -184,7 +184,7 @@
   /** After a location is built: join its fixed buildings and cut them into squares of site.cells metres. Fine detail shows only
    *  round you, hidden squares cost nothing, and from far away the whole place is one mesh. */
   async function join(S) {
-    const src = S.lods.filter((e) => e.join); if (!S.cells || src.length < 2) return; const mix = !LK.q(), cs = mix ? Math.min(150, S.cells) : S.cells, LV = mix ? [0, 1, 2] : [0, 1], // Low also shows single squares in the far version
+    const src = S.lods.filter((e) => e.join); if (!S.cells || src.length < 2) return; const mix = !LK.q(), cs = mix ? S.cellsLow || Math.min(150, S.cells) : S.cells, LV = mix ? [0, 1, 2] : [0, 1], // Low also shows single squares in the far version
       C = new Map(), cross = [], far = [], g = new THREE.Group(); let cnt = 0;
     for (const e of src) { const c = Math.cos(e.g.rotation.y), n = Math.sin(e.g.rotation.y), o = e.g.position;
       for (let l = 0; l < 3; l++) { const q = e.M[l].geometry, P = q.attributes.position.array, N = q.attributes.normal.array, I = q.index.array;

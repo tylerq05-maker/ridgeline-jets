@@ -65,10 +65,12 @@
       for (let k = 0; k < 7; k++) { const T = CC.track(w, SET * k + 0.4); for (let s = 8 + (k % 2) * 13; s < T.len; s += 26) { const [x, z, , d] = T.at(s); if (d < d0 || d >= d1 || d < 110 || (k > 1 && CC.gap(x, z, 10))) continue; const c = hsh(s, k) < 0.12 ? [0.3, 0.9, 0.9] : [1, 0.7, 0.36]; lt.push([x, Y[k] + 3.6, z, ...c, 1.5]); } }
       for (const r of R) lt.push([r.x + sin(r.ry) * 15, r.y + 4, r.z + cos(r.ry) * 15, 1, 0.76, 0.44, 1.6]);
     }
-    // trees along the terraces: palms by the water, cypresses and broad trees higher up
-    const T3 = [[], [], []]; for (const [w, d0, d1] of parts) for (let k = 0; k < 7; k++) { const T = CC.track(w, SET * k + 2.4); for (let s = 14 + (k % 3) * 4, n = 0; s < T.len - 10; s += 12.6, n++) { if (hsh(n, k + (w === "W" ? 21 : 33)) > 0.36) continue; const [x, z, , d] = T.at(s); if (d < d0 || d >= d1 || d < 110 || d > CC.LEN[w] - 8 || (k > 1 && CC.gap(x, z, 12)) || (k < 2 && CC.gap(x, z, 0)) || taken(w, d, k, 8)) continue; const r = hsh(n, k + 71), t = k < 2 ? (r < 0.72 ? 0 : 1) : r < 0.5 ? 1 : r < 0.72 ? 0 : 2, h = [10, 11, 8.4][t] * (0.8 + hsh(n, k + 5) * 0.5), v = 0.86 + hsh(n, 9) * 0.3; T3[t].push({ x, y: Y[k] - 0.1, z, sx: h * (t === 2 ? 0.52 : 1), sy: h * (t === 2 ? 0.62 : 1), ry: n * 1.9, c: [[0.62, 0.86, 0.34], [0.42, 0.66, 0.34], [0.6, 0.76, 0.3]][t].map((q) => q * v) }); } }
-    [EK.palm(), EK.cypress(), W.broadleaf()].forEach((g, i) => { if (T3[i].length) W.plant(S, g, T3[i], 900, [40, 330, 3400], true); }); await LK.breathe();
     await CC.put(S, hs); X.lights(S, lt); X.pools(S, po); return hs;
+  };
+  /** Trees along the terraces: palms by the water, cypresses and broad trees higher up. → lists for W.plant [palms, cypresses, broad trees] */
+  CC.trees = function (parts) {
+    const T3 = [[], [], []]; for (const [w, d0, d1] of parts) for (let k = 0; k < 7; k++) { const T = CC.track(w, SET * k + 2.4); for (let s = 14 + (k % 3) * 4, n = 0; s < T.len - 10; s += 12.6, n++) { if (hsh(n, k + (w === "W" ? 21 : 33)) > 0.36) continue; const [x, z, , d] = T.at(s); if (d < d0 || d >= d1 || d < 110 || d > CC.LEN[w] - 8 || (k > 1 && CC.gap(x, z, 12)) || (k < 2 && CC.gap(x, z, 0)) || taken(w, d, k, 8)) continue; const r = hsh(n, k + 71), t = k < 2 ? (r < 0.72 ? 0 : 1) : r < 0.5 ? 1 : r < 0.72 ? 0 : 2, h = [10, 11, 8.4][t] * (0.8 + hsh(n, k + 5) * 0.5), v = 0.86 + hsh(n, 9) * 0.3; T3[t].push({ x, y: Y[k] - 0.1, z, sx: h * (t === 2 ? 0.52 : 1), sy: h * (t === 2 ? 0.62 : 1), ry: n * 1.9, c: [[0.62, 0.86, 0.34], [0.42, 0.66, 0.34], [0.6, 0.76, 0.3]][t].map((q) => q * v) }); } }
+    return T3;
   };
   LK.start(() => {
     const far = LK.q() ? 9000 : 5200;

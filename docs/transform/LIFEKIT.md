@@ -130,7 +130,7 @@ Built rock, in any builder:
 - `LK.cliffAt(line, y0, y1, d, y, sameOptions)` → `[x, y, z, yaw]` on that face, for climbers and ropes.
 - `S.solid(x, z, w, d, top, turn, bottom)`: something an aircraft can hit or land on.
 
-More: `X.pools` lamplight on ground and walls, `X.sheet` rushing water (`fade` below 0: soft start), `X.glints` reflections of lights on calm water, `X.curtain` a falling sheet of sparks. Window id `w`: 1 to 250 some lit at night, 251 (fields, roads) and 252 (walls, roofs) no light but properly dark at night, 253 soft glow, 254 always bright, 255 lit after dark. `person.show(on)`, `P.ride(person, x, y, z, yaw)` for people you move yourself.
+More: `X.pools` lamplight on ground and walls, `X.sheet` rushing water (`fade` below 0: soft start; a list of strips becomes one mesh), `X.glints` reflections of lights on calm water, `X.curtain` a falling sheet of sparks. Window id `w`: 1 to 250 some lit at night, 251 (fields, roads) and 252 (walls, roofs) no light but properly dark at night, 253 soft glow, 254 always bright, 255 lit after dark. `person.show(on)`, `P.ride(person, x, y, z, yaw)` for people you move yourself. `W.plant(…, shadow, true)`: all far trees in one draw. `site.cellsLow`: size of the joined squares on Low (long thin strips: large).
 
 ## Homes, farms and small towns (js/homes.js)
 Many medium-sized places share one engine, `RJ.homes`. `js/homes-data.js` says where they stand and how the roads run; a **kind** lays one out:

@@ -1600,10 +1600,10 @@
         time: { value: 0 }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(1, 1, 1) },
         skyTop: { value: new THREE.Color(0.3, 0.5, 0.9) }, skyHor: { value: new THREE.Color(0.7, 0.8, 0.9) },
         deep: { value: new THREE.Color(0.02, 0.1, 0.16) }, shallow: { value: new THREE.Color(0.1, 0.38, 0.4) },
-        reflTex: { value: null }, texMatrix: { value: new THREE.Matrix4() }, useRefl: { value: 0 }, reflY: { value: 0 }, rain: { value: 0 }, sea: { value: 1 }
+        reflTex: { value: null }, texMatrix: { value: new THREE.Matrix4() }, useRefl: { value: 0 }, reflY: { value: 0 }, rain: { value: 0 }, sea: { value: 1 }, lagoon: { value: new THREE.Vector4(1e7, 1e7, 0, 1) } /* x, z, clear turquoise up to z metres, fading out until w */
       }]), W.atmoUniforms(), { rjEnv: { value: null } }, W.waterU),
       vertexShader: [
-        "attribute vec2 winfo; varying vec3 vW; varying vec2 vInfo; varying vec4 vRefl; varying float vY0;", W.GLSL_CURVE,
+        "attribute vec2 winfo; varying vec3 vW; varying vec2 vInfo; varying vec4 vRefl; varying float vY0; varying float vLag; uniform vec4 lagoon;", W.GLSL_CURVE,
         "uniform mat4 texMatrix; uniform float time; uniform float sea;",
         "#include <fog_pars_vertex>",
         "void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vY0 = w.y;",
@@ -1611,7 +1611,7 @@
         // fragment shader's normals, so light and shape agree); none in the shallows or on lakes and rivers
         "  float rjSw = winfo.y * smoothstep(1.5, 14.0, winfo.x) * (sea * winfo.y + (1.0 - winfo.y));",
         "  w.y += (sin(dot(w.xz, vec2(0.80, 0.60)) * 0.018 + time * 0.85) * 2.4 + sin(dot(w.xz, vec2(-0.55, 0.83)) * 0.031 + time * 1.1) * 1.2) * 0.55 * rjSw;",
-        "  vW = w.xyz; vInfo = winfo; vRefl = texMatrix * w;",
+        "  vW = w.xyz; vInfo = winfo; vRefl = texMatrix * w; vLag = 1.0 - smoothstep(lagoon.z, lagoon.w, distance(w.xz, lagoon.xy));",
         "  vec4 mvPosition = viewMatrix * w; mvPosition.xyz = rjCurve(mvPosition.xyz); gl_Position = projectionMatrix * mvPosition;",
         "#include <fog_vertex>",
         "}"
@@ -1619,7 +1619,7 @@
       fragmentShader: [
         "uniform float time; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 skyTop; uniform vec3 skyHor; uniform vec3 deep; uniform vec3 shallow;",
         "uniform sampler2D reflTex; uniform float useRefl; uniform float reflY; uniform float rain; uniform float sea;",
-        "varying vec3 vW; varying vec2 vInfo; varying vec4 vRefl; varying float vY0;",
+        "varying vec3 vW; varying vec2 vInfo; varying vec4 vRefl; varying float vY0; varying float vLag;",
         "#include <fog_pars_fragment>",
         "float rjH1(vec2 q){ return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }",
         "float rjVn(vec2 q){ vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f); return mix(mix(rjH1(i), rjH1(i + vec2(1.0, 0.0)), f.x), mix(rjH1(i + vec2(0.0, 1.0)), rjH1(i + 1.0), f.x), f.y); }",
@@ -1651,7 +1651,7 @@
         "    g += f / max(d, 1e-3) * sin((d - r * 0.5) * 40.0) * exp(-abs(d - r * 0.5) * 18.0) * (1.0 - r) * rain * 0.35 * (1.0 - dist / 600.0) * step(hs, rain);",
         "  }",
         "  float calm = mix(1.0, 0.35, 1.0 - vInfo.y);",
-        "  float depth = vInfo.x; vec3 body = mix(shallow, deep, 1.0 - exp(-max(depth, 0.0) * 0.14)) * (0.35 + 0.65 * clamp(length(sunCol) * 0.7, 0.0, 1.0)), N, R; float fres, up = smoothstep(-0.02, 0.1, sunDir.y);",
+        "  float depth = vInfo.x; vec3 body = mix(mix(shallow, vec3(0.03, 0.47, 0.5) * dot(shallow, vec3(1.1)) * mix(vec3(1.0), sunCol / max(max(sunCol.r, sunCol.g), max(sunCol.b, 0.01)), 0.65), vLag * 0.8 * clamp(length(sunCol) * 0.9, 0.3, 1.0)), deep, (1.0 - exp(-max(depth, 0.0) * 0.14)) * (1.0 - 0.72 * vLag)) * (0.35 + 0.65 * clamp(length(sunCol) * 0.7, 0.0, 1.0)), N, R; float fres, up = smoothstep(-0.02, 0.1, sunDir.y);",
         "  vec3 col = rjSea(vW, V, dist, g, calm, body, sunCol * up, normalize(sunDir), N, R, fres), refl = col;",
         "#ifdef RJ_ENV_UV",
         "  { float dl = smoothstep(0.04, 0.3, sunDir.y); if (dl > 0.0 && dist < 9000.0) {",

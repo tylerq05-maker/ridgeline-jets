@@ -2,7 +2,8 @@
  * A canyon 360 m deep runs in from the sea. Six terraces of carved houses climb both walls, bridges cross from side to side, and in a
  * round basin at the end stands the citadel on its rock. The water is the sea: ships sail up to the citadel's foot.
  *   canyon-kit.js    where everything is, the ground works, the terraces, the house fronts
- *   canyon-sea.js    the sea gate, the harbour, the street with its bridges      canyon-heart.js  the basin, the citadel, the great fall
+ *   canyon-street.js the sea gate, the street with its bridges      canyon-heart.js  the basin, the citadel, the great fall
+ *   canyon-life.js   what moves and lives      canyon-wonders.js  the falcons, the sky clock, the leaping water, the towers and gardens on the rim, the night show
  * Frame: local metres round (X0, Z0), y = 0 is the sea, +z towards the sea. All designs, names and signs are original. */
 (function (RJ) {
   "use strict";
@@ -36,7 +37,7 @@
   CC.cross = function (i, k) { const M = CC.MID, p = M[i], q = M[Math.min(M.length - 1, i + 1)], o = M[Math.max(0, i - 1)], l = Math.hypot(q[0] - o[0], q[1] - o[1]), tx = (q[0] - o[0]) / l, tz = (q[1] - o[1]) / l, E = {}; for (const w of ["W", "E"]) { const T = CC.track(w, 26 * k); let m = 1e9; for (let s = 0; s < Math.min(T.len, 2400); s += 2) { const e = T.at(s), v = abs((e[0] - p[0]) * tx + (e[1] - p[1]) * tz), h = Math.hypot(e[0] - p[0], e[1] - p[1]); if (h < 420 && v < m) { m = v; E[w] = e; } } } const a = E.W, b = E.E, dx = b[0] - a[0], dz = b[1] - a[1]; return { a, b, c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], len: Math.hypot(dx, dz), ry: Math.atan2(-dz, dx), y: CC.Y[k] }; };
 
   /* ======================= the ground ======================= */
-  const R0 = CC.RIM - 0.8, DEEP = -14; CC.MESA = { x: -470, z: -170, r: 205, y: 232 }; CC.GATE = { x: -15, z: -604, y: 112, w: 78 };
+  const R0 = CC.RIM - 0.8, DEEP = -5.6; /* shallow enough for the bed to turn the water turquoise */ CC.MESA = { x: -470, z: -170, r: 205, y: 232 }; CC.GATE = { x: -15, z: -604, y: 112, w: 78 };
   CC.NOSE = [[170, -190, 0]]; // where the street opens into the basin
   LK.plan((gen, plan, sites) => {
     const ops = [], M = CC.MID, set = (op, x0, z0, x1, z1, e, r, fall, o) => ops.push(Object.assign({ op, x0, z0, x1, z1, e0: e, e1: e, r, fall }, o));
@@ -45,7 +46,7 @@
     for (let i = 0; i < M.length - 1; i++) set("cut", ...M[i], ...M[i + 1], DEEP, 164, 163); set("cut", -300, -230, -300, -230, DEEP, 523, 162); set("cut", -430, -180, -430, -180, DEEP, 509, 162);
     for (const q of CC.NOSE) set("cut", q[0], q[1], q[0], q[1], DEEP, q[2], 163);
     set("set", CC.MESA.x, CC.MESA.z, CC.MESA.x, CC.MESA.z, CC.MESA.y - 10, 90, 84);
-    for (let i = 0; i < M.length - 1; i++) { set("dry", ...M[i], ...M[i + 1], 0, 330, 0); set("open", ...M[i], ...M[i + 1], 0, 390, 40); if (i > 3) set("pave", ...M[i], ...M[i + 1], 0, 312, 30); } set("dry", -365, -205, -365, -205, 0, 700, 0); set("open", -365, -205, -365, -205, 0, 760, 40); set("pave", -365, -205, -365, -205, 0, 690, 30); set("open", 0, -640, 150, -960, 0, 150, 40);
+    for (let i = 0; i < M.length - 1; i++) { set("dry", ...M[i], ...M[i + 1], 0, 330, 0); set("open", ...M[i], ...M[i + 1], 0, 390, 40); if (i > 3) { set("mown", ...M[i], ...M[i + 1], 0, 500, 70, { lush: true }); set("pave", ...M[i], ...M[i + 1], 0, 312, 30); } } set("dry", -365, -205, -365, -205, 0, 700, 0); set("open", -365, -205, -365, -205, 0, 760, 40); set("mown", -365, -205, -365, -205, 0, 880, 80, { lush: true }); set("pave", -365, -205, -365, -205, 0, 690, 30); set("open", 0, -640, 150, -960, 0, 150, 40);
     sites.push({ type: "works", kind: "talcarra", x: CC.X0, z: CC.Z0, r: 2150, fall: 1, noClear: true, sea: true, ops });
   });
 })(window.RJ);
