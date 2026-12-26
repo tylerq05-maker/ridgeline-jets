@@ -145,6 +145,8 @@ HM.kind("dairy", { title: "DAIRY FARM", names… }, (H) => {
 ```
 The function runs twice (planning the ground, building), so it must give the same result each time: use `hsh`, never `Math.random`. New shared buildings go into `HM.model(id, [width, depth, height], (b) => …, { tint })` with three stages; everything that repeats is instanced, and beyond 620 to 2100 m (Low to Ultra) the whole place is one mesh. `tools/transform/homes.js` builds every place once and lists faults.
 
+A place is built in two steps: the far version first (one mesh), then `S.close()` makes everything else when the jet is near. In `H.life`, add things to `S.group`; `S.near` exists only afterwards. **Single homes** (`s-…`, js/homes-small.js) are laid out within 84 m and made 1.6 times larger afterwards, drawings included; in their `H.life` multiply positions by `h.K` (`H.live` does it itself).
+
 ## 8. Good manners
 - Prefer `scatter` and one `lod` per quarter of a location to many small meshes; check `RJ.renderer.info`.
 - Never create geometry, materials or arrays in `update`.

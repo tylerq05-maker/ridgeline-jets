@@ -8,7 +8,7 @@
 (function (RJ) {
   "use strict";
   const LK = RJ.lifekit, W = RJ.wild, EK = RJ.estate, DATA = RJ.homesData; if (!LK || !W || !EK || !DATA) return;
-  const L = LK.L, X = LK.fx, M = LK.moves, P = LK.people, { O, mix, hsh } = W, PI = Math.PI, TAU = PI * 2, sin = Math.sin, cos = Math.cos, abs = Math.abs, FLAT = 425, GATE = 460, SMALL = 84;
+  const L = LK.L, X = LK.fx, M = LK.moves, P = LK.people, { O, mix, hsh } = W, PI = Math.PI, TAU = PI * 2, sin = Math.sin, cos = Math.cos, abs = Math.abs, FLAT = 425, GATE = 460, SMALL = 84, BIG = 1.6 /* single homes are laid out at 1 and then made this much larger, so they can be seen from a jet; people and cars keep their size */;
   const HM = (RJ.homes = { kinds: {}, models: {}, crops: {}, list: [], made: {} });
   /** A building or thing shared by all places. size: [width, depth, height] for collisions (omit: nothing solid); o: { deep, dist, plant } */
   HM.model = (id, size, make, o) => { HM.models[id] = Object.assign({ id, size, make }, o); };
@@ -83,6 +83,7 @@
   H.spin = function (id, x, z, h, ry, v) { (this.spins = this.spins || []).push({ id, x, z, y: this.y(x, z) + h, ry, v }); };
   /** Life in short: { crowds: [[x, z, r or [w, d], n, kit, stroll]], graze: [[type, x, z, r, n]], park: [[type, x, z, ry]], traffic: n, walk: [[[x, z], …], …], walkers: n, kit, sound: [[kind, x, z, r, vol]], smoke: [[x, z, height]], at } — and the place reacts to a low jet. */
   H.live = function (o) {
+    const K = this.p.small ? BIG : 1; if (K > 1) { const m = (l, f) => (l || []).map(f); o = Object.assign({}, o, { crowds: m(o.crowds, ([x, z, a, n, ...r]) => [x * K, z * K, Array.isArray(a) ? [a[0] * K, a[1] * K] : a * K, Math.round(n * 1.3), ...r]), graze: m(o.graze, ([t, x, z, r, n]) => [t, x * K, z * K, r * K, Math.round(n * 1.4)]), park: m(o.park, ([t, x, z, ...r]) => [t, x * K, z * K, ...r]), smoke: m(o.smoke, (q) => q.map((v) => v * K)), sound: m(o.sound, ([k, x, z, r, v]) => [k, x * K, z * K, r * 1.3, v]) }); }
     this.life(async (S, h) => {
       const g = [], an = [], cars = [], at = (q, up) => [q[0], h.y(q[0], q[1]) + (up || 0), q[1]], kinds = new Set();
       for (const [x, z, a, n, kit, stroll, more] of o.crowds || []) { const c = P.group(); P.crowd(S, Object.assign({ x, z }, Array.isArray(a) ? { w: a[0], d: a[1] } : { r: a }), Math.round(n * (LK.q() ? 1 : 0.6)), Object.assign({ kit, stroll: stroll == null ? 0.4 : stroll, group: c }, more)); g.push(c); } await LK.breathe();
@@ -100,11 +101,15 @@
   const spec = (a, no) => { const [k, x, z, y, gx, gz, rot, used] = a, r = rot / 100, c = cos(r), s = sin(r), X_ = gx / 1000, Z_ = gz / 1000; return { k, x, z, y, gx: X_, gz: Z_, rot: r, used, a: X_ * c - Z_ * s, b: X_ * s + Z_ * c, id: "home-" + no }; };
   HM.places = DATA.places.map(spec); for (const a of DATA.small || []) { const p = spec([...a.slice(0, 7), 0], HM.places.length); p.small = true; p.lane = a[7] || 0; HM.places.push(p); } // (single homes come after the big places, so those keep their numbers)
   HM.places.forEach((p) => { p.dry = /^(hacienda|oasis|roadstop|mirrors|pueblo|villa|pivot|s-adobe|s-desert|s-ranch|s-camp)$/.test(p.k); });
-  const lay = (p, no) => { const h = new Layout(p, no), k = HM.kinds[p.k]; if (!k) return null; k.lay(h);
+  const grow = (h, K) => { const xz = (o) => { o.x *= K; o.z *= K; if (o.y != null) o.y *= K; return o; };
+    for (const i of h.items) { xz(i); i.s *= K; } for (const q of h.solids || []) for (const n of [0, 1, 2, 3, 4, 6]) if (q[n] != null) q[n] *= K; for (const t of h.trees) { t[0] *= K; t[1] *= K; t[3] *= 1.12; } for (const t of h.plants) { xz(t); t.sx *= K; t.sy *= K; } for (const t of h.tiles) { t.x *= K; t.z *= K; t.s = K; }
+    for (const l of h.lamps) { for (const n of [0, 1, 2]) l[n] *= K; l[6] *= 1.3; } for (const o of h.ops) for (const n of ["x0", "z0", "x1", "z1", "r", "fall", "e0", "e1"]) if (o[n] != null) o[n] *= K; for (const w of h.waters) { w.P = w.P.map((q) => [q[0] * K, q[1] * K]); w.y *= K; w.mid = w.mid.map((v) => v * K); }
+    for (const t of h.streets) { for (let i = 0; i < t.pts.length; i++) t.pts[i] = [t.pts[i][0] * K, t.pts[i][1] * K]; t.w *= 1.35; } for (const q of h.spins || []) { xz(q); q.s = K; } h.K = K; h.R *= K; };
+  const lay = (p, no) => { const h = new Layout(p, no), k = HM.kinds[p.k]; if (!k) return null; k.lay(h); if (p.small) grow(h, BIG);
     // streets laid after a building: the same rule once more
     h.items = h.items.filter((i) => { if (!i.road) return true; const q = i.solid, r = h.clear(q[2], q[3], i.x, i.z, i.ry, /^(town|cottage)/.test(i.id)); if (!r) { h.solids.splice(h.solids.indexOf(q), 1); return false; } if (r[0] !== i.x || r[1] !== i.z) { const d = h.y(r[0], r[1]) - h.y(i.x, i.z); i.x = q[0] = r[0]; i.z = q[1] = r[1]; i.y += d; q[4] += d; } return true; });
-    const on = (x, z, g) => h.streets.some((s) => s.near(x, z) < s.w / 2 + g); h.trees = h.trees.filter((t) => !on(t[0], t[1], 2)); h.plants = h.plants.filter((t) => !on(t.x, t.z, 0.6)); h.tiles = h.tiles.filter((t) => !on(t.x, t.z, 10)); return h; };
-  HM.lay = lay;
+    const on = (x, z, g) => h.streets.some((s) => s.near(x, z) < s.w / 2 + g); h.trees = h.trees.filter((t) => !on(t[0], t[1], 2)); h.plants = h.plants.filter((t) => !on(t.x, t.z, 0.6)); h.tiles = h.tiles.filter((t) => !on(t.x, t.z, 10 * (t.s || 1))); return h; };
+  HM.lay = lay; HM.grown = BIG;
 
   /* ======================= roads ======================= */
   HM.roads = []; { const N = 13; for (const r of DATA.roads) { const v = r.split(",").map(Number), pts = []; let a = [0, 0, 0]; for (let i = 0; i < v.length; i += 3) { a = [a[0] + v[i], a[1] + v[i + 1], a[2] + v[i + 2]]; pts.push(a); } for (let i = 0; i < pts.length - 1; ) { let e = Math.min(pts.length - 1, i + N - 1); if (pts.length - 1 - e < 4) e = pts.length - 1; HM.roads.push({ all: pts, i0: i, i1: e }); i = e; } } }
@@ -116,7 +121,7 @@
   LK.plan((gen, plan, sites) => {
     HM.places.forEach((p, no) => {
       const k = HM.kinds[p.k]; if (!k) return; const h = lay(p, no), c = cos(p.rot), s = sin(p.rot), T = (x, z) => [x * c + z * s, -x * s + z * c], open = k.open || 400;
-      const ops = [{ op: "set", x0: 0, z0: 0, x1: 0, z1: 0, e0: p.y, e1: p.y, gx: p.gx, gz: p.gz, r: h.R + 5, fall: p.small ? 70 : 150 }, { op: "dry", x0: 0, z0: 0, x1: 0, z1: 0, r: h.R, fall: 0 }, { op: "open", x0: 0, z0: 0, x1: 0, z1: 0, r: p.small ? open - 12 : open - 40, fall: p.small ? 24 : 60, wob: p.small ? 8 : 26 }, { op: "mown", x0: 0, z0: 0, x1: 0, z1: 0, r: p.small ? 74 : 395, fall: p.small ? 14 : 40, soft: open < 300, lush: !!k.lush }]; if (p.small) ops.push({ op: "mown", x0: 0, z0: 0, x1: 0, z1: 0, r: 52, fall: 14 }); if (open < 300) for (const t of h.streets) for (let i = 0; i < t.pts.length - 1; i += t.pts.length > 12 ? 4 : 1) { const e = t.pts[Math.min(t.pts.length - 1, i + (t.pts.length > 12 ? 4 : 1))], a = T(...t.pts[i]), b = T(...e); ops.push({ op: "mown", x0: a[0], z0: a[1], x1: b[0], z1: b[1], r: t.w * 0.5 + 3, fall: 3 }); if (p.small && p.lane) ops.push({ op: "open", x0: 0, z0: 0, ...((e) => ({ x1: e[0], z1: e[1] }))(T(0, h.R + p.lane)), r: 7, fall: 8 }); }
+      const ops = [{ op: "set", x0: 0, z0: 0, x1: 0, z1: 0, e0: p.y, e1: p.y, gx: p.gx, gz: p.gz, r: h.R + 5, fall: p.small ? 70 : 150 }, { op: "dry", x0: 0, z0: 0, x1: 0, z1: 0, r: h.R, fall: 0 }, { op: "open", x0: 0, z0: 0, x1: 0, z1: 0, r: p.small ? h.R : open - 40, fall: p.small ? 30 : 60, wob: p.small ? 8 : 26 }, { op: "mown", x0: 0, z0: 0, x1: 0, z1: 0, r: p.small ? h.R - 14 : 395, fall: p.small ? 20 : 40, soft: open < 300, lush: !!k.lush }]; if (p.small) ops.push({ op: "mown", x0: 0, z0: 0, x1: 0, z1: 0, r: h.R * 0.62, fall: 20 }); if (open < 300) for (const t of h.streets) for (let i = 0; i < t.pts.length - 1; i += t.pts.length > 12 ? 4 : 1) { const e = t.pts[Math.min(t.pts.length - 1, i + (t.pts.length > 12 ? 4 : 1))], a = T(...t.pts[i]), b = T(...e); ops.push({ op: "mown", x0: a[0], z0: a[1], x1: b[0], z1: b[1], r: t.w * 0.5 + 3, fall: 3 }); if (p.small && p.lane) ops.push({ op: "open", x0: 0, z0: 0, ...((e) => ({ x1: e[0], z1: e[1] }))(T(0, h.R + p.lane)), r: 7, fall: 8 }); }
       for (const q of h.ops) { const a = T(q.x0, q.z0), b = T(q.x1 == null ? q.x0 : q.x1, q.z1 == null ? q.z0 : q.z1), e = Object.assign({}, q, { x0: a[0], z0: a[1], x1: b[0], z1: b[1] }); if (q.e0 != null) { e.e0 = q.e0 + p.y; e.e1 = (q.e1 == null ? q.e0 : q.e1) + p.y; } ops.push(e); }
       sites.push({ type: "works", kind: "home", x: p.x, z: p.z, r: p.small ? h.R + 80 + (p.lane || 0) : FLAT + 160, fall: 1, noClear: true, ops, trees: h.trees.map(([x, z, q, t]) => { const w = T(x, z); return [Math.round(w[0] * 10) / 10, Math.round(w[1] * 10) / 10, q, Math.round(t * 10) / 10]; }) });
     });
@@ -152,17 +157,17 @@
     for (const s of h.solids || []) S.solid(...s);
     /* fields */
     const cr_ = (S.crops = new Map()), a0 = -Math.atan(p.b), b0 = Math.atan(p.a); for (const t of h.tiles) (cr_.get(t.crop) || cr_.set(t.crop, []).get(t.crop)).push(t);
-    for (const [id, l] of cr_) { const g = await geos("crop-" + id), list = l.map((t) => { const c = cos(t.ry), s = sin(t.ry), a = p.a * c - p.b * s, b = p.a * s + p.b * c; return { x: t.x, z: t.z, y: h.y(t.x, t.z) + 0.18, ry: t.ry, rx: -Math.atan(b), rz: Math.atan(a), c: t.c }; }); cr_.set(id, list); for (const i of list) far.push([g[2], mat4(i), i.c]); } void a0; void b0; await LK.breathe();
+    for (const [id, l] of cr_) { const g = await geos("crop-" + id), list = l.map((t) => { const c = cos(t.ry), s = sin(t.ry), a = p.a * c - p.b * s, b = p.a * s + p.b * c; return { x: t.x, z: t.z, y: h.y(t.x, t.z) + 0.18, ry: t.ry, rx: -Math.atan(b), rz: Math.atan(a), c: t.c, s: t.s }; }); cr_.set(id, list); for (const i of list) far.push([g[2], mat4(i), i.c]); } void a0; void b0; await LK.breathe();
     /* streets and what only this place has */
     const own = [], step = low ? 26 : 16; for (const s of h.streets) { const l = []; for (let i = 0; i < s.pts.length - 1; i++) { const [a, b] = [s.pts[i], s.pts[i + 1]], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); for (let k = 0; k < n; k++) l.push([mix(a[0], b[0], k / n), 0, mix(a[1], b[1], k / n)]); } const e = s.pts[s.pts.length - 1]; l.push([e[0], 0, e[1]]); for (const v of l) v[1] = yy(v[0], v[2]) + (s.o.up || 0.32); s.line = l; own.push((b) => strip(b, l, s.w, Object.assign({ dry: h.dry }, s.o))); if (s.o.lamps) { let d = 0, at = s.o.lamps * 0.5, side = 1; for (let i = 0; i < l.length - 1; i++) { const a = l[i], b = l[i + 1], g = Math.hypot(b[0] - a[0], b[2] - a[2]); while (at < d + g) { const t = (at - d) / g, nx = -(b[2] - a[2]) / g, nz = (b[0] - a[0]) / g, u = s.w / 2 + 1.4, x = mix(a[0], b[0], t) + nx * u * side, z = mix(a[2], b[2], t) + nz * u * side; h.posts = h.posts || []; h.posts.push({ x, y: yy(x, z), z, ry: Math.atan2(-nx * side, -nz * side) }); h.lamps.push([x - nx * side * 1.8, yy(x, z) + 7.3, z - nz * side * 1.8, 1, 0.8, 0.5, 2.6]); side = -side; at += s.o.lamps; } d += g; } } }
     for (const w of h.waters) own.push((b) => b.rim(w.P, w.y, 1.1, 0.35, O(L.concrete, w.rim, { deep: 2.5 })));
-    for (const [fn] of h.draws) own.push((b, l) => fn(b, l, yy));
-    const one = async (k) => { const b = new LK.Builder(k); for (const f of own) { f(b, k); await LK.breathe(); } return b.p.length ? dusk(RJ.vkit.geometry(b, 1), 251) : null; };
-    if (own.length) { S.own2 = await one(2); if (S.own2) far.push([S.own2, null, null]); }
+    const K = h.K || 1, y1 = K === 1 ? yy : (x, z) => yy(x * K, z * K) / K, drawn = h.draws.map(([fn]) => (b, l) => fn(b, l, y1)); if (K === 1) own.push(...drawn);
+    const made = async (l, k) => { const b = new LK.Builder(k); for (const f of l) { f(b, k); await LK.breathe(); } return b.p.length ? dusk(RJ.vkit.geometry(b, 1), 251) : null; }, one = async (k) => { const g = await made(own, k); if (K === 1 || !drawn.length) return g; const d = await made(drawn, k); if (!d) return g; const o = bake([[d, mat4({ x: 0, y: 0, z: 0, s: K }), null]].concat(g ? [[g, null, null]] : [])); d.dispose(); if (g) g.dispose(); return o; };
+    if (own.length || drawn.length) { S.own2 = await one(2); if (S.own2) far.push([S.own2, null, null]); }
     if (h.spins) for (const q of h.spins) far.push([(await geos(q.id))[2], mat4(q), null]);
     if (h.waters.length) far.push([LK.levels((b, l) => { if (l === 2) for (const w of h.waters) b.plate2(w.P, w.y + 0.1, O(L.plain, (w.c || [0.1, 0.62, 0.7]).map((v) => v * 0.9 + 0.06))); })[2], null, null]);
     const G = bake(far); await LK.breathe(); if (G) { const m = new THREE.Mesh(G, LK.material(true)); S.group.add(m); S.farMesh = m; }
-    S.isFar = true; S.near = null; S.limit = (p.small ? [430, 700, 1000, 1400] : [620, 1050, 1500, 2100])[q]; let going = null;
+    S.isFar = true; S.near = null; S.limit = (p.small ? [460, 760, 1100, 1500] : [620, 1050, 1500, 2100])[q]; let going = null;
     S.close = () => going || (going = LK.enqueue(async () => { if (S.state !== 2 && S.state !== 1) return; const keep = S.keep, G0 = S.group, near = new THREE.Group(); S.keep = true; near.visible = false; near.matrixAutoUpdate = false; near.name = "near:" + S.id; G0.add(near); S.group = near;
       try { await details(S, p, h, one, own); } catch (e) { console.warn("Location, near version: " + S.id, (e && e.stack) || e); } S.group = G0; near.updateMatrixWorld(true); await LK.warm(near); near.traverse((o) => { if (!o.userData.moves) o.matrixAutoUpdate = false; }); near.visible = false; S.near = near; S.keep = keep; S.bytes = LK.weigh(G0); }));
   }
@@ -170,15 +175,15 @@
     const q = LK.q(), low = q < 1, N = { group: S.group, lods: S.lods, trash: S.trash, ground: S.ground }, near = S.group;
     /* buildings: copies of shared models */
     const by = new Map(); for (const i of h.items) (by.get(i.id) || by.set(i.id, []).get(i.id)).push(i);
-    for (const [id, l] of by) { const g = await geos(id), m = HM.models[id]; LK.scatter(N, g, l, { dist: m.dist || [190, 640, 1e5], cell: m.cell || 330, tint: true, shadow: !low && m.shadow !== false }); await LK.breathe(); }
-    for (const [id, list] of S.crops) { LK.scatter(N, await geos("crop-" + id), list, { dist: [150, 520, 1e5], cell: 330, tint: true }); await LK.breathe(); }
-    if (own.length) { const g = [await one(0), await one(1), S.own2]; LK.lod(N, g, { dist: [230, 760, 1e5], own: true, r: h.R + 45, shadow: !low }); }
+    for (const [id, l] of by) { const g = await geos(id), m = HM.models[id]; LK.scatter(N, g, l, { dist: m.dist || [190, 640, 1e5], cell: m.cell || (low ? 900 : 330), tint: true, shadow: !low && m.shadow !== false }); await LK.breathe(); }
+    for (const [id, list] of S.crops) { LK.scatter(N, await geos("crop-" + id), list, { dist: [150, 520, 1e5], cell: low ? 900 : 330, tint: true }); await LK.breathe(); }
+    if (own.length || h.draws.length) { const g = [await one(0), await one(1), S.own2]; LK.lod(N, g, { dist: [230, 760, 1e5], own: true, r: h.R + 45, shadow: !low }); }
     if (h.posts) LK.scatter(N, await geos("lamp"), h.posts, { dist: [150, 420, 900], cell: Infinity, tint: true });
     if (h.waters.length) EK.water({ group: near }, h.waters.map((w) => ({ P: w.P, y: w.y, c: w.c, deep: w.deep, glow: w.glow, rough: w.rough })));
     await LK.breathe();
     /* plants in their own colours */
     const pl = new Map(); for (const t of h.plants) (pl.get(t.geo) || pl.set(t.geo, []).get(t.geo)).push(t); for (const [g, l] of pl) { W.plant(S, PLANTS[g](), low && l.length > 160 ? l.filter((_, i) => i % 2) : l, 330, g === "vine" || g === "bush" ? [90, 300, 1500] : [130, 480, 3600], !low && g !== "vine"); await LK.breathe(); }
-    if (h.spins) { const T = []; for (const q of h.spins) { const g = await geos(q.id), m = new THREE.Mesh(g[1], LK.material(true)), o = new THREE.Group(); o.position.set(q.x, q.y, q.z); o.rotation.y = q.ry; m.userData.moves = o.userData.moves = true; o.add(m); near.add(o); T.push([m, q.v]); } S.ticks.push((dt) => { if (!S.isFar) for (const t of T) t[0].rotation.z -= dt * t[1]; }); }
+    if (h.spins) { const T = []; for (const q of h.spins) { const g = await geos(q.id), m = new THREE.Mesh(g[1], LK.material(true)), o = new THREE.Group(); o.position.set(q.x, q.y, q.z); o.rotation.y = q.ry; o.scale.setScalar(q.s || 1); m.userData.moves = o.userData.moves = true; o.add(m); near.add(o); T.push([m, q.v]); } S.ticks.push((dt) => { if (!S.isFar) for (const t of T) t[0].rotation.z -= dt * t[1]; }); }
     if (h.lamps.length) X.lights(S, h.lamps);
     for (const f of h.lives) { await f(S, h); await LK.breathe(); }
   }
@@ -198,8 +203,8 @@
   }
 
   LK.start(() => {
-    HM.places.forEach((p, no) => { const k = HM.kinds[p.k]; if (!k) return; const S = LK.site({ id: p.id, name: k.title, x: p.x, y: p.y, z: p.z, rot: p.rot, r: p.small ? 100 : 450, load: p.small ? 3600 : 5000, build: (S) => build(S, p, no), update: swap }); HM.list.push(S); if (k.name) { S.title = k.name(HM.places.filter((e, i) => i < no && e.k === p.k).length); EK.mark(S, k.sub, { name: S.title, up: k.up || 60, r: 700, xp: 80, icon: k.icon || "home" }); } });
-    HM.roads.forEach((R, no) => LK.site({ id: "road-" + no, x: R.x, y: RJ.world.gen.height(R.x, R.z), z: R.z, rot: 0, r: R.r, load: 4600, build: (S) => road(S, R, no) }));
+    HM.places.forEach((p, no) => { const k = HM.kinds[p.k]; if (!k) return; const S = LK.site({ id: p.id, name: k.title, x: p.x, y: p.y, z: p.z, rot: p.rot, r: p.small ? 150 : 450, load: LK.q() ? (p.small ? 3600 : 5000) : p.small ? 2300 : 3800, /* Low sees less far */ build: (S) => build(S, p, no), update: swap }); HM.list.push(S); if (k.name) { S.title = k.name(HM.places.filter((e, i) => i < no && e.k === p.k).length); EK.mark(S, k.sub, { name: S.title, up: k.up || 60, r: 700, xp: 80, icon: k.icon || "home" }); } });
+    HM.roads.forEach((R, no) => LK.site({ id: "road-" + no, x: R.x, y: RJ.world.gen.height(R.x, R.z), z: R.z, rot: 0, r: R.r, load: LK.q() ? 4600 : 3000, build: (S) => road(S, R, no) }));
   });
   /** House colours: warm whites, clay, sage, sky, straw, rose. */
   HM.tone = (k) => { const T = [[1, 0.97, 0.9], [1, 0.86, 0.7], [0.84, 0.92, 0.8], [0.8, 0.9, 1], [1, 0.94, 0.72], [1, 0.82, 0.78], [0.94, 0.94, 0.96]], c = T[Math.floor(hsh(k, 51) * 7) % 7], v = 0.92 + hsh(k, 52) * 0.14; return c.map((q) => q * v); };

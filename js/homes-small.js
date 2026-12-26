@@ -1,5 +1,6 @@
 /* Jet City — single homes and small farms that fill the land between the towns (js/homes.js builds them, js/homes-data.js says where).
- * Each stands on a level piece of ground of 84 m, front towards +z, where its drive leaves for the nearest road.
+ * Each is laid out on a level piece of ground of 84 m, front towards +z, where its drive leaves for the nearest road; homes.js then makes
+ * the whole place 1.6 times larger (HM.grown), so it is easy to see from a jet.
  * One of a kind houses are original designs made in code: a disc on a stem, a stack of turned boxes, a glass pyramid, a timber hull,
  * a star watcher's dome and a house carried by two towers with room for a jet below it. */
 (function (RJ) {
@@ -59,8 +60,8 @@
 
   /* ======================= what they all share ======================= */
   const small = (id, o, fn) => kind(id, Object.assign({ open: 92 }, o), fn);
-  /** The drive: from the house out to the nearest road (p.lane metres past the level ground). */
-  const drive = (H, z0, o) => { const e = 84 + (H.p.lane || 0); H.street([[0, z0], [0, 84], [0, e]].filter((p, i, a) => !i || p[1] > a[i - 1][1] + 1), 5, Object.assign({ l: L.gravel, c: H.dry ? [1.16, 0.96, 0.7] : GRAVEL, lines: false, up: 0.34 }, o)); };
+  /** The drive: from the house out to the nearest road (p.lane metres past the level ground); with no road near, a short one to a parking circle. */
+  const drive = (H, z0, o) => { const c = H.dry ? [1.16, 0.96, 0.7] : GRAVEL, q = Object.assign({ l: L.gravel, c, lines: false, up: 0.34 }, o); if (!H.p.lane) { const z = Math.min(64, z0 + 30); H.street([[0, z0], [0, z]], 5, q); H.floor(ring(0, z, 12, 24), { l: q.l, c: q.c, up: 0.3 }); H.keep(0, z, 13); return; } const e = 84 + H.p.lane / HM.grown; H.street([[0, z0], [0, 84], [0, e]].filter((p, i, a) => !i || p[1] > a[i - 1][1] + 1), 5, q); };
   /** A mown lawn: the ground itself, so it runs into the meadow without an edge. */
   const lawn = (H, r) => { H.ops.push({ op: "mown", x0: 0, z0: 0, x1: 0, z1: 0, r: (r || 62) - 14, fall: 20, lush: true }); };
   const yard = (H, x, z, w, d, l) => H.floor(EK.round(x, z, w, d, 20, 4), { l: l || L.gravel, c: H.dry ? [1.12, 0.92, 0.68] : GRAVEL, up: 0.26 });
@@ -106,7 +107,7 @@
   small("s-manor", { title: "COUNTRY SEAT" }, (H) => {
     lawn(H, 78); drive(H, 30); H.floor(ring(0, 24, 17, 26), { l: L.gravel, c: GRAVEL, up: 0.3 }); const v = H.no % 2; H.put(v ? "chateau" : "manor", 0, -18, 0, { r: 36, s: v ? 0.92 : 1 }); H.put("fountain", 0, 24, 0, { r: 6, y: 0.3 });
     knot(H, 34, 28, 30, 30); knot(H, -34, 28, 30, 30); knot(H, -16, -56, 28, 26); knot(H, 16, -56, 28, 26); H.used.push([34, 28, 18], [-34, 28, 18], [0, -56, 30]); for (const s of [1, -1]) for (let i = 0; i < 6; i++) H.tree(s * 9, 48 + i * 12, 3, 15); trees(H, 8, [3], 16, 22, 74); H.light(-12, 6, 4, null, 6); H.light(12, 6, 4, null, 6);
-    H.live({ crowds: [[0, 24, 15, 9, ["formal", "tourist"], 0.4], [0, -46, [50, 8], 6, ["formal"], 0.6]], park: [["sedan", 13, 30, 0.6, 0x15161a], ["sport", -13, 30, -0.6, 0x9a1f22]], sound: [["birds", 0, 0, 220, 0.35]] }); H.life(async (S, h) => { X.fountain(S, 0, h.y(0, 24) + 2, 24, { h: 6, jets: 8, r: 1 }); });
+    H.live({ crowds: [[0, 24, 15, 9, ["formal", "tourist"], 0.4], [0, -46, [50, 8], 6, ["formal"], 0.6]], park: [["sedan", 13, 30, 0.6, 0x15161a], ["sport", -13, 30, -0.6, 0x9a1f22]], sound: [["birds", 0, 0, 220, 0.35]] }); H.life(async (S, h) => { X.fountain(S, 0, h.y(0, 24 * h.K) + 3.2, 24 * h.K, { h: 9, jets: 8, r: 1.6 }); });
   });
   small("s-mill", { title: "WINDMILL" }, (H) => {
     drive(H, 22); H.put("mill", 0, 0, 0, { r: 12 }); H.spin("sails", 0, 7.4, 24, 0, 0.6); H.put("cottage", -34, 12, 0.6, { r: 15, c: HM.tone(H.no) }); yard(H, 0, 14, 26, 22); const T = [[0.92, 0.2, 0.2], [0.98, 0.8, 0.2], [0.9, 0.45, 0.66], [0.62, 0.36, 0.76], [1, 0.98, 0.94]]; H.field(6, -48, 5, 2, 0, "flower", T.map((c, i) => T[(i + H.no) % 5])); H.field(50, 6, 1, 4, 0, "flower", [T[(H.no + 1) % 5], T[(H.no + 3) % 5]]); trees(H, 7, [3, 4], 11, 15, 70);

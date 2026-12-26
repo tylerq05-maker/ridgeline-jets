@@ -9,7 +9,7 @@ const { boot } = require("../world/lib.js"), { r128 } = require("./r128.js"), fs
     for (const s of vs) {
       const [d, nm] = s.split(":"), r = await p.evaluate(async ([id, a, time, cost]) => {
         const LK = RJ.lifekit, cam = RJ.camera, S = LK.sites.find((q) => q.id === id); if (!S) throw new Error("no site " + id); const P = S.world(a[0], a[1], a[2]), Q = S.world(a[3], a[4], a[5]); P[1] = Math.max(P[1], RJ.world.gen.height(P[0], P[2]) + 2); const t0 = performance.now();
-        await Promise.all(LK.sites.filter((T) => Math.hypot(T.x - P[0], T.z - P[2]) - T.r < Math.min(T.load, 3000)).map((T) => LK.load(T))); const tl = performance.now() - t0;
+        await Promise.all(LK.sites.filter((T) => Math.hypot(T.x - P[0], T.z - P[2]) - T.r < Math.min(T.load, 3000)).map((T) => LK.load(T))); await Promise.all(LK.sites.filter((T) => T.close && T.state === 2 && Math.hypot(T.x - P[0], T.z - P[2]) - T.r < T.limit).map((T) => T.close())); const tl = performance.now() - t0;
         await V.set({ x: P[0], y: P[1], z: P[2], yaw: Math.atan2(Q[0] - P[0], -(Q[2] - P[2])) / RJ.DEG, pitch: Math.atan2(Q[1] - P[1], Math.hypot(Q[0] - P[0], Q[2] - P[2])) / RJ.DEG, fov: a[6] || 60, time });
         for (const e of LK.events.all) e.wait = 1e9; for (let i = 0; i < 50; i++) RJ.atlas.update(0.05, cam); LK.update(0.25, cam);
         if (!cost) return V.shot(4);

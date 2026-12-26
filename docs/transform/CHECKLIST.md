@@ -101,4 +101,4 @@ Details, timings and open points: docs/transform/WILD.md
 | Item | Done |
 |---|---|
 | Wave 1: four gigantic mansions near the start (js/est-*.js, js/estate-kit.js; docs/transform/estates) | [x] |
-| Wave 2: towns, farms, vineyards, ranches, lake houses, cabins, joined by roads | [ ] |
+| Wave 2: 155 towns, farms, vineyards, ranches, lakes, camps, 441 single homes, joined by roads (js/homes*.js; docs/transform/homes) | [x] |
