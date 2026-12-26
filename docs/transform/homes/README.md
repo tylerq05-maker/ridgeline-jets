@@ -5,7 +5,7 @@
 | Group | Kinds |
 |---|---|
 | Big places, 155 (about 850 m across, on the roads) | market town, dairy farm, orchard, flower farm, winery, horse ranch, country palace, manor, hilltop villa, garden ring, maze, golf course, open-air concert, drive-in cinema, glasshouses, forest lodge, lake house, campsite, treetop village, hacienda, mud-brick village, oasis, roadside stop with a giant (doughnut, cup, boot, cone, cactus), mirror power station, circle farm |
-| Single homes, 441 (about 270 m across, `s-…`) | farm, hamlet, pool villa, disc house, turned house, sky gate, country seat, windmill, chapel, standing stones, field pattern, nursery, vineyard, star watch, forest cabin, hull house, adobe house, desert villa, glass pyramid, cattle ranch, desert camp |
+| Single homes, 439 (about 270 m across, `s-…`) | farm, hamlet, pool villa, disc house, turned house, sky gate, country seat, windmill, chapel, standing stones, field pattern, nursery, vineyard, star watch, forest cabin, hull house, adobe house, desert villa, glass pyramid, cattle ranch, desert camp |
 
 Left open on purpose: mountains and steep land, rivers and valleys, runway ends, and the two areas reserved for the racetrack (2400, -13400, radius 1500) and the safari park (1800, -25400, radius 1700).
 

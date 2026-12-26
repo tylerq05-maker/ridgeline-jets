@@ -230,6 +230,7 @@
    * S.group carries everything (its origin is x, y, z turned by rot); S.world(x, y, z) and S.local(X, Z) convert. */
   LK.site = function (d) {
     const S = Object.assign({ r: 1200, load: 7000, y: 0, rot: 0, state: 0, lods: [], people: [], movers: [], sounds: [], ticks: [], on: false }, d), c = Math.cos(S.rot), s = Math.sin(S.rot);
+    if (S.mx == null) { S.mx = S.x; S.mz = S.z; } // where the distance is measured from (parts of one big place share an origin: js/canyon-*.js)
     S.group = new THREE.Group(); S.group.name = "life:" + S.id; S.group.position.set(S.x, S.y, S.z); S.group.rotation.y = S.rot; S.group.visible = false; S.group.updateMatrixWorld(true);
     S.world = (x, y, z, o) => { const X = S.x + x * c + z * s, Z = S.z - x * s + z * c; return o ? o.set(X, y + S.y, Z) : [X, y + S.y, Z]; };
     S.local = (X, Z) => { const dx = X - S.x, dz = Z - S.z; return [dx * c - dz * s, dx * s + dz * c]; };
@@ -293,20 +294,20 @@
     for (const e of S.lods) {
       if (e.C) { let m = 1e9; for (const c of e.C) m = Math.min(m, (c.d = (Math.hypot(Math.max(0, Math.abs(l[0] - c.x) - e.w), Math.max(0, Math.abs(y - c.y) - c.h), Math.max(0, Math.abs(l[1] - c.z) - e.w)) * T) / Q)); const far = m >= e.D[1] * N; e.M[2].visible = far;
         for (const c of e.C) { const k = far ? -1 : c.d < e.D[0] ? 0 : c.d < e.D[1] * N ? 1 : c.M.length - 1; if (k !== c.cur) { c.cur = k; c.M.forEach((q, i) => { if (q) q.visible = i === k; }); } } continue; }
-      const d = (Math.max(0, Math.hypot(l[0] - e.x, y - e.y, l[1] - e.z) - e.r * 0.6)) * T / Q; let k = d < e.D[0] * N ? 0 : d < e.D[1] * N ? 1 : d < e.D[2] ? 2 : -1; if (k >= 0) { while (k < e.M.length && !e.M[k]) k++; if (k >= e.M.length) k = d < e.D[2] ? e.M.length - 1 : -1; }
+      const d = (Math.max(0, Math.hypot(l[0] - e.x, y - e.y, l[1] - e.z) - e.r * 0.6)) * T / Q; let k = d < e.D[0] * N ? 0 : d < e.D[1] * N ? 1 : d < e.D[2] ? 2 : -1; if ((e.kids && k < 2) || (e.par && e.par.cur === 2)) k = -1; /* blocks of copies share one far mesh: js/canyon-city.js */ if (k >= 0) { while (k < e.M.length && !e.M[k]) k++; if (k >= e.M.length) k = d < e.D[2] ? e.M.length - 1 : -1; }
       if (k !== e.cur) { e.M.forEach((m, i) => { if (m) m.visible = i === k; }); e.cur = k; }
-      if (k >= 0 && !e.M[0]?.frustumCulled) { S.world(e.x, e.y, e.z, _s.center); _s.radius = e.r; e.g.visible = _f.intersectsSphere(_s); } }
+      if (k >= 0 && !(e.M[0] || e.M[2])?.frustumCulled) { S.world(e.x, e.y, e.z, _s.center); _s.radius = e.r; e.g.visible = _f.intersectsSphere(_s); } }
   }
   let lt = 0;
   LK.update = function (dt, cam) {
     if (!cam || !RJ.world || !RJ.world.gen) return; dt = Math.min(dt, 0.1); LK.now += dt; if (LK.now > 7200) { LK.now -= 7200; if (LK.wrap) LK.wrap(7200); } U.vTime.value = LK.now; light();
     _f.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); LK.frustum = _f; lt -= dt; const re = lt <= 0; if (re) lt = 0.2; let near = null, nd = 1e9;
-    for (const S of LK.sites) { const p = cam.position, d = (S.d = Math.max(0, Math.hypot(p.x - S.x, p.z - S.z, (p.y - S.y) * 0.7) - S.r)); if (d < S.load && !S.state) LK.load(S); if (S.state !== 2) continue; const on = d < S.load * 1.15;
+    for (const S of LK.sites) { const p = cam.position, d = (S.d = Math.max(0, Math.hypot(p.x - S.mx, p.z - S.mz, (p.y - S.y) * 0.7) - S.r)); if (d < S.load && !S.state) LK.load(S); if (S.state !== 2) continue; const on = d < S.load * 1.15;
       if (on !== S.on) { S.on = on; S.group.visible = on; if (S.show) S.show(S, on); } if (!on) continue; if (d < nd) { nd = d; near = S; } if (re || S.far !== (d > 4000)) { levels(S, cam); S.far = d > 4000; } if (S.update) { try { S.update(S, dt, cam, d); } catch (e) { if (!S.err) console.warn("Location " + S.id, e.stack || e); S.err = e; } } }
     tidy(dt, cam); LK.near = near; if (LK.people) LK.people.update(dt, cam, near); if (LK.moves) LK.moves.update(dt, cam); if (LK.fx) LK.fx.update(dt, cam, near); if (LK.events) LK.events.update(dt, cam); if (LK.sound) LK.sound.update(dt, cam);
   };
   /** Load the locations round a point now (the loading screen waits for this). */
-  LK.preload = (x, z) => { const l = LK.sites.filter((S) => Math.hypot(S.x - x, S.z - z) - S.r < S.load); if (l.length) K.urgent = true; return Promise.all(l.map(LK.load)).then(() => Promise.all(l.map((S) => S.close && Math.hypot(S.x - x, S.z - z) - S.r < 2200 && S.close()))).then(() => { if (l.length) K.urgent = false; }); };
+  LK.preload = (x, z) => { const l = LK.sites.filter((S) => Math.hypot(S.mx - x, S.mz - z) - S.r < S.load); if (l.length) K.urgent = true; return Promise.all(l.map(LK.load)).then(() => Promise.all(l.map((S) => S.close && Math.hypot(S.mx - x, S.mz - z) - S.r < 2200 && S.close()))).then(() => { if (l.length) K.urgent = false; }); };
   // wiring: runs with the landmarks, and loads with the village behind the loading screen
   const A = RJ.atlas, up = A.update; A.update = function (dt, cam) { up.call(A, dt, cam); LK.update(dt, cam); };
   const en = A.ensure; A.ensure = function () { const had = A.built; en.apply(A, arguments); if (!had && A.built) for (const f of LK.starters) try { f(A.plan, A); } catch (e) { console.warn("Life kit starter", e); } };

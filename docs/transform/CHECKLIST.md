@@ -101,4 +101,5 @@ Details, timings and open points: docs/transform/WILD.md
 | Item | Done |
 |---|---|
 | Wave 1: four gigantic mansions near the start (js/est-*.js, js/estate-kit.js; docs/transform/estates) | [x] |
-| Wave 2: 155 towns, farms, vineyards, ranches, lakes, camps, 441 single homes, joined by roads (js/homes*.js; docs/transform/homes) | [x] |
+| Wave 2: 155 towns, farms, vineyards, ranches, lakes, camps, 439 single homes, joined by roads (js/homes*.js; docs/transform/homes) | [x] |
+| Wave 3: Talcarra, a city carved into the canyon walls: sea gate, five bridges, citadel on an island, great fall (js/canyon-*.js; docs/transform/canyon) | [x] |

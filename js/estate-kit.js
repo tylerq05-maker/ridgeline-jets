@@ -151,7 +151,7 @@
     S.ticks.push((dt) => {
       if (rip > 0) { rip -= dt; wu.ekRip.value.z += dt; wu.ekRip.value.w = Math.max(0, rip / 6) * 0.5; }
       if (al > 0 && (al -= dt) <= 0) for (const m of cars) m.sig &= ~6; if (bolt > 0 && (bolt -= dt) <= 0) for (const m of an) if (m.wander) { m.wander.v = m.wander.v0; m.wander.to = null; }
-      if ((cool -= dt) > 0) return; const G = RJ.game && RJ.game.mode, pl = G && G.player; if (!pl || !pl.pos || !pl.alive) { cool = 0.5; return; } const q = S.local(pl.pos.x, pl.pos.z), y = pl.pos.y - S.y - (o.y0 || 0), R = S.r * 0.75; if (abs(q[0]) > R || abs(q[1]) > R || y > (o.h || 260) || (pl.vel ? pl.vel.length() : 200) < 60) { cool = 0.25; return; }
+      if ((cool -= dt) > 0) return; const G = RJ.game && RJ.game.mode, pl = G && G.player; if (!pl || !pl.pos || !pl.alive) { cool = 0.5; return; } const q = S.local(pl.pos.x, pl.pos.z), y = pl.pos.y - S.y - (o.y0 || 0), R = o.R || S.r * 0.75, m0 = o.mid || [0, 0]; if (abs(q[0] - m0[0]) > R || abs(q[1] - m0[1]) > R || y > (o.h || 260) || (pl.vel ? pl.vel.length() : 200) < 60) { cool = 0.25; return; }
       cool = 7; const g = o.groups || []; g.forEach((k) => LK.excite(k, 1, 7)); wu.ekRip.value.set(pl.pos.x, pl.pos.z, 0, 0.5); rip = 6;
       if (cars.length) { al = 6.5; cars.forEach((m, i) => { if (i % 3 === 0) m.sig |= 6; }); const c = cars[0]; LK.sound.play(S, "alarm", c.x, c.y + 2, c.z, 0.7, { r: near }); }
       if (an.length) { bolt = 9; for (const m of an) { if (!m.wander) continue; const dx = m.x - q[0], dz = m.z - q[1], d = Math.hypot(dx, dz) || 1; m.wander.v = m.wander.v0 * 7; const p = m.wander.sp(); m.wander.to = d < 600 ? [mix(p[0], m.x + (dx / d) * 40, 0.4), mix(p[1], m.z + (dz / d) * 40, 0.4)] : p; } }

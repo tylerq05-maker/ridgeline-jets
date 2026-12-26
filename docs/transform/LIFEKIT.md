@@ -31,6 +31,8 @@ Presets: `LK.q()` 0 to 3 (Low to Ultra), `LK.amount()` 0.5 to 1.25. People, traf
 - A texture made for one place goes into `S.trash`. Models given as an array to `LK.lod`/`LK.scatter` count as shared and stay.
 - `keep: true` on `LK.site` leaves a place loaded for good (city street life, Starwick).
 - For a big building use `await LK.lodBig(S, fn, o)`: one level of detail per step; if `fn` is a generator, it also rests at every `yield`.
+- A place far from its own origin (several places sharing one origin) gives `mx, mz` in `LK.site`: distances are measured from there. `EK.react` takes `mid: [x, z]` and `R` for the same reason.
+- A level-of-detail entry may have `kids: true` (one baked mesh for a whole quarter, shown only while the quarter is far) and `par` (hidden while that quarter mesh is shown): see `CC.put` in `js/canyon-city.js`.
 - Check: `tools/transform/redo.js` builds every place, takes it apart and builds it again.
 
 ## 2. Buildings and props
