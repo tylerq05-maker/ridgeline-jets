@@ -22,7 +22,7 @@
   HM.geos = geos;
 
   /* ======================= the layout of one place ======================= */
-  function Layout(p, no) { this.p = p; this.no = no; this.items = []; this.trees = []; this.plants = []; this.used = []; this.draws = []; this.tiles = []; this.lamps = []; this.ops = []; this.waters = []; this.lives = []; this.streets = []; this.dry = p.dry; this.n = 0; }
+  function Layout(p, no) { this.p = p; this.no = no; this.items = []; this.trees = []; this.plants = []; this.used = []; this.draws = []; this.tiles = []; this.lamps = []; this.ops = []; this.waters = []; this.lives = []; this.streets = []; this.dry = p.dry; this.n = 0; /* the side of the road for the main thing: away from the side road, which always comes from -x */ this.side = p.used & 4 || no % 2 ? 1 : -1; }
   const H = Layout.prototype;
   /** A steady random number 0..1 for this place. */
   H.r = function (k) { return hsh(this.no * 13 + 7, k == null ? ++this.n * 1.37 + 90 : k); };
@@ -30,10 +30,18 @@
   H.y = function (x, z) { return this.p.a * x + this.p.b * z; };
   H.free = function (x, z, r) { return Math.hypot(x, z) + r * 0.6 < FLAT - 8 && !this.used.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + r) && !this.streets.some((s) => s.near(x, z) < s.w / 2 + r); };
   H.keep = function (x, z, r) { this.used.push([x, z, r]); };
+  /** Nothing stands on a road: a building that would touch one moves aside (up to 48 m), a house in a row is left out. Returns [x, z] or null. */
+  H.clear = function (w, d, x, z, ry, row) {
+    const c = cos(ry), s = sin(ry), A = Math.ceil(w / 5) + 1, B = Math.ceil(d / 5) + 1; for (let n = 0; n < 17; n++) {
+      let hit = null; for (const t of this.streets) { for (let i = 0; i < A * B && !hit; i++) { const u = ((i % A) / (A - 1) - 0.5) * w, v = (Math.floor(i / A) / (B - 1) - 0.5) * d; if (t.near(x + u * c + v * s, z - u * s + v * c) < t.w / 2 + 0.6) hit = t; } if (hit) break; }
+      if (!hit) return [x, z]; if (row) return null; let gx = hit.near(x + 1, z) - hit.near(x - 1, z), gz = hit.near(x, z + 1) - hit.near(x, z - 1); const l = Math.hypot(gx, gz); if (l < 0.2) { gx = 0; gz = 1; } else { gx /= l; gz /= l; } x += gx * 3; z += gz * 3;
+    } return null;
+  };
   /** Put a model down. o: { s size, c tint, y lift, free: only where there is room (returns false otherwise), r room round it, soft: nothing solid } */
   H.put = function (id, x, z, ry, o) {
-    o = o || {}; const m = HM.models[id], s = o.s || 1, r = o.r != null ? o.r : m && m.size ? Math.max(m.size[0], m.size[1]) * 0.5 * s : 2; if (o.free && !this.free(x, z, r)) return false; if (o.r !== 0) this.keep(x, z, r);
-    this.items.push({ id, x, z, y: this.y(x, z) + (o.y || 0), ry: ry || 0, s, c: o.c, sy: o.sy }); if (m && m.size && !o.soft) this.solids ? this.solids.push([x, z, m.size[0] * s, m.size[1] * s, this.y(x, z) + m.size[2] * s * (o.sy || 1), ry || 0]) : (this.solids = [[x, z, m.size[0] * s, m.size[1] * s, this.y(x, z) + m.size[2] * s * (o.sy || 1), ry || 0]]); return true;
+    o = o || {}; const m = HM.models[id], s = o.s || 1; if (m && m.size && !o.soft && o.r !== 0) { const p = this.clear(m.size[0] * s, m.size[1] * s, x, z, ry || 0, /^(town|cottage)/.test(id)); if (!p) return false; x = p[0]; z = p[1]; } const r = o.r != null ? o.r : m && m.size ? Math.max(m.size[0], m.size[1]) * 0.5 * s : 2; if (o.free && !this.free(x, z, r)) return false; if (o.r !== 0) this.keep(x, z, r);
+    const it = { id, x, z, y: this.y(x, z) + (o.y || 0), ry: ry || 0, s, c: o.c, sy: o.sy }; this.items.push(it);
+    if (m && m.size && !o.soft) { it.solid = [x, z, m.size[0] * s, m.size[1] * s, this.y(x, z) + m.size[2] * s * (o.sy || 1), ry || 0]; it.road = o.r !== 0; (this.solids = this.solids || []).push(it.solid); } return true;
   };
   /** A tree of the game's own woods: kind 0 spruce 1 pine 2 fir 3 oak 4 birch 5 dead 6 palm 7 shrub, height in metres. */
   H.tree = function (x, z, k, h) { this.trees.push([x, z, k, h]); };
@@ -91,7 +99,10 @@
 
   const spec = (a, no) => { const [k, x, z, y, gx, gz, rot, used] = a, r = rot / 100, c = cos(r), s = sin(r), X_ = gx / 1000, Z_ = gz / 1000; return { k, x, z, y, gx: X_, gz: Z_, rot: r, used, a: X_ * c - Z_ * s, b: X_ * s + Z_ * c, id: "home-" + no }; };
   HM.places = DATA.places.map(spec); HM.places.forEach((p) => { p.dry = /^(hacienda|oasis|roadstop|mirrors|pueblo|villa|pivot)$/.test(p.k); });
-  const lay = (p, no) => { const h = new Layout(p, no), k = HM.kinds[p.k]; if (!k) return null; k.lay(h); return h; };
+  const lay = (p, no) => { const h = new Layout(p, no), k = HM.kinds[p.k]; if (!k) return null; k.lay(h);
+    // streets laid after a building: the same rule once more
+    h.items = h.items.filter((i) => { if (!i.road) return true; const q = i.solid, r = h.clear(q[2], q[3], i.x, i.z, i.ry, /^(town|cottage)/.test(i.id)); if (!r) { h.solids.splice(h.solids.indexOf(q), 1); return false; } if (r[0] !== i.x || r[1] !== i.z) { const d = h.y(r[0], r[1]) - h.y(i.x, i.z); i.x = q[0] = r[0]; i.z = q[1] = r[1]; i.y += d; q[4] += d; } return true; });
+    const on = (x, z, g) => h.streets.some((s) => s.near(x, z) < s.w / 2 + g); h.trees = h.trees.filter((t) => !on(t[0], t[1], 2)); h.plants = h.plants.filter((t) => !on(t.x, t.z, 0.6)); h.tiles = h.tiles.filter((t) => !on(t.x, t.z, 10)); return h; };
   HM.lay = lay;
 
   /* ======================= roads ======================= */

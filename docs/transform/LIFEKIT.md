@@ -116,8 +116,8 @@ RJ.lifekit.plan((gen, plan, sites) => {        // runs while the ground is plann
   ], trees: [[30, -40, 1, 14]] });             // planted trees: [dx, dz, kind, height in metres]
 });
 ```
-Each op is a rounded strip from (x0,z0) to (x1,z1), in world directions relative to the site's centre, with absolute heights e0 → e1, half width `r` and slope width `fall`. Later ops win. `open`: no trees. `mown`: no wild grass, the ground keeps its colour (lawns, steps, squares). `pave`: bare built ground. The grass is decided on a 48 m grid, so make `mown` and `pave` about 35 m wider than the thing they protect.
-- `cut` only lowers, `fill` only raises, `set` does both. `water` sets a water surface (make `r` generous, or the surface climbs at its edge), `dry` removes it.
+Each op is a rounded strip from (x0,z0) to (x1,z1), in world directions relative to the site's centre, with absolute heights e0 → e1, half width `r` and slope width `fall`. Later ops win. `open`: no trees. `mown`: no wild grass, the ground keeps its colour (lawns, steps, squares). With `soft: true` only the boulders stay away, with `lush: true` dry country turns green (golf, oasis). `pave`: bare built ground. The grass is decided on a 48 m grid, so make `mown` and `pave` about 35 m wider than the thing they protect.
+- `cut` only lowers, `fill` only raises, `set` does both. `gx`, `gz` tilt the height by that much per metre: a sloping, perfectly even plane. `water` sets a water surface (make `r` generous, or the surface climbs at its edge), `dry` removes it.
 - `pave` bare built ground (cover it: it shows grey rock), `sand` sandy ground, `open` keeps the giant wild trees away.
 - `fill` with `wet: true` keeps the water round it (islands). `sea: true` on the site lets cliffs drop straight into the sea.
 - Tree kinds: 0 spruce, 1 pine, 2 fir, 3 oak, 4 birch, 5 dead, 6 palm, 7 shrub. Wild trees are 60 to 80 m tall, so open the ground round buildings and plant your own.
@@ -128,7 +128,22 @@ Built rock, in any builder:
 - `LK.cliffAt(line, y0, y1, d, y, sameOptions)` → `[x, y, z, yaw]` on that face, for climbers and ropes.
 - `S.solid(x, z, w, d, top, turn, bottom)`: something an aircraft can hit or land on.
 
-More: `X.pools` lamplight on ground and walls, `X.sheet` rushing water (`fade` below 0: soft start), `X.glints` reflections of lights on calm water, `X.curtain` a falling sheet of sparks. Window id `w`: 1 to 250 some lit at night, 253 soft glow, 254 always bright, 255 lit after dark. `person.show(on)`, `P.ride(person, x, y, z, yaw)` for people you move yourself.
+More: `X.pools` lamplight on ground and walls, `X.sheet` rushing water (`fade` below 0: soft start), `X.glints` reflections of lights on calm water, `X.curtain` a falling sheet of sparks. Window id `w`: 1 to 250 some lit at night, 251 (fields, roads) and 252 (walls, roofs) no light but properly dark at night, 253 soft glow, 254 always bright, 255 lit after dark. `person.show(on)`, `P.ride(person, x, y, z, yaw)` for people you move yourself.
+
+## Homes, farms and small towns (js/homes.js)
+Many medium-sized places share one engine, `RJ.homes`. `js/homes-data.js` says where they stand and how the roads run; a **kind** lays one out:
+
+```js
+HM.kind("dairy", { title: "DAIRY FARM", names… }, (H) => {
+  H.through(9, {});                                  // the road through the place, from gate to gate
+  H.put("barn", 74, -60, 0.2, { r: 27, c: [1, 0.9, 0.8] });   // a shared model; r: room it needs, c: tint
+  H.field(-200, 100, 6, 5, 0, "wheat", GOLD);        // 24 m squares of a crop
+  H.pond(…); H.pool(…); H.floor(…); H.street(…); H.line(…); H.tree(…); H.wood(…); H.light(…); H.spin("sails", …);
+  H.draw((b, lod, y) => { … });                      // anything only this place has
+  H.live({ crowds, graze, park, traffic, walk, sound, smoke });
+});
+```
+The function runs twice (planning the ground, building), so it must give the same result each time: use `hsh`, never `Math.random`. New shared buildings go into `HM.model(id, [width, depth, height], (b) => …, { tint })` with three stages; everything that repeats is instanced, and beyond 620 to 2100 m (Low to Ultra) the whole place is one mesh. `tools/transform/homes.js` builds every place once and lists faults.
 
 ## 8. Good manners
 - Prefer `scatter` and one `lod` per quarter of a location to many small meshes; check `RJ.renderer.info`.
