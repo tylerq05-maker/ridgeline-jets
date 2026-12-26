@@ -83,7 +83,27 @@
     // The eroded mountain shapes (see mountain()) switch on the same way, and fade back to the planned shapes round
     // every site and "keep" entry, so landmarks, airports and the home runway sit on exactly the ground they were planned on.
     let EROFF = false; // planners measuring the planned ground switch the eroded shapes off meanwhile (setErode)
-    function setSites(list) { SITES = list || []; COAST = SITES.length > 0; ERO = COAST && !EROFF; }
+    function setSites(list) { SITES = list || []; GRID = null; COAST = SITES.length > 0; ERO = COAST && !EROFF; }
+    /* The places near a point, in their given order: a grid of 4 km squares, each with the places whose reach touches it.
+     * The reach is the widest any reader below looks (blend radius, city plains and sea fronts, desert round Dubai). */
+    let GRID = null; const NONE = [], GC = 4096;
+    function sitesAt(x, z) {
+      if (!SITES.length) return NONE;
+      if (!GRID) {
+        GRID = new Map();
+        for (const st of SITES) {
+          const r = st.r || 0, len = st.len || 0;
+          let R = (r || len) + len / 2 + (st.fall || 400) + (st.type === "works" ? 60 : 1900);
+          if (st.plain) R = Math.max(R, st.plain * 1.1 + 60);
+          if (st.urban) R = Math.max(R, 7200, r + 7200, st.urban * 1.06 + 60);
+          if (st.kind === "dubai") R = Math.max(R, r + 9100);
+          for (let i = Math.floor((st.x - R) / GC); i <= Math.floor((st.x + R) / GC); i++) for (let j = Math.floor((st.z - R) / GC); j <= Math.floor((st.z + R) / GC); j++) {
+            const k = (i + 4096) * 8192 + j + 4096, l = GRID.get(k); if (l) l.push(st); else GRID.set(k, [st]);
+          }
+        }
+      }
+      return GRID.get((Math.floor(x / GC) + 4096) * 8192 + Math.floor(z / GC) + 4096) || NONE;
+    }
     function setErode(on) { EROFF = !on; ERO = COAST && !EROFF; }
     function siteMask(st, x, z) {
       const dx = x - st.x, dz = z - st.z;
@@ -98,7 +118,7 @@
     /** Strongest "keep clear" mask over all sites (trees, rocks, rivers). */
     function clearMask(x, z) {
       let m = 0;
-      for (const st of SITES) { if (st.noClear) continue; const dx = x - st.x, dz = z - st.z, R = (st.r || st.len) + (st.fall || 400); if (dx * dx + dz * dz > R * R) continue; m = Math.max(m, siteMask(st, x, z)); }
+      for (const st of sitesAt(x, z)) { if (st.noClear) continue; const dx = x - st.x, dz = z - st.z, R = (st.r || st.len) + (st.fall || 400); if (dx * dx + dz * dz > R * R) continue; m = Math.max(m, siteMask(st, x, z)); }
       return m;
     }
     /** 1 where the mountains must keep their planned (pre-erosion) shape: round the home runway and its climb-out, and every
@@ -111,7 +131,7 @@
         k = 1 - smooth(1000, 3500, d);
         if (k >= 1) return 1;
       }
-      for (const st of SITES) {
+      for (const st of sitesAt(x, z)) {
         if (st.type === "works") continue;
         const dx = x - st.x, dz = z - st.z, f = (st.fall || 400) + 300, R = (st.r || (st.len || 0) / 2 || 0) + (st.type === "pad" ? st.len / 2 : 0) + f + 1500;
         if (dx * dx + dz * dz > R * R) continue;
@@ -410,18 +430,18 @@
     function citySea(st) {
       const key = st.kind + ":" + Math.round(st.x) + ":" + Math.round(st.z);
       if (SEA.has(key)) return SEA.get(key);
-      const keep = SITES, kc = COAST; SITES = []; COAST = false;
+      const keep = SITES, kc = COAST, kg = GRID; SITES = []; GRID = null; COAST = false;
       let sea = null;
       for (let j = 0; j < 16 && !sea; j++) {
         const b = (j / 16) * Math.PI * 2, dx = Math.cos(b), dz = Math.sin(b);
         for (let d = 2600; d <= 6500; d += 650) if (fields(st.x + dx * d, st.z + dz * d).h < -4) { if (d >= st.r + 500) sea = { dx, dz, d }; break; }
       }
-      SITES = keep; COAST = kc;
+      SITES = keep; COAST = kc; GRID = kg;
       SEA.set(key, sea);
       return sea;
     }
     function applySites(o, x, z) {
-      for (const st of SITES) {
+      for (const st of sitesAt(x, z)) {
         const sea = COAST && st.urban && st.type === "flat" ? (st._sea !== undefined ? st._sea : (st._sea = citySea(st))) : null;
         const dx = x - st.x, dz = z - st.z, R = Math.max((st.r || st.len) + (st.fall || 400), (st.plain || 0) * 1.1, sea ? sea.d + 500 : 0);
         if (dx * dx + dz * dz > R * R) continue;
@@ -486,8 +506,8 @@
       }
     }
     // legacy single-castle API, kept for callers
-    function setCastle(c) { SITES = SITES.filter((x) => x.kind !== "castle"); if (c) SITES.push(Object.assign({ type: "plateau", kind: "castle" }, c)); }
-    function castleMask(x, z) { let m = 0; for (const st of SITES) if (st.kind === "castle") m = Math.max(m, siteMask(st, x, z)); return m; }
+    function setCastle(c) { GRID = null; SITES = SITES.filter((x) => x.kind !== "castle"); if (c) SITES.push(Object.assign({ type: "plateau", kind: "castle" }, c)); }
+    function castleMask(x, z) { let m = 0; for (const st of sitesAt(x, z)) if (st.kind === "castle") m = Math.max(m, siteMask(st, x, z)); return m; }
 
     /* ---------------- shore profile ---------------- */
     // Cubic Hermite from (x0, y0, slope m0) to (x1, y1, slope m1).
@@ -845,7 +865,7 @@
       if (h < -2) mix3(out, out, C.seabed, smooth(-2, -30, h));
       if (f.urban > 0.01) { mix3(T1, C.urbanA, C.urbanB, clamp(0.5 + v2 * 0.7, 0, 1)); mix3(out, out, T1, f.urban); }
       if (AB) { const m = airbaseMask(x, z); if (m > 0.85) mix3(out, out, C.dryGrass, 0.35); }
-      if (SITES.length) for (const st of SITES) {
+      if (SITES.length) for (const st of sitesAt(x, z)) {
         if (st.type !== "plateau" && st.type !== "flat" && st.type !== "pad") continue;
         const dx = x - st.x, dz = z - st.z, R = (st.r || st.len) + 50;
         // the megacities' metro rings: concrete, asphalt and roofs between the buildings, fading out at the city edge
@@ -927,7 +947,7 @@
       if (SITES.length) {
         const cl = clearMask(x, z); if (cl > 0) { forest *= 1 - smooth(0.2, 0.6, cl); farm *= 1 - smooth(0.0, 0.4, cl); }
         if (f.clr) forest *= 1 - f.clr; if (f.snd) { sand = Math.max(sand, f.snd); farm *= 1 - f.snd; }
-        for (const st of SITES) {
+        for (const st of sitesAt(x, z)) {
           if (st.kind === "dubai") { const d = Math.hypot(x - st.x, z - st.z), w = 1 - smooth(st.r + 1500, st.r + 9000, d); if (w > 0) { sand = Math.max(sand, w * 0.9); forest *= 1 - smooth(0, 0.2, w); farm *= 1 - smooth(0, 0.2, w); dry = Math.max(dry, w); } }
           if (st.urban) { const d = Math.hypot(x - st.x, z - st.z); if (d < st.urban * 1.06) { const w = 1 - smooth(st.urban * 0.8, st.urban * 1.06, d); special = Math.max(special, w * 0.55 * smooth(2.5, 6, h)); forest *= 1 - w * 0.8; farm *= 1 - w; } }
         }
