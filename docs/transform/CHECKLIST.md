@@ -96,3 +96,9 @@ Details, timings and open points: docs/transform/WILD.md
 | Ninja village and Cape Halcyon: small additions only, kept as they are (js/loc-edges.js; docs/transform/edges) | [x] |
 | Roads, railways, sea lanes and countryside between locations (js/loc-country.js; docs/transform/country) | [x] |
 | Full tour of every location, before/after pictures, speed table, long-session memory check (docs/transform/tour) | [x] |
+
+## Filling the open land
+| Item | Done |
+|---|---|
+| Wave 1: four gigantic mansions near the start (js/est-*.js, js/estate-kit.js; docs/transform/estates) | [x] |
+| Wave 2: towns, farms, vineyards, ranches, lake houses, cabins, joined by roads | [ ] |

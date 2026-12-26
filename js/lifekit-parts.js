@@ -19,7 +19,7 @@
   };
   /** Wall from (x0, z0) to (x1, z1), outside on the right of that direction. ops: [distance along, width, sill height, height, type]. o: { l, c, trim, shut, door } */
   B.face = function (x0, z0, x1, z1, y, h, ops, o) {
-    const W = Math.hypot(x1 - x0, z1 - z0); o = o || {}; this.push(x0, y, z0, Math.atan2(-(z1 - z0), x1 - x0)); const wo = { l: o.l == null ? L.plaster : o.l, c: C(o.c || WHITE) }, R = LK.REP[wo.l], S = (ops || []).slice().sort((a, b) => a[0] - b[0] || a[2] - b[2]);
+    const W = Math.hypot(x1 - x0, z1 - z0); o = o || {}; this.push(x0, y, z0, Math.atan2(-(z1 - z0), x1 - x0)); const wo = { l: o.l == null ? L.plaster : o.l, c: C(o.c || WHITE) }, R = o.rep || LK.REP[wo.l]; if (o.rep) wo.rep = o.rep; const S = (ops || []).slice().sort((a, b) => a[0] - b[0] || a[2] - b[2]);
     if (this.lod || !S.length) { this.quad([0, 0, 0], [W, 0, 0], [W, h, 0], [0, h, 0], wo); for (const q of S) this.hole(q[0], q[2], q[1], q[3], q[4] || "win", o); }
     else { const xs = [...new Set([0, W, ...S.flatMap((q) => [q[0] - q[1] / 2, q[0] + q[1] / 2])])].sort((a, b) => a - b); for (let i = 0; i < xs.length - 1; i++) { const a = xs[i], b = xs[i + 1], m = (a + b) / 2; if (b - a < 1e-3) continue; let v = 0; for (const q of S.filter((q) => Math.abs(q[0] - m) < q[1] / 2).sort((p, r) => p[2] - r[2])) { if (q[2] - v > 1e-3) this.quad([a, v, 0], [b, v, 0], [b, q[2], 0], [a, q[2], 0], Object.assign({ u0: a / R[0], v0: v / R[1] }, wo)); v = q[2] + q[3]; } if (h - v > 1e-3) this.quad([a, v, 0], [b, v, 0], [b, h, 0], [a, h, 0], Object.assign({ u0: a / R[0], v0: v / R[1] }, wo)); } for (const q of S) this.hole(q[0], q[2], q[1], q[3], q[4] || "win", o); }
     this.pop();

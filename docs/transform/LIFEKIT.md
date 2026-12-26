@@ -1,6 +1,6 @@
 # Life kit: how to fill a location with life
 
-One shared kit for every location. Files: `js/lifekit.js` (core), `-people`, `-moves`, `-fx`, `-events`, `-parts`. Global: `RJ.lifekit`.
+One shared kit for every location. Files: `js/lifekit.js` (core), `-people`, `-moves`, `-fx`, `-events`, `-parts`. Estates and mansions add `js/estate-kit.js` (docs/transform/estates). Global: `RJ.lifekit`.
 Do not start a second system: if something is missing, add it here. All distances are metres; y is up; **yaw 0 looks along +z**, positive turns towards +x.
 Runs on three r170 (website) and r128 (Claude app). Everything is generated in code.
 
