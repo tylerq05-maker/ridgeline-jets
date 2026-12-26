@@ -484,7 +484,7 @@
       }
     }
     /** Ground works of a location (js/loc-*.js): a list of ops along capsules from (x0, z0, height e0) to (x1, z1, e1), in metres from
-     *  the site's centre. op: cut (never above e), fill (never below e), set, water (surface at e0), dry (no water), open (no trees), mown (no wild grass), sand (smooth: true also clears shore rock and harbour stone) or pave.
+     *  the site's centre. op: cut (never above e), fill (never below e), set, water (surface at e0), dry (no water), open (no trees), mown (no wild grass and boulders; soft: true only no boulders; lush: true also green in dry country), sand (smooth: true also clears shore rock and harbour stone) or pave.
      *  A fill with wet: true keeps the water round it (islands).
      *  r: half width; fall: width of the bank; wob: how far noise moves the edge; half: [nx, nz, c] only where x * nx + z * nz < c. */
     function applyWorks(st, o, x, z, dx, dz) {
@@ -498,11 +498,11 @@
         const k = d <= 0 ? 1 : w.fall ? 1 - smooth(0, w.fall, d) : 0; if (k <= 0) continue;
         if (w.op === "open") { o.clr = Math.max(o.clr || 0, k); continue; } // no trees
         if (w.op === "sand") { if (w.smooth) { o.rocky = (o.rocky || 0) * (1 - k); o.nyc = (o.nyc || 0) * (1 - k); } o.snd = Math.max(o.snd || 0, k); o.urban = Math.max(o.urban, k * 0.09); continue; }
-        if (w.op === "mown") { o.urban = Math.max(o.urban, k * 0.085); continue; } // lawns, steps and squares: no wild tufts, the ground keeps its colour
+        if (w.op === "mown") { o.urban = Math.max(o.urban, k * (w.soft ? 0.065 : 0.085)); if (w.lush) o.dry *= 1 - k; continue; } // lawns, steps and squares: no wild tufts, the ground keeps its colour
         if (w.op === "pave") { o.urban = Math.max(o.urban, k * 0.9); continue; } // bare built ground: no trees or grass
         if (w.op === "water") { o.wl = w.e0; o.lakeSite = 1; continue; } if (w.op === "dry") { o.wl = -1e9; continue; }
-        const e = w.e0 + (w.e1 - w.e0) * t - (w.bowl || 0) * clamp(-d / 60, 0, 1);
-        if (w.op === "cut" ? o.h > e : w.op === "fill" ? o.h < e : true) o.h = lerp(o.h, e, k); if (w.op === "fill" && k > 0.3 && !w.wet) o.wl = -1e9;
+        const e = w.e0 + (w.e1 - w.e0) * t - (w.bowl || 0) * clamp(-d / 60, 0, 1) + (w.gx ? w.gx * dx : 0) + (w.gz ? w.gz * dz : 0); // gx, gz: a tilted plane
+        if (w.op === "cut" ? o.h > e : w.op === "fill" ? o.h < e : true) o.h = lerp(o.h, e, k); if (w.mow && k > 0.99) o.urban = Math.max(o.urban, 0.085); if (w.op === "fill" && k > 0.3 && !w.wet) o.wl = -1e9;
       }
     }
     // legacy single-castle API, kept for callers
