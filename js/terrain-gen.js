@@ -499,6 +499,7 @@
         if (w.op === "open") { o.clr = Math.max(o.clr || 0, k); continue; } // no trees
         if (w.op === "sand") { if (w.smooth) { o.rocky = (o.rocky || 0) * (1 - k); o.nyc = (o.nyc || 0) * (1 - k); } o.snd = Math.max(o.snd || 0, k); o.urban = Math.max(o.urban, k * 0.09); continue; }
         if (w.op === "mown") { o.urban = Math.max(o.urban, k * (w.soft ? 0.065 : 0.085)); if (w.lush) o.dry *= 1 - k; if (w.park) o.park = Math.max(o.park || 0, k); continue; } // lawns, steps and squares: no wild tufts, the ground keeps its colour
+        if (w.op === "veld") { o.vld = Math.max(o.vld || 0, k); continue; } // golden grassland with single trees
         if (w.op === "snow") { o.snw = Math.max(o.snw || 0, k); o.dry *= 1 - k; continue; } // lies there all year, at any height
         if (w.op === "pave") { o.urban = Math.max(o.urban, k * 0.9); continue; } // bare built ground: no trees or grass
         if (w.op === "water") { o.wl = w.e0; o.lakeSite = 1; continue; } if (w.op === "dry") { o.wl = -1e9; continue; }
@@ -773,6 +774,7 @@
     const C = {
       sand: [0.80, 0.74, 0.56], wet: [0.50, 0.46, 0.36], seabed: [0.55, 0.52, 0.40],
       grassA: [0.33, 0.47, 0.20], grassB: [0.22, 0.36, 0.15], meadow: [0.44, 0.51, 0.25],
+      veldA: [0.74, 0.58, 0.27], veldB: [0.62, 0.52, 0.25], veldC: [0.50, 0.50, 0.23],
       forest: [0.11, 0.22, 0.10], forestB: [0.16, 0.27, 0.12], dryGrass: [0.60, 0.54, 0.33],
       rock: [0.46, 0.45, 0.43], rockB: [0.33, 0.32, 0.32], rockWarm: [0.52, 0.46, 0.39],
       snow: [0.86, 0.89, 0.93], desertA: [0.82, 0.60, 0.40], desertB: [0.68, 0.40, 0.24],
@@ -827,6 +829,7 @@
         mix3(out, out, C.snow, smooth(sl2, sl2 + 220, h) * (1 - smooth(0.5, 0.75, slope)) * f.snowZ);
         if (f.wl > 600 && h <= f.wl + 1) mix3(out, out, C.ice, f.snowZ);
       }
+      if (f.vld) { mix3(T3, C.veldA, C.veldB, clamp(0.5 + v * 0.7, 0, 1)); mix3(T3, T3, C.veldC, smooth(0.2, 0.75, v2) * 0.6); mix3(out, out, T3, f.vld * (1 - smooth(0.22, 0.42, slope))); }
       if (f.snw) mix3(out, out, C.snow, f.snw * (1 - smooth(0.5, 0.78, slope)));
       if (f.ash > 0.01) mix3(out, out, C.darkRock, f.ash * 0.85);
       if (f.him > 0.01) {
@@ -941,10 +944,10 @@
       const E = f.ero || 0, gul = f.gul || 0, north = nz != null ? clamp(-nz * 2.2, -1, 1) * E : 0;
       const sl = 2250 + v * 200 - f.dry * 400 - north * 260 + gul * 320 * E;
       let snow = smooth(sl - 150, sl + 450, h) * (1 - f.him);
-      if (f.snowZ > 0.01) snow = Math.max(snow, smooth(700, 1150, h + v * 160) * f.snowZ); if (f.snw) { snow = Math.max(snow, f.snw); farm *= 1 - f.snw; }
+      if (f.snowZ > 0.01) snow = Math.max(snow, smooth(700, 1150, h + v * 160) * f.snowZ); if (f.snw) { snow = Math.max(snow, f.snw); farm *= 1 - f.snw; } if (f.vld) farm *= 1 - f.vld;
       if (f.him > 0.01) { const nn = smooth(-4000, -16000, z - EVZ); snow = Math.max(snow, smooth(-250, 500, h - lerp(5300, 5900, nn) - v * 250) * f.him * (0.8 + 0.2 * smooth(-0.3, 0.4, v2))); }
       let rock = Math.max(smooth(1900, 2500, h) * 0.5, E * smooth(0.0, 0.25, gul) * smooth(900, 1600, h) * 0.5, f.him * smooth(4300, 5600, h) * 0.7, rk * smooth(30, 8, h) * 0.5);
-      let dry = Math.max(f.dry, f.him * lerp(0.36, 0.5, smooth(-4000, -16000, z - EVZ)) * smooth(2600, 4200, h));
+      let dry = Math.max(f.dry, (f.vld || 0) * 0.16, f.him * lerp(0.36, 0.5, smooth(-4000, -16000, z - EVZ)) * smooth(2600, 4200, h));
       if (AB) { const m = airbaseMask(x, z); if (m > 0) { forest *= 1 - smooth(0.02, 0.3, m); farm *= 1 - m; } }
       if (SITES.length) {
         const cl = clearMask(x, z); if (cl > 0) { forest *= 1 - smooth(0.2, 0.6, cl); farm *= 1 - smooth(0.0, 0.4, cl); }
@@ -1041,7 +1044,7 @@
         col[idx * 3] = c[0]; col[idx * 3 + 1] = c[1]; col[idx * 3 + 2] = c[2];
         coverFor(CV, f, ny, x, z, -dx * il, -dz * il);
         for (let q = 0; q < 4; q++) { cov0[idx * 4 + q] = q8(CV[q]); cov1[idx * 4 + q] = q8(CV[q + 4]); }
-        aux[idx * 2] = f.wl > -1e8 || Math.abs(f.rv) > 1 ? f.rv : 9; aux[idx * 2 + 1] = h;
+        aux[idx * 2] = f.vld > 0.02 ? 9 + f.vld * 20 : f.wl > -1e8 || Math.abs(f.rv) > 1 ? Math.min(f.rv, 9) : 9; /* above 9: how much golden grassland (js/ground.js) */ aux[idx * 2 + 1] = h;
         shade[idx * 3] = bake(bakeV, x, z); shade[idx * 3 + 1] = bake(bakeA, x, z); shade[idx * 3 + 2] = f.ero || 0;
         // water surface: rivers/lakes at their level, the sea at 0, otherwise buried under the ground
         let wy, depth, seaF = 0;
@@ -1214,7 +1217,7 @@
         vis[k] = q8(vv);
         coverFor(CV, f, il, req.cx - half + i * sp, req.cz - half + j * sp, -dx * il, -dz * il);
         for (let q = 0; q < 4; q++) { cov0[k * 4 + q] = q8(CV[q]); cov1[k * 4 + q] = q8(CV[q + 4]); }
-        aux[k * 2] = f.wl > -1e8 || Math.abs(f.rv) > 1 ? f.rv : 9; aux[k * 2 + 1] = f.h;
+        aux[k * 2] = f.vld > 0.02 ? 9 + f.vld * 20 : f.wl > -1e8 || Math.abs(f.rv) > 1 ? Math.min(f.rv, 9) : 9; aux[k * 2 + 1] = f.h;
         if (h <= 0.5 || (f.wl > -1e8 && f.wl > h)) { c[0] = 0.05; c[1] = 0.11; c[2] = 0.15; }
         else colorFor(c, f, il, req.cx - half + i * sp, req.cz - half + j * sp, -dx * il, -dz * il);
         col[k * 3] = c[0]; col[k * 3 + 1] = c[1]; col[k * 3 + 2] = c[2];

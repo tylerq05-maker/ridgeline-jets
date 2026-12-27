@@ -202,6 +202,8 @@
     "  float dr = dry * 1.5 + (nA.g - 0.5) * 0.55 + (nB.g - 0.5) * 0.45 - wet * 0.35 + 0.12 + hi * 0.35;",
     "  c = mix(c, vec3(0.475, 0.430, 0.255), clamp((dr - 0.17) * 1.64, 0.0, 1.0) * 0.8);",
     "  c = mix(c, vec3(0.400, 0.330, 0.235), clamp((nB.b + dry * 0.25 - 0.76) * 5.4, 0.0, 1.0) * 0.55) * (0.90 + 0.20 * nB.a);",
+    "  if (vAux.x > 9.5) { vec3 g = mix(vec3(0.640, 0.490, 0.225), vec3(0.520, 0.420, 0.200), nB.r); g = mix(g, vec3(0.395, 0.405, 0.180), smoothstep(0.50, 0.74, nA.b * 0.45 + nB.g * 0.55) * 0.75); g = mix(g, vec3(0.585, 0.365, 0.215), smoothstep(0.60, 0.72, nB.b) * 0.7);", // golden grassland (Zambara): straw, green hollows, red earth
+    "    c = mix(c, g * (0.90 + 0.20 * nB.a), smoothstep(0.28, 0.62, (vAux.x - 9.0) * 0.05 + (nB.a - 0.5) * 0.5)); }",
     "  float ds = smoothstep(0.40, 0.54, dry + (nB.b - 0.5) * 0.34 + (nA.r - 0.5) * 0.24);",
     "  if (ds > 0.0) { vec3 s = mix(vec3(0.735, 0.605, 0.430), vec3(0.620, 0.425, 0.285), smoothstep(0.25, 0.85, nA.b * 0.65 + nB.g * 0.35));",
     "    s = mix(s, vec3(0.545, 0.470, 0.375), smoothstep(0.55, 0.8, nB.r) * 0.6) * (0.88 + 0.24 * mix(rl.b, 0.5, 0.45));",
@@ -259,6 +261,8 @@
     "  { float tf = (nF.r - 0.5) * 1.3 + (nF.a - 0.5) * 0.9; c *= vec3(1.0 + tf * 0.46, 1.0 + tf * 0.36, 1.0 + tf * 0.24); }",
     "  c *= (0.80 + 0.40 * a3) * (0.90 + 0.20 * nB.a);",
     // desert: pale sand to red earth, gravel flats, scrub in the washes
+    "  if (vAux.x > 9.5) { vec3 g = mix(vec3(0.640, 0.490, 0.225), vec3(0.520, 0.420, 0.200), nB.r); g = mix(g, vec3(0.395, 0.405, 0.180), smoothstep(0.50, 0.74, nA.b * 0.45 + nB.g * 0.55) * 0.75); g = mix(g, vec3(0.585, 0.365, 0.215), smoothstep(0.60, 0.72, nB.b) * 0.7);", // golden grassland (Zambara): straw, green hollows, red earth
+    "    c = mix(c, g * (0.80 + 0.40 * a3) * (0.90 + 0.20 * nB.a) * (1.0 + (nF.r - 0.5) * 0.5), smoothstep(0.28, 0.62, (vAux.x - 9.0) * 0.05 + (nB.a - 0.5) * 0.5)); }",
     "  float ds = smoothstep(0.40, 0.54, dry + (nB.b - 0.5) * 0.34 + (nA.r - 0.5) * 0.24);",
     "  if (ds > 0.0) {",
     "    vec3 s = mix(vec3(0.735, 0.605, 0.430), vec3(0.620, 0.425, 0.285), smoothstep(0.25, 0.85, nA.b * 0.65 + nB.g * 0.35));",

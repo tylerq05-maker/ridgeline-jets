@@ -152,6 +152,7 @@
     // solid things
     for (const [x, z, ry, v, s] of SK.HOUSES) S.solid(x, z, [40, 36, 44, 34][v] * s, [32, 34, 30, 32][v] * s, (9 + [2, 3, 2, 3][v] * 8.4 + 10) * s, ry); S.solid(tx, tz, 44, 44, 60, 0); S.solid(tx, tz, 22, 22, 130, 0); { const [hx, hz] = V.hotel; S.solid(hx - 82, hz, 90, 34, 60, 0); S.solid(hx + 82, hz, 90, 34, 60, 0); S.solid(hx, hz, 64, 50, 92, 0); for (const [x, z, h] of [[-37, 26, 130], [37, 26, 130], [-126, 12, 112], [126, 12, 112]]) S.solid(hx + x, hz + z, 18, 18, h, 0); } S.solid(V.clock[0], V.clock[1], 20, 20, 122, 0.35); S.solid(V.man[0], V.man[1], 66, 66, 62, 0); S.solid(V.man[0], V.man[1], 40, 40, 164, 0); S.solid(SK.GLOBE.x, SK.GLOBE.z, 150, 150, 34, 0); S.solid(SK.GLOBE.x, SK.GLOBE.z, 108, 108, 146, 0); S.solid(V.gond[0], V.gond[1], 48, 48, 48, 0); S.solid(V.tram[0], V.tram[1] - 6, 58, 44, 84, 0);
     { const p = [0, 0, 0], q = [0, 0, 0], n = Math.round(path.len / 30); for (let i = 0; i < n; i++) { const d = ((i + 0.5) / n) * path.len; path.at(d - 14, p); path.at(d + 14, q); S.solid((p[0] + q[0]) / 2, (p[2] + q[2]) / 2, 12, 31, (p[1] + q[1]) / 2 + 3, Math.atan2(q[0] - p[0], q[2] - p[2]), (p[1] + q[1]) / 2 - 3); } }
-    EK.mark(S, "Ski resort under the ice stag", { name: "Glimmerhorn", icon: "ski", up: 190, r: 2000 });
   };
+  // on the map from the start, not only once the village is built
+  LK.start(() => { const S = LK.sites.find((q) => q.id === "glimmerhorn"); if (S) EK.mark(S, "Ski resort under the ice stag", { name: "Glimmerhorn", icon: "ski", up: 190, r: 2000 }); });
 })(window.RJ);

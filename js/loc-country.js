@@ -14,7 +14,7 @@
   const RAD = 430, bend = (z, k) => sin(z / 170 + k) * 22 - sin(k) * 22; // the street is never quite straight
 
   // no wild trees on the fields, the street and the village (the ground itself stays as it is)
-  LK.plan((gen, plan, sites) => { for (const [x, z] of SPOTS) sites.push({ type: "works", kind: "country", x, z, r: RAD + 40, fall: 1, noClear: true, ops: [{ op: "open", x0: 0, z0: 0, x1: 0, z1: 0, r: RAD - 60, fall: 60, wob: 26 }] }); });
+  LK.plan((gen, plan, sites) => { for (const [no, [x, z]] of SPOTS.entries()) if (!(LK.noCountry && LK.noCountry.has(no))) sites.push({ type: "works", kind: "country", x, z, r: RAD + 40, fall: 1, noClear: true, ops: [{ op: "open", x0: 0, z0: 0, x1: 0, z1: 0, r: RAD - 60, fall: 60, wob: 26 }] }); });
 
   /* ---- models, made once and shared by all villages ---- */
   const WALL = [[0xf0e6d2, 0x9c4a34], [0xb8785a, 0x5a4a44], [0xe2ddd0, 0x4e5a62], [0xd8c49a, 0x8a5236]], made = {};
@@ -80,5 +80,5 @@
     LK.sound.add(S, { kind: "birds", x: gx, y: gy + 8, z: 0, r: 260, vol: 0.4 }); LK.sound.add(S, { kind: "murmur", x: gx, y: gy + 3, z: 0, r: 130, vol: 0.35 });
     if (spin.length) S.ticks.push((dt) => { for (const s of spin) s[0].rotation.z -= dt * s[1]; });
   }
-  LK.start(() => { SPOTS.forEach(([x, z, rot, dry, by], no) => { const y = RJ.world.gen.height(x, z); LK.site({ id: "country-" + no, x, y, z, rot, r: RAD, load: 5000, build: (S) => build(S, no, dry, by) }); }); });
+  LK.start(() => { SPOTS.forEach(([x, z, rot, dry, by], no) => { if (LK.noCountry && LK.noCountry.has(no)) return; const y = RJ.world.gen.height(x, z); LK.site({ id: "country-" + no, x, y, z, rot, r: RAD, load: 5000, build: (S) => build(S, no, dry, by) }); }); });
 })(window.RJ);

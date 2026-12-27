@@ -127,7 +127,7 @@
     }
     c[0] = C.grass[0]; c[1] = C.grass[1]; c[2] = C.grass[2];
     mix(c, C.lush, RJ.clamp(f.forest * 0.6, 0, 1));
-    mix(c, C.dry, RJ.clamp(f.dry * 1.3, 0, 1));
+    mix(c, C.dry, RJ.clamp(Math.max(f.dry * 1.3, (f.vld || 0) * 0.85), 0, 1));
     mix(c, C.forest, RJ.clamp((f.forest - 0.25) * 1.4, 0, 0.9) * (1 - RJ.smooth(1900, 2400, f.h)));
     mix(c, C.canyon, RJ.clamp(f.canyon, 0, 1) * 0.8);
     if (f.h < 6) mix(c, C.sand, 0.55);
@@ -148,7 +148,7 @@
     for (let i = 0; i < J.gw; i++) {
       const f = gen.fields(J.x0 + (i + 0.5) * J.step, z);
       J.F[j * J.gw + i] = { h: f.h, wet: f.h < 0.5 || (f.wl > -1e8 && f.wl > f.h) ? 1 : 0, lake: f.h >= 0.5 && f.wl > -1e8 && f.wl > f.h,
-        forest: f.forest, dry: f.dry, canyon: f.canyon, ash: f.ash, snowZ: f.snowZ, glac: f.glac, snw: f.snw, rocky: f.rocky, urban: f.urban, nyc: f.nyc, sf: f.sf };
+        forest: f.forest, dry: f.dry, canyon: f.canyon, ash: f.ash, snowZ: f.snowZ, glac: f.glac, snw: f.snw, vld: f.vld, rocky: f.rocky, urban: f.urban, nyc: f.nyc, sf: f.sf };
     }
   }
   function workTerrain(budget) {

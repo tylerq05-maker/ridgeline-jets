@@ -126,7 +126,7 @@
       for (const q of h.ops) { const a = T(q.x0, q.z0), b = T(q.x1 == null ? q.x0 : q.x1, q.z1 == null ? q.z0 : q.z1), e = Object.assign({}, q, { x0: a[0], z0: a[1], x1: b[0], z1: b[1] }); if (q.e0 != null) { e.e0 = q.e0 + p.y; e.e1 = (q.e1 == null ? q.e0 : q.e1) + p.y; } ops.push(e); }
       sites.push({ type: "works", kind: "home", x: p.x, z: p.z, r: p.small ? h.R + 80 + (p.lane || 0) : FLAT + 160, fall: 1, noClear: true, ops, trees: h.trees.map(([x, z, q, t]) => { const w = T(x, z); return [Math.round(w[0] * 10) / 10, Math.round(w[1] * 10) / 10, q, Math.round(t * 10) / 10]; }) });
     });
-    HM.roads.forEach((R, no) => { const l = curve(R, 90), a = l[0], e = l[l.length - 1], cx = (a[0] + e[0]) / 2, cz = (a[2] + e[2]) / 2, ops = [], trees = []; let r = 0; for (const q of l) r = Math.max(r, Math.hypot(q[0] - cx, q[2] - cz));
+    HM.roads.forEach((R, no) => { if (LK.noRoad && LK.noRoad.has(no)) return; const l = curve(R, 90), a = l[0], e = l[l.length - 1], cx = (a[0] + e[0]) / 2, cz = (a[2] + e[2]) / 2, ops = [], trees = []; let r = 0; for (const q of l) r = Math.max(r, Math.hypot(q[0] - cx, q[2] - cz));
       for (let i = 0; i < l.length - 1; i++) { const u = l[i], v = l[i + 1], g = { x0: u[0] - cx, z0: u[2] - cz, x1: v[0] - cx, z1: v[2] - cz }; ops.push(Object.assign({ op: "set", e0: u[1], e1: v[1], r: 13, fall: 30, mow: 1 }, g), Object.assign({ op: "open", r: 20, fall: 22 }, g)); }
       // trees beside the road, in runs of one kind: an avenue here, open fields there
       const f = curve(R, 34), wild = [3, 4, 3, 1][no % 4]; for (let i = 2; i < f.length - 2; i++) { const run = hsh(Math.floor(i / 9) + no * 17, 5); if (run < 0.46) continue; const p = f[i], q = f[i + 1], d = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1, nx = (q[2] - p[2]) / d, nz = -(q[0] - p[0]) / d; for (const s of run > 0.74 ? [1, -1] : [run * 100 % 2 > 1 ? 1 : -1]) trees.push([Math.round(p[0] + nx * s * 15 - cx), Math.round(p[2] + nz * s * 15 - cz), wild, 15 + Math.round(hsh(i, no) * 8)]); }
@@ -205,7 +205,7 @@
 
   LK.start(() => {
     HM.places.forEach((p, no) => { const k = HM.kinds[p.k]; if (!k || out(no)) return; const S = LK.site({ id: p.id, name: k.title, x: p.x, y: p.y, z: p.z, rot: p.rot, r: p.small ? 150 : 450, load: LK.q() ? (p.small ? 3600 : 5000) : p.small ? 2300 : 3800, /* Low sees less far */ build: (S) => build(S, p, no), update: swap }); HM.list.push(S); if (k.name) { S.title = k.name(HM.places.filter((e, i) => i < no && e.k === p.k).length); EK.mark(S, k.sub, { name: S.title, up: k.up || 60, r: 700, xp: 80, icon: k.icon || "home" }); } });
-    HM.roads.forEach((R, no) => LK.site({ id: "road-" + no, x: R.x, y: RJ.world.gen.height(R.x, R.z), z: R.z, rot: 0, r: R.r, load: LK.q() ? 4600 : 3000, build: (S) => road(S, R, no) }));
+    HM.roads.forEach((R, no) => LK.noRoad && LK.noRoad.has(no) ? null : LK.site({ id: "road-" + no, x: R.x, y: RJ.world.gen.height(R.x, R.z), z: R.z, rot: 0, r: R.r, load: LK.q() ? 4600 : 3000, build: (S) => road(S, R, no) }));
   });
   /** House colours: warm whites, clay, sage, sky, straw, rose. */
   HM.tone = (k) => { const T = [[1, 0.97, 0.9], [1, 0.86, 0.7], [0.84, 0.92, 0.8], [0.8, 0.9, 1], [1, 0.94, 0.72], [1, 0.82, 0.78], [0.94, 0.94, 0.96]], c = T[Math.floor(hsh(k, 51) * 7) % 7], v = 0.92 + hsh(k, 52) * 0.14; return c.map((q) => q * v); };

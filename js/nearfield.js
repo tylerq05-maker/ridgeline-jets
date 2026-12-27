@@ -19,7 +19,7 @@
       if (tiles.size > 6000) tiles.clear();
       const W = RJ.world, cx = (tx + 0.5) * T, cz = (tz + 0.5) * T, f = W.fields(cx, cz);
       const ab = W.gen.airbaseMask ? W.gen.airbaseMask(cx, cz) : 0;
-      t = { dry: f.dry || 0, h: f.h, urban: (f.urban || 0) + (f.nyc || 0), snow: Math.max(f.snowZ || 0, f.snw || 0), glac: f.glac || 0, ash: f.ash || 0, mtn: f.mtn || 0, canyon: f.canyon || 0, ab,
+      t = { dry: Math.max(f.dry || 0, (f.vld || 0) * 0.6), h: f.h, urban: (f.urban || 0) + (f.nyc || 0), snow: Math.max(f.snowZ || 0, f.snw || 0), glac: f.glac || 0, ash: f.ash || 0, mtn: f.mtn || 0, canyon: f.canyon || 0, ab,
         water: f.h < 1.5 || (f.wl > -1e8 && f.wl > f.h - 0.5) };
       tiles.set(k, t);
     }
