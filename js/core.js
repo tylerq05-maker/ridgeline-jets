@@ -110,6 +110,9 @@ window.RJ = window.RJ || {};
   RJ.gfxPreset = () => (RJ.settings.quality === "medium" && RJ.settings.smooth ? "smooth" : RJ.settings.quality);
   RJ.setGfxPreset = (p) => { RJ.settings.smooth = p === "smooth"; RJ.settings.quality = p === "smooth" ? "medium" : p; };
   /** Speed in the player's chosen unit. */
+  /** A distance in the units chosen in Settings: "420 ft", "3.2 mi", "48 mi"; knots give nautical miles, km/h kilometres. */
+  RJ.distTxt = (m) => { const u = RJ.settings.units, k = u === "kmh" ? [1000, "km", 1, "m"] : [u === "kt" ? 1852 : 1609.344, u === "kt" ? "nm" : "mi", 3.28084, "ft"], d = m / k[0];
+    return d < 0.2 ? `${Math.round(m * k[2] / 50) * 50} ${k[3]}` : `${d.toFixed(d < 9.95 ? 1 : 0)} ${k[1]}`; };
   RJ.speedUnit = () => ({ mph: ["MPH", 2.23694], kt: ["KT", 1.94384], kmh: ["KM/H", 3.6] }[RJ.settings.units] || ["MPH", 2.23694]);
   /** Simple controls (the default): one countermeasure key, automatic missile choice, G-limiter always on, a cleaner HUD. */
   RJ.simple = () => RJ.settings.controls !== "pro";

@@ -177,7 +177,7 @@
       for (const m of RJ.airspace.markers(pl, 14)) {
         const p = proj(m.pos, cam); if (!p.on) continue;
         x.beginPath(); x.moveTo(p.x, p.y - 4); x.lineTo(p.x + 4, p.y); x.lineTo(p.x, p.y + 4); x.lineTo(p.x - 4, p.y); x.closePath(); x.stroke();
-        if (lab++ < 4) text(`${m.label} · ${(m.d / 1000).toFixed(0)} km`, p.x, p.y - 8, "center", 10); // the nearest few get a label
+        if (lab++ < 4) text(`${m.label} · ${RJ.distTxt(m.d)}`, p.x, p.y - 8, "center", 10); // the nearest few get a label
       }
       x.lineWidth = 2;
     }
@@ -311,6 +311,14 @@
       if (d % 30 === 0) { const v = ((d % 360) + 360) % 360; const lab = { 0: "N", 90: "E", 180: "S", 270: "W" }[v] || String(v / 10).padStart(2, "0"); text(lab, px, y - 12, "center", 12); }
     }
     x.restore();
+    // the destination on the tape: a marker at its bearing, or an arrow at the end that is nearer to it
+    const to = RJ.nav && RJ.nav.bearing ? RJ.nav.bearing(pl) : null;
+    if (to != null) {
+      const off = ((to - hd + 540) % 360) - 180, bx = W / 2 + RJ.clamp(off * ppd, -w / 2, w / 2), out = Math.abs(off * ppd) > w / 2, s = Math.sign(off) || 1;
+      x.save(); x.fillStyle = "#ffb81c"; x.beginPath();
+      if (out) { x.moveTo(bx + s * 16, y - 6); x.lineTo(bx + s * 4, y - 14); x.lineTo(bx + s * 4, y + 2); } else { x.moveTo(bx, y + 1); x.lineTo(bx - 7, y - 9); x.lineTo(bx + 7, y - 9); }
+      x.closePath(); x.fill(); x.restore();
+    }
     x.beginPath(); x.moveTo(W / 2, y + 2); x.lineTo(W / 2 - 6, y + 10); x.lineTo(W / 2 + 6, y + 10); x.closePath(); x.fill();
     text(String(Math.round(hd) % 360).padStart(3, "0"), W / 2, y + 26, "center", 13);
   }
@@ -365,7 +373,7 @@
     if (p.on) {
       const r = RJ.clamp(5000 / d, 12, 30);
       x.strokeRect(p.x - r, p.y - r, r * 2, r * 2);
-      text(`${t.spec.short}  ${(d / 1000).toFixed(1)} km`, p.x, p.y - r - 8, "center", 12);
+      text(`${t.spec.short}  ${RJ.distTxt(d)}`, p.x, p.y - r - 8, "center", 12);
       const asp = RJ.bfm ? RJ.bfm.aspect(pl, t) : null;
       text(`Vc ${closing >= 0 ? "+" : ""}${Math.round(closing)}${asp ? "  ASP " + Math.round(asp.aa) + asp.side : ""}`, p.x, p.y + r + 14, "center", 11);
       if (pl.spec.msl.n && pl.missiles > 0) {
@@ -412,24 +420,33 @@
           x.strokeStyle = RED; x.fillStyle = RED;
         } else H.shootCue = false;
       } else H.shootCue = false;
-    } else edgeArrow(p, RED, `${(d / 1000).toFixed(1)} km`);
+    } else edgeArrow(p, RED, RJ.distTxt(d));
     x.strokeStyle = C; x.fillStyle = C;
   }
 
-  /** Destinations: discovered landmarks by name, undiscovered ones nearby as "?" to tempt you over. */
+  /** Places in sight, by name. Every place is known from the start, so the sky would fill with names: landmarks show from 30 km,
+   *  villages and farms from 7 km, the nearest eight at most, and none over another or over the chosen destination. */
+  const seen = [];
   function landmarkMarkers(pl, cam) {
-    x.save();
+    x.save(); seen.length = 0;
+    const wp = RJ.nav && RJ.nav.wp;
     for (const mk of RJ.atlas.markers()) {
       const d = mk.pos.distanceTo(pl.pos);
-      if (d < 700 || d > (mk.found ? 30000 : 9000)) continue;
+      if (d < 700 || d > (mk.big ? 30000 : 7000) || (wp && wp.id === mk.id)) continue;
       const p = proj(mk.pos, cam);
-      if (!p.on) continue;
-      const a = RJ.clamp((d - 700) / 1500, 0, 1) * (mk.found ? 0.9 : 0.75);
-      x.globalAlpha = a;
-      x.strokeStyle = mk.found ? YEL : "#dfe8f2"; x.fillStyle = x.strokeStyle;
+      if (p.on) seen.push({ mk, d, p, k: mk.big ? d : d * 3 });
+    }
+    seen.sort((a, b) => a.k - b.k);
+    for (let i = 0, n = 0; i < seen.length && n < 8; i++) {
+      const { mk, d, p } = seen[i]; let clash = false;
+      for (let j = 0; j < i && !clash; j++) clash = seen[j].put && Math.abs(seen[j].p.x - p.x) < 96 && Math.abs(seen[j].p.y - p.y) < 38;
+      if (clash) continue;
+      seen[i].put = true; n++;
+      x.globalAlpha = RJ.clamp((d - 700) / 1500, 0, 1) * 0.9;
+      x.strokeStyle = YEL; x.fillStyle = YEL;
       x.beginPath(); x.moveTo(p.x, p.y - 7); x.lineTo(p.x + 7, p.y); x.lineTo(p.x, p.y + 7); x.lineTo(p.x - 7, p.y); x.closePath(); x.stroke();
-      text(mk.found ? mk.name.toUpperCase() : "?", p.x, p.y - 12, "center", 11);
-      text(`${(d / 1000).toFixed(1)} km`, p.x, p.y + 20, "center", 10);
+      text(mk.name.toUpperCase(), p.x, p.y - 12, "center", 11);
+      text(RJ.distTxt(d), p.x, p.y + 20, "center", 10);
     }
     x.restore();
   }
@@ -501,13 +518,14 @@
     for (const m of pl.incoming) plot(m.pos, "#ffffff", 2, "sq");
     if (RJ.atlas && RJ.atlas.built) for (const mk of RJ.atlas.markers()) {
       const d = Math.hypot(mk.pos.x - pl.pos.x, mk.pos.z - pl.pos.z);
-      if (mk.found || d < range * 1.6) plot(mk.pos, mk.found ? YEL : "rgba(220,230,240,0.85)", mk.found ? 4 : 3.5, mk.found ? (mk.icon === "castle" ? "castle" : "diamond") : "unknown");
+      if (d < range) plot(mk.pos, YEL, mk.big ? 4 : 2.5, mk.icon === "castle" && mk.big ? "castle" : "diamond");
     }
+    if (RJ.nav && RJ.nav.wp) plot(RJ.nav.wp, "#ff8a1c", 6, "diamond"); // where you are going: on the rim when it is further off
     if (RJ.airports) RJ.airports.radar(x, pl, ox, oy, R, range, f, r);
     if (s.ring) plot(s.ring.pos, YEL, 5, "ring");
     if (s.ring2) plot(s.ring2.pos, YEL, 3, "ring");
     x.fillStyle = C; x.beginPath(); x.moveTo(ox, oy - 6); x.lineTo(ox + 4, oy + 4); x.lineTo(ox - 4, oy + 4); x.closePath(); x.fill();
-    text(`${Math.round(range / 1000)} km`, ox, oy + R + 13, "center", 11);
+    text(RJ.distTxt(range), ox, oy + R + 13, "center", 11);
     x.restore();
   }
 

@@ -517,23 +517,26 @@
   };
 
   /* ---------------- discovery ---------------- */
-  A.isFound = (id) => !!(RJ.progress.atlas && RJ.progress.atlas[id]);
-  A.foundCount = () => A.DEFS.filter((d) => A.isFound(d.id)).length;
+  // Every place is open from the start: on the map, in the search, on the radar and to fly to. Going there still counts as a
+  // visit, once, with its XP.
+  A.isVisited = (id) => !!(RJ.progress.atlas && RJ.progress.atlas[id]);
+  A.visitCount = () => A.DEFS.filter((d) => A.isVisited(d.id)).length;
   /** Check the player against every landmark's discovery radius. */
   A.checkDiscovery = function (pl) {
     if (!pl || !pl.alive) return;
     for (const lm of A.list) {
-      if (A.isFound(lm.id)) continue;
+      if (A.isVisited(lm.id)) continue;
       const m = lm.marker, d = Math.hypot(pl.pos.x - m.x, pl.pos.z - m.z);
       if (d < lm.def.r && pl.pos.y < m.y + 3000) {
         RJ.progress.atlas = RJ.progress.atlas || {};
         RJ.progress.atlas[lm.id] = Date.now();
         const unlocked = RJ.addXP(lm.def.xp);
         RJ.saveProgress();
-        RJ.emit("discover", { lm, count: A.foundCount(), total: A.DEFS.length, unlocked });
+        RJ.emit("discover", { lm, count: A.visitCount(), total: A.DEFS.length, unlocked });
       }
     }
   };
   /** Markers for the HUD and radar. */
-  A.markers = () => A.list.map((lm) => ({ id: lm.id, pos: lm.marker, name: lm.def.name, icon: lm.def.icon, found: A.isFound(lm.id) }));
+  let marks = [], markN = -1;
+  A.markers = () => { if (markN !== A.list.length) { markN = A.list.length; marks = A.list.filter((lm) => lm.marker && lm.def).map((lm) => ({ id: lm.id, pos: lm.marker, name: lm.def.name, icon: lm.def.icon, big: !/^home-/.test(lm.id) })); } return marks; };
 })(window.RJ);

@@ -468,7 +468,7 @@
       }
       case "waypoint": {
         const lm = RJ.atlas && RJ.atlas.byId && RJ.atlas.byId[a0];
-        if (lm && lm.marker && RJ.nav) { C._quietNav = true; RJ.nav.setWaypoint(lm.marker.x, lm.marker.z); C._quietNav = false; }
+        if (lm && lm.marker && RJ.nav) { C._quietNav = true; RJ.nav.setWaypoint(lm.marker.x, lm.marker.z, lm.def && lm.def.name, { y: lm.marker.y, id: lm.id, r: lm.def && lm.def.r }); C._quietNav = false; }
         break;
       }
       case "autopilot": if (RJ.nav && pl && (a0 === "on") !== !!RJ.nav.auto) { C._quietNav = true; RJ.nav.toggleAuto(pl); C._quietNav = false; } break;

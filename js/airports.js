@@ -251,7 +251,7 @@
     const su = RJ.speedUnit ? RJ.speedUnit() : ["kt", 1.944], vref = pl.spec.flight.vstall * 1.3, km = Math.max(0, ap.along) / 1000;
     const gsT = Math.abs(ap.gsDev) < 0.25 ? "ON GLIDE PATH" : ap.gsDev > 0 ? (ap.gsDev > 0.7 ? "HIGH" : "SLIGHTLY HIGH") : (ap.gsDev < -0.7 ? "LOW" : "SLIGHTLY LOW");
     const locT = Math.abs(ap.lat) < 8 ? "ON CENTRELINE" : ap.lat > 0 ? `${Math.round(ap.lat)} m RIGHT` : `${Math.round(-ap.lat)} m LEFT`;
-    h.text(`RWY ${e.num} · ${ap.a.short.toUpperCase()} · ${km.toFixed(1)} km${e.gs > 3.2 ? ` · GS ${e.gs.toFixed(1)}°` : ""}`, bx, by + S / 2 + 16, "center", 12);
+    h.text(`RWY ${e.num} · ${ap.a.short.toUpperCase()} · ${RJ.distTxt(km * 1000)}${e.gs > 3.2 ? ` · GS ${e.gs.toFixed(1)}°` : ""}`, bx, by + S / 2 + 16, "center", 12);
     h.text(`${gsT} · ${locT}`, bx, by + S / 2 + 31, "center", 11);
     h.text(`VREF ${Math.round(vref * su[1])} · GEAR ${pl.gearT > 0.98 ? "DOWN" : pl.gearT > 0.02 ? "TRANSIT" : "UP"}${ap.a.hard ? " · SHORT STRIP" : ""}`, bx, by + S / 2 + 45, "center", 11);
     if (!pl.gearDown && ap.along < 5000 && pl.agl < 600) { x.fillStyle = "#ff5a4a"; h.text(`GEAR UP · ${RJ.keyLabel(RJ.settings.keys.gear)} TO LOWER`, h.W / 2, h.Hh / 2 + 110, "center", 15); }
@@ -287,22 +287,14 @@
         const L = Math.max(rw.len / 2, 7 * mpp), q1 = toScreen(rw.x - rw.ux * L, rw.z - rw.uz * L), q2 = toScreen(rw.x + rw.ux * L, rw.z + rw.uz * L);
         ctx.beginPath(); ctx.moveTo(q1.x, q1.y); ctx.lineTo(q2.x, q2.y); ctx.stroke();
       }
-      const t = a.name + (a.kind === "strip" || a.kind === "estate" ? " ▲" : "");
-      ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillText(t, p.x + 11, p.y + 15); ctx.fillStyle = a === AP.sel ? "#ffd27a" : "#cdeeff"; ctx.fillText(t, p.x + 10, p.y + 14);
-    }
+    } // (the names are the map's: it knows which have room, and which was clicked)
     ctx.restore();
-  };
-  /** The airport under a map click (screen px), if any. */
-  AP.mapHit = function (sx, sy, toScreen) {
-    let best = null, bd = 18;
-    for (const a of AP.all()) { const p = toScreen(a.x, a.z), d = Math.hypot(p.x - sx, p.y - sy); if (d < bd) { bd = d; best = a; } }
-    return best;
   };
   /** Select an airport: HUD guidance to its runway in use, a map waypoint over it, and a call from the tower. */
   AP.select = function (a) {
     AP.sel = a || null;
     if (!a) return;
-    if (RJ.nav) RJ.nav.setWaypoint(a.x, a.z, a.name);
+    if (RJ.nav) { const p = RJ.places && RJ.places.all().find((q) => q.apt === a); RJ.nav.setWaypoint(a.x, a.z, a.name, p ? { y: p.y, id: p.id, r: p.r } : null); }
     const rw = a.runways[0], e = rw && AP.inUse(rw);
     RJ.ui.flash(a.name.toUpperCase(), e ? `Runway ${e.num} in use · ${AP.windText()} · ${(rw.len * 3.281 / 1000).toFixed(1)}k ft` : "Carrier: fly the ball onto the angled deck", 2.2);
   };

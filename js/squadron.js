@@ -650,7 +650,7 @@
     const where = dest ? (o.around ? `around ${dest.name}` : o.via ? `to ${o.via[0].name}, then ${dest.name}` : `to ${dest.name}`) : "eight gates";
     racers.forEach((p, i) => later(0.4 + i * 0.7, () => { if (p.ac.alive) say(cs(p), i ? pick([`${numWord(p.sq.n)}, moving up.`, `${numWord(p.sq.n)}, coming abreast.`, `${numWord(p.sq.n)}. You're going down, lead.`]) : pick([`Copy, race ${where}. Line abreast on me.`, `Oh, you're on. Racing ${where}. Taking positions.`, `Roger, ${where}. Lining up on your wing.`]), { pri: i ? 1 : 2, voice: i < 3 }); }));
     RJ.ui.flash("RACE " + (dest ? (o.around ? "AROUND " : "TO ") + dest.name.toUpperCase() : "· 8 GATES"), `${racers.length} wingm${racers.length === 1 ? "an" : "en"} · line up abreast · hold your heading`, 2.6);
-    if (dest && RJ.nav) RJ.nav.wp = { x: cps[0].p.x, z: cps[0].p.z };
+    if (dest && RJ.nav) RJ.nav.wp = { x: cps[0].p.x, z: cps[0].p.z, gate: true };
     raceHud(true);
   };
   /** Rematch: same kind of race from where you are now (a finished point-to-point race heads back to the start). */
@@ -761,7 +761,7 @@
       // it flies the course (racing lines, throttle, reaction time)
       // player waypoint to the next gate
       const st = r.r.get(pl);
-      if (RJ.nav && st && !st.fin && r.gates[st.next]) RJ.nav.wp = { x: r.gates[st.next].p.x, z: r.gates[st.next].p.z };
+      if (RJ.nav && st && !st.fin && r.gates[st.next]) RJ.nav.wp = { x: r.gates[st.next].p.x, z: r.gates[st.next].p.z, gate: true };
       // highlight the player's next gate
       r.gates.forEach((g, i) => { const on = st && i === st.next; g.mesh.userData.ring.material.opacity = on ? 1 : i < (st ? st.next : 0) ? 0.18 : 0.55; g.mesh.scale.setScalar(on ? 1 + 0.04 * Math.sin(now() * 6) : 1); });
       // finished: everyone home, or 30 s after you, or you've given up (far from your next gate for long)
@@ -828,7 +828,7 @@
     if (pi > 0) { const lead = order[0], lp = w.find((p) => p.ac === lead); if (lp && pl.pos.distanceTo(lead.pos) < 450 && ready("closing", 25)) say(cs(lp), pick(["You're closing in, lead.", "I see you back there.", "Not today, lead!"]), { pri: 1 }); }
     // AI pace: no catch-up boost; each racer is limited to its own jet's real thrust and drag
     const you = r.r.get(pl);
-    if (RJ.nav && you && !you.fin && r.cps[you.next]) RJ.nav.wp = { x: r.cps[you.next].p.x, z: r.cps[you.next].p.z };
+    if (RJ.nav && you && !you.fin && r.cps[you.next]) RJ.nav.wp = { x: r.cps[you.next].p.x, z: r.cps[you.next].p.z, gate: true };
     r.cps.forEach((c, i) => { if (c.mesh) { const on = you && i === you.next; c.mesh.userData.ring.material.opacity = on ? 0.9 : i < (you ? you.next : 0) ? 0.1 : 0.4; } });
     // over: everyone home; 45 s after you finish; 120 s after the winner if you're still far out; or way over time
     const allIn = [...r.r.values()].every((s) => s.fin), first = r.done[0] ? r.r.get(r.done[0]) : null;

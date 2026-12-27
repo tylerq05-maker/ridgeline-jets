@@ -173,7 +173,7 @@
         pos.y = regionId === "clouds" ? Math.max(top + 600, RJ.world.cloudTop + 700) : reg.alt != null ? reg.alt : o.activity === "lowlevel" ? top + 250 : top + 600;
       }
       // "Fly there" from the atlas: start a few km out from a logged landmark, pointed at it
-      const near = !course && o.near && RJ.atlas.byId[o.near];
+      const near = !course && o.near && (RJ.atlas.byId[o.near] || (RJ.places && RJ.places.at(RJ.places.byId(o.near), RJ.atlas.home)));
       if (near) {
         const mk = near.marker, h = RJ.atlas.home;
         let dx = h.x - mk.x, dz = h.z - mk.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;

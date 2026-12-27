@@ -150,6 +150,8 @@ The function runs twice (planning the ground, building), so it must give the sam
 A place is built in two steps: the far version first (one mesh), then `S.close()` makes everything else when the jet is near. In `H.life`, add things to `S.group`; `S.near` exists only afterwards. **Single homes** (`s-…`, js/homes-small.js) are laid out within 84 m and made 1.6 times larger afterwards, drawings included; in their `H.life` multiply positions by `h.K` (`H.live` does it itself).
 
 ## 8. Good manners
+
+- **Make it findable.** Every place is on the map and in the Places search from the start. Add the words people would type for a new place to `WORDS` (by atlas id) in js/places.js, or to `KINDS` for a kind of home: what it is, what is there, other names (Goalhaven: stadium, soccer, football, arena).
 - Prefer `scatter` and one `lod` per quarter of a location to many small meshes; check `RJ.renderer.info`.
 - Never create geometry, materials or arrays in `update`.
 - No transmissive materials. In your own GLSL avoid `r1`-style names (r128 macros) and use `LK.patch`, which supplies haze, cloud shadow and light.

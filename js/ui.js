@@ -208,6 +208,10 @@
     island: "M3 9h18l-6 9h-6zM7 9V6l2-2 2 2v3M14 9V5h3v4M10 18v3",
     dish: "M4 14a8 8 0 0012-10zM10 9l5-5M15 4l2 2M9 15l-2 6h6l-2-4",
     ice: "M12 2l3 7-3 13-3-13zM5 8l2 5-2 8-2-8zM19 8l2 5-2 8-2-8z",
+    stadium: "M3 9c0-2 4-4 9-4s9 2 9 4v6c0 2-4 4-9 4s-9-2-9-4zM3 9c0 2 4 4 9 4s9-2 9-4M8 12.6v6M16 12.6v6M8 9h8",
+    home: "M3 11l9-7 9 7M6 9v11h12V9M10 20v-6h4v6",
+    boat: "M3 15h18l-3 5H6zM11 15V3l7 9h-7",
+    vista: "M2 20c4-6 8-6 12-2 3-3 5-3 8-1M17 5a2.5 2.5 0 100 .1M4 13c3-3 6-3 9 0",
     fish: "M3 12c4-6 11-6 15 0-4 6-11 6-15 0zM18 12l4-4v8zM8 11h.1"
   };
   UI.icon = (id) => `<svg viewBox="0 0 24 24"><path d="${UI.ICONS[id] || UI.ICONS.peak}"/></svg>`;
@@ -216,7 +220,7 @@
     $("disc-ic").innerHTML = UI.icon(d.lm.def.icon);
     $("disc-n").textContent = d.lm.def.name;
     $("disc-d").textContent = d.lm.def.sub;
-    $("disc-r").textContent = `+${d.lm.def.xp} XP · ${d.count} of ${d.total} landmarks found`;
+    $("disc-r").textContent = `+${d.lm.def.xp} XP · ${d.count} of ${d.total} places visited`;
     el.hidden = false; el.classList.remove("out");
     el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
     clearTimeout(UI._discT1); clearTimeout(UI._discT2);
@@ -250,7 +254,7 @@
     $("main-xpbar").style.width = Math.round(pct * 100) + "%";
     const P = RJ.progress, med = P.medals || {};
     $("main-medals").textContent = `${Object.values(med).reduce((n, m) => n + (RJ.challenges.RANK[m.medal] || 0), 0)} / ${RJ.challenges.DEFS.length * 3} MEDALS`; $("main-chal-n").textContent = RJ.challenges.DEFS.length;
-    $("main-atlas").textContent = `${RJ.atlas.foundCount()}/${RJ.atlas.DEFS.length}`;
+    { const n = RJ.places && RJ.atlas.built ? RJ.places.all().filter((p) => !p.group).length : 0; $("main-atlas").textContent = n || ""; $("main-atlas").hidden = !n; } // (counted once the world is laid out)
     $("main-xptext").textContent = r.next ? `${RJ.fmtInt(RJ.progress.xp)} XP · ${RJ.fmtInt(r.next - RJ.progress.xp)} to ${r.nextName}` : `${RJ.fmtInt(RJ.progress.xp)} XP · highest rank`;
   };
 
@@ -411,19 +415,17 @@
   /* ---------------- atlas ---------------- */
   const COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
   UI.renderAtlas = function () {
-    const A = RJ.atlas;
+    const A = RJ.atlas, P = RJ.places;
     A.ensure();
-    const h = A.home;
-    $("atlas-sum").textContent = `${A.foundCount()} / ${A.DEFS.length} logged`; $("atlas-n").textContent = A.DEFS.length;
-    $("atlas-grid").innerHTML = A.DEFS.map((d) => {
-      const lm = A.byId[d.id], found = A.isFound(d.id);
-      if (!lm) return "";
-      const dx = lm.marker.x - h.x, dz = lm.marker.z - h.z, km = Math.hypot(dx, dz) / 1000;
-      const brg = ((Math.atan2(dx, -dz) / RJ.DEG) + 360) % 360, cp = COMPASS[Math.round(brg / 45) % 8];
-      const v = found ? RJ.progress.atlas[d.id] : null, ts = typeof v === "number" ? v : v && v.t, when = ts ? new Date(ts).toLocaleDateString() : "";
-      return found
-        ? `<div class="atlas-card"><div class="top"><div class="ic">${UI.icon(d.icon)}</div><div><div class="nm">${esc(d.name)}</div><div class="st">LOGGED${when ? " · " + esc(when) : ""}</div></div></div><div class="ds">${esc(d.sub)}. ${km.toFixed(1)} km ${cp} of base.${RJ.osm && RJ.osm.DEF[d.id] ? ' <span style="opacity:.6">Buildings: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors, ODbL</a>.</span>' : ""}</div><div class="row"><button class="ghost small" data-fly="${d.id}">Fly there</button></div></div>`
-        : `<div class="atlas-card unknown"><div class="top"><div class="ic">${UI.icon("peak")}</div><div><div class="nm">Unknown landmark</div><div class="st">NOT LOGGED</div></div></div><div class="ds">Reported somewhere ${cp} of base, roughly ${Math.max(1, Math.round(km / 2) * 2)} km out.</div></div>`;
+    const h = A.home, q = $("atlas-q"), t = q ? q.value.trim() : "", all = P.all().filter((p) => !p.group);
+    // nothing typed: the big places first, then villages, farms and homes, each from near to far
+    const L = t ? P.search(t, h, 60) : P.search("", h, 999).sort((a, b) => b.big - a.big);
+    $("atlas-sum").textContent = `${A.visitCount()} / ${A.DEFS.length} visited`; $("atlas-n").textContent = all.length;
+    $("atlas-none").hidden = L.length > 0;
+    $("atlas-grid").innerHTML = L.map((p) => {
+      const dx = p.x - h.x, dz = p.z - h.z, cp = COMPASS[Math.round((((Math.atan2(dx, -dz) / RJ.DEG) + 360) % 360) / 45) % 8];
+      const v = RJ.progress.atlas && RJ.progress.atlas[p.id], ts = typeof v === "number" ? v : v && v.t, when = ts ? new Date(ts).toLocaleDateString() : "";
+      return `<div class="atlas-card"><div class="top"><div class="ic">${UI.icon(p.icon)}</div><div><div class="nm">${esc(p.name)}</div><div class="st">${v ? "VISITED" + (when ? " · " + esc(when) : "") : p.apt ? "AIRPORT" : p.group ? "NEAREST ONE" : "NOT VISITED YET"}</div></div></div><div class="ds">${p.sub ? esc(p.sub).replace(/[.]?$/, ". ") : ""}${esc(RJ.distTxt(Math.hypot(dx, dz)))} ${cp} of base.${RJ.osm && RJ.osm.DEF[p.id] ? ' <span style="opacity:.6">Buildings: map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors, ODbL</a>.</span>' : ""}</div><div class="row"><button class="ghost small" data-fly="${esc(p.id)}">Fly there</button></div></div>`;
     }).join("");
   };
 
@@ -791,7 +793,11 @@
     $("btn-career").onclick = () => { UI.click(); UI.renderCareer(); UI.show("scr-career"); };
     $("btn-settings").onclick = () => { UI.click(); UI.settingsReturn = "scr-main"; UI.renderSettings(); UI.show("scr-settings"); };
     $("btn-chal").onclick = () => { UI.click(); UI.renderChal(); UI.show("scr-chal"); };
-    $("btn-atlas").onclick = () => { UI.click(); UI.renderAtlas(); UI.show("scr-atlas"); };
+    $("btn-atlas").onclick = () => { UI.click(); $("atlas-q").value = ""; UI.renderAtlas(); UI.show("scr-atlas"); if (!RJ.isTouch) $("atlas-q").focus(); };
+    $("atlas-q").oninput = () => UI.renderAtlas();
+    $("atlas-q").onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") { const b = $("atlas-grid").querySelector("[data-fly]"); if (b && $("atlas-q").value.trim()) b.click(); } else if (e.key === "Escape") { if ($("atlas-q").value) { $("atlas-q").value = ""; UI.renderAtlas(); } else $("atlas-back").click(); } };
+    $("atlas-chips").innerHTML = RJ.places.CHIPS.map(([n, q]) => `<button type="button" class="chip" data-q="${q}">${n}</button>`).join("");
+    $("atlas-chips").onclick = (e) => { const b = e.target.closest("[data-q]"); if (!b) return; UI.click(); $("atlas-q").value = b.dataset.q; UI.renderAtlas(); };
     $("chal-list").onclick = (e) => { const b = e.target.closest("[data-v]"); if (!b) return; UI.click(); UI.chalSel.id = b.dataset.v; UI.renderChal(); };
     $("chal-ac-change").onclick = () => { UI.click(); UI.openHangar("chal"); };
     $("chal-start").onclick = () => { UI.click(); RJ.startGame("challenge", Object.assign({}, UI.chalSel)); };
@@ -799,7 +805,10 @@
     $("atlas-grid").onclick = (e) => {
       const b = e.target.closest("[data-fly]"); if (!b) return;
       UI.click();
-      RJ.startGame("free", Object.assign({}, UI.freeSel, { activity: "roam", start: "air", near: b.dataset.fly }));
+      const p = RJ.places.byId(b.dataset.fly), o = { activity: "roam", start: "air" };
+      // an airport: on its runway, ready to go; a region of its own: its own approach; anything else: in the air, facing it
+      if (p && p.apt && !p.apt.carrier && !RJ.atlas.byId[p.id]) Object.assign(o, { start: "airport", airport: p.apt.id }); else if (p && p.region) o.region = p.region; else o.near = b.dataset.fly;
+      RJ.startGame("free", Object.assign({}, UI.freeSel, o));
     };
     $("free-back").onclick = $("fight-back").onclick = $("car-back").onclick = $("chal-back").onclick = $("atlas-back").onclick = () => { UI.click(); UI.refreshMain(); UI.show("scr-main"); };
     $("free-ac-change").onclick = () => { UI.click(); UI.openHangar("free"); };
