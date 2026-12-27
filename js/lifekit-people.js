@@ -221,6 +221,7 @@
     chef: { top: cl([0xf2f0ea]), bot: cl([0x33373c]), acc: cl([0xf2f0ea, 0xa83028]), parts: [P_.apron], bare: 0.6 },
     band: { top: cl([0xa83028]), bot: cl([0x20242a]), acc: cl([0xe0c060]), parts: [P_.cap], one: true },
     soccer: { top: cl([0xf4f4f0]), bot: cl([0x20242a]), acc: cl([0xf4f4f0]), parts: [P_.socks], bare: 1, shorts: 1, one: true },
+    ski: { top: BRIGHT, bot: cl([0x20242a, 0x2f4a72, 0x5a2a3a, 0x3a4a3a, 0xe8e8ec, 0x2f6db3]), acc: BRIGHT, maybe: [[P_.beanie, 0.55], [P_.helmet, 0.25], [P_.scarf, 0.5], [P_.glasses, 0.35], [P_.coat, 0.2]], bare: 0 },
     formal: { top: cl([0x1b1c22, 0x2a2c34, 0x3a3c48]), bot: cl([0x1b1c22, 0x2a2c34]), acc: BRIGHT, maybe: [[P_.tie, 0.6], [P_.coat, 0.3]], skirt: 0.6 } });
   const pick = (l, R) => l[Math.floor(R() * l.length)];
   /** Dress one person: { c: [top, bottom, skin, hair], acc, ma, mb, girth, scale } */

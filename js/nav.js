@@ -133,7 +133,7 @@
     if (f.h < 6) mix(c, C.sand, 0.55);
     mix(c, C.rock, RJ.clamp(RJ.smooth(0.35, 0.9, slope) + RJ.smooth(2100, 2900, f.h) * 0.7 + (f.rocky || 0) * 0.3, 0, 1));
     mix(c, C.dark, RJ.clamp(f.ash, 0, 1) * 0.85 + RJ.smooth(1.1, 2.2, slope) * 0.2);
-    const snow = Math.max(RJ.smooth(2500, 3300, f.h), f.snowZ * RJ.smooth(400, 1400, f.h), f.glac || 0) * (1 - RJ.smooth(0.7, 1.25, slope));
+    const snow = Math.max(RJ.smooth(2500, 3300, f.h), f.snowZ * RJ.smooth(400, 1400, f.h), f.glac || 0, f.snw || 0) * (1 - RJ.smooth(0.7, 1.25, slope));
     mix(c, f.glac > 0.5 ? C.ice : C.snow, RJ.clamp(snow, 0, 1));
     mix(c, C.city, RJ.clamp(Math.max(f.urban || 0, f.nyc || 0, f.sf || 0), 0, 1) * 0.75);
     // relief: lit from the north-west, exaggerated a little when zoomed out so ranges still read
@@ -148,7 +148,7 @@
     for (let i = 0; i < J.gw; i++) {
       const f = gen.fields(J.x0 + (i + 0.5) * J.step, z);
       J.F[j * J.gw + i] = { h: f.h, wet: f.h < 0.5 || (f.wl > -1e8 && f.wl > f.h) ? 1 : 0, lake: f.h >= 0.5 && f.wl > -1e8 && f.wl > f.h,
-        forest: f.forest, dry: f.dry, canyon: f.canyon, ash: f.ash, snowZ: f.snowZ, glac: f.glac, rocky: f.rocky, urban: f.urban, nyc: f.nyc, sf: f.sf };
+        forest: f.forest, dry: f.dry, canyon: f.canyon, ash: f.ash, snowZ: f.snowZ, glac: f.glac, snw: f.snw, rocky: f.rocky, urban: f.urban, nyc: f.nyc, sf: f.sf };
     }
   }
   function workTerrain(budget) {

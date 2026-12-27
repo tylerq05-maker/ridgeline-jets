@@ -484,7 +484,7 @@
       }
     }
     /** Ground works of a location (js/loc-*.js): a list of ops along capsules from (x0, z0, height e0) to (x1, z1, e1), in metres from
-     *  the site's centre. op: cut (never above e), fill (never below e), set, water (surface at e0), dry (no water), open (no trees), mown (no wild grass and boulders; soft: true only no boulders; lush: true also green in dry country; park: true no fields), sand (smooth: true also clears shore rock and harbour stone) or pave.
+     *  the site's centre. op: cut (never above e), fill (never below e), set, water (surface at e0), dry (no water), open (no trees), mown (no wild grass and boulders; soft: true only no boulders; lush: true also green in dry country; park: true no fields), snow (white at any height), sand (smooth: true also clears shore rock and harbour stone) or pave.
      *  A fill with wet: true keeps the water round it (islands).
      *  r: half width; fall: width of the bank; wob: how far noise moves the edge; half: [nx, nz, c] only where x * nx + z * nz < c. */
     function applyWorks(st, o, x, z, dx, dz) {
@@ -499,6 +499,7 @@
         if (w.op === "open") { o.clr = Math.max(o.clr || 0, k); continue; } // no trees
         if (w.op === "sand") { if (w.smooth) { o.rocky = (o.rocky || 0) * (1 - k); o.nyc = (o.nyc || 0) * (1 - k); } o.snd = Math.max(o.snd || 0, k); o.urban = Math.max(o.urban, k * 0.09); continue; }
         if (w.op === "mown") { o.urban = Math.max(o.urban, k * (w.soft ? 0.065 : 0.085)); if (w.lush) o.dry *= 1 - k; if (w.park) o.park = Math.max(o.park || 0, k); continue; } // lawns, steps and squares: no wild tufts, the ground keeps its colour
+        if (w.op === "snow") { o.snw = Math.max(o.snw || 0, k); o.dry *= 1 - k; continue; } // lies there all year, at any height
         if (w.op === "pave") { o.urban = Math.max(o.urban, k * 0.9); continue; } // bare built ground: no trees or grass
         if (w.op === "water") { o.wl = w.e0; o.lakeSite = 1; continue; } if (w.op === "dry") { o.wl = -1e9; continue; }
         const e = w.e0 + (w.e1 - w.e0) * t - (w.bowl || 0) * clamp(-d / 60, 0, 1) + (w.gx ? w.gx * dx : 0) + (w.gz ? w.gz * dz : 0); // gx, gz: a tilted plane
@@ -826,6 +827,7 @@
         mix3(out, out, C.snow, smooth(sl2, sl2 + 220, h) * (1 - smooth(0.5, 0.75, slope)) * f.snowZ);
         if (f.wl > 600 && h <= f.wl + 1) mix3(out, out, C.ice, f.snowZ);
       }
+      if (f.snw) mix3(out, out, C.snow, f.snw * (1 - smooth(0.5, 0.78, slope)));
       if (f.ash > 0.01) mix3(out, out, C.darkRock, f.ash * 0.85);
       if (f.him > 0.01) {
         // Himalaya: dry brown foothills, banded dark rock on steep faces, glacier ice in the valleys
@@ -939,7 +941,7 @@
       const E = f.ero || 0, gul = f.gul || 0, north = nz != null ? clamp(-nz * 2.2, -1, 1) * E : 0;
       const sl = 2250 + v * 200 - f.dry * 400 - north * 260 + gul * 320 * E;
       let snow = smooth(sl - 150, sl + 450, h) * (1 - f.him);
-      if (f.snowZ > 0.01) snow = Math.max(snow, smooth(700, 1150, h + v * 160) * f.snowZ);
+      if (f.snowZ > 0.01) snow = Math.max(snow, smooth(700, 1150, h + v * 160) * f.snowZ); if (f.snw) { snow = Math.max(snow, f.snw); farm *= 1 - f.snw; }
       if (f.him > 0.01) { const nn = smooth(-4000, -16000, z - EVZ); snow = Math.max(snow, smooth(-250, 500, h - lerp(5300, 5900, nn) - v * 250) * f.him * (0.8 + 0.2 * smooth(-0.3, 0.4, v2))); }
       let rock = Math.max(smooth(1900, 2500, h) * 0.5, E * smooth(0.0, 0.25, gul) * smooth(900, 1600, h) * 0.5, f.him * smooth(4300, 5600, h) * 0.7, rk * smooth(30, 8, h) * 0.5);
       let dry = Math.max(f.dry, f.him * lerp(0.36, 0.5, smooth(-4000, -16000, z - EVZ)) * smooth(2600, 4200, h));

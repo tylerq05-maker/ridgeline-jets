@@ -213,7 +213,8 @@
     home: "M3 11l9-7 9 7M6 9v11h12V9M10 20v-6h4v6",
     boat: "M3 15h18l-3 5H6zM11 15V3l7 9h-7",
     vista: "M2 20c4-6 8-6 12-2 3-3 5-3 8-1M17 5a2.5 2.5 0 100 .1M4 13c3-3 6-3 9 0",
-    fish: "M3 12c4-6 11-6 15 0-4 6-11 6-15 0zM18 12l4-4v8zM8 11h.1"
+    fish: "M3 12c4-6 11-6 15 0-4 6-11 6-15 0zM18 12l4-4v8zM8 11h.1",
+    ski: "M2 20l8-14 5 8 2-3 5 9M7.6 10.2l2.4 2 2.4-2M5 22l14-5M17 4v5M14.8 5.2l4.4 2.6M19.2 5.2l-4.4 2.6"
   };
   UI.icon = (id) => `<svg viewBox="0 0 24 24"><path d="${UI.ICONS[id] || UI.ICONS.peak}"/></svg>`;
   UI.discover = function (d) {
