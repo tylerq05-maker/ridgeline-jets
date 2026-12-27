@@ -105,4 +105,5 @@ Details, timings and open points: docs/transform/WILD.md
 | Wave 3: Talcarra, a city carved into the canyon walls: sea gate, five bridges, citadel on an island, great fall (js/canyon-*.js; docs/transform/canyon) | [x] |
 | Talcarra's wonders: falcons, sky clock, leaping water, turquoise lagoon, green rim, night show (js/canyon-wonders.js) | [x] |
 | Goalhaven, the soccer city: giant stadium with a live match, two colossi, trophy loop, split-ball museum, goal-shaped hotel, fan village (js/goal-*.js; docs/transform/soccer) | [x] |
+| Velarra Grand Prix, the racing city: eight kilometre circuit with a live race of twenty cars, nine arches, two bridges over the gorge, spiral, tunnel of giant tyres, lagoon with a chrome car, wheel hotel, Great Flag, kart track, camp, glass town (js/race-*.js) | [x] |
 | Finding your way: exact map clicks, corrected arrow, steadier autopilot, all places open, search with keywords (js/places.js, js/nav.js) | [x] |

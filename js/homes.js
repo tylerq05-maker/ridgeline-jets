@@ -118,7 +118,7 @@
   const curve = (R, step) => { const o = [], A = R.all, at = (i) => A[LK.clamp(i, 0, A.length - 1)]; for (let i = R.i0; i < R.i1; i++) { const q = [at(i - 1), at(i), at(i + 1), at(i + 2)], n = Math.max(1, Math.round(Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]) / step)); for (let k = 0; k < n; k++) { const t = k / n; o.push([cr(q[0][0], q[1][0], q[2][0], q[3][0], t), mix(q[1][2], q[2][2], t), cr(q[0][1], q[1][1], q[2][1], q[3][1], t)]); } } const e = A[R.i1]; o.push([e[0], e[2], e[1]]); return o; };
 
   /* ======================= the ground ======================= */
-  const out = (no) => !!(RJ.goal && RJ.goal.skipHome(no)); // homes that made way for a bigger place (the numbers of the others stay)
+  const out = (HM.gone = (no) => !!((LK.noHome && LK.noHome.has(no)) || (RJ.goal && RJ.goal.skipHome(no)))); // homes that made way for a bigger place (the numbers of the others stay)
   LK.plan((gen, plan, sites) => {
     HM.places.forEach((p, no) => {
       const k = HM.kinds[p.k]; if (!k || out(no)) return; const h = lay(p, no), c = cos(p.rot), s = sin(p.rot), T = (x, z) => [x * c + z * s, -x * s + z * c], open = k.open || 400;

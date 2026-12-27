@@ -30,6 +30,7 @@
     spaceport: "rocket launch space ship shuttle moon astronaut spaceship blast off", starwick: "amusement theme park roller coaster rollercoaster rides ferris wheel fair carnival fun",
     alcatraz: "prison jail rock island san francisco", goldengate: "san francisco bridge red california", sanfrancisco: CITY + " sf california usa america bay hills", nyc: CITY + " ny nyc manhattan big apple empire state liberty usa america meteor asteroid strike",
     "est-palace": "mansion estate house home rich royal king queen garden gardens maze fountain fountains", "est-cliff": "mansion house home rich villa modern glass pool pools beach sea billionaire luxury", "est-jet": "mansion house home rich villa modern hangar hangars runway airstrip planes jets billionaire luxury wing", "est-falls": "mansion house home rich villa waterfall copper forest river luxury billionaire",
+    velarra: "racetrack race track racing circuit grand prix speedway raceway motorsport formula cars car sports sport stadium grandstand pits pit lane finish line chequered checkered flag tyres tires wheel ferris wheel karts go kart lagoon hotel concert stage town towers airship",
     talcarra: "canyon city carved cave statues statue giant bridges bridge waterfall gate sea lanterns falcons desert", goalhaven: "stadium arena soccer football sport sports game match team teams players pitch field goal ball cup trophy crowd fans statue hotel museum park",
     leaf: "ninja village leaf japanese gate dragon faces rock island town"
   };
@@ -79,7 +80,7 @@
     }
     // the unnamed small homes: one answer for each kind, resolved to the nearest one when asked
     const H = RJ.homes, G = {};
-    if (H && H.places && H.kinds) H.places.forEach((p, no) => { const k = H.kinds[p.k]; if (!k || k.name || !k.title || (RJ.goal && RJ.goal.skipHome && RJ.goal.skipHome(no))) return; (G[p.k] = G[p.k] || { k, at: [] }).at.push(p); });
+    if (H && H.places && H.kinds) H.places.forEach((p, no) => { const k = H.kinds[p.k]; if (!k || k.name || !k.title || (H.gone && H.gone(no))) return; (G[p.k] = G[p.k] || { k, at: [] }).at.push(p); });
     for (const id in G) { const g = G[id], p = g.at[0]; const e = entry({ id: "kind-" + id, name: title(g.k.title), sub: g.at.length > 1 ? `The nearest of ${g.at.length}` : "", x: p.x, y: p.y + 60, z: p.z, icon: "home", big: false, group: g.at, r: 500 }, KINDS[id] || "house home"); void e; }
     return list;
   };
