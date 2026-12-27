@@ -123,7 +123,7 @@
   RK.liveBank = async function (S) {
     const D = RK.DIAL, g = LK.levels((b) => { b.q4([-2.6, -10, 0], [2.6, -10, 0], [0.7, 47, 0], [-0.7, 47, 0], [0, 0, 1], lit([1.6, 0.12, 0.05])); b.q4([-2.6, -10, 0], [2.6, -10, 0], [0.7, 47, 0], [-0.7, 47, 0], [0, 0, -1], lit([1.6, 0.12, 0.05])); b.push(0, 0, 0, 0, H2); b.lathe(0, 0, [[0, -1], [7, -1], [7, 1], [0, 1]], 20, WH); b.pop(); }, 1)[0], hub = new THREE.Group(); hub.position.set(D.x, D.y, D.z); hub.rotation.y = D.ry; S.group.add(hub); let a = -0.375 * TAU; const l = [1, -1].map((s) => { const m = new THREE.Mesh(g, LK.material(false)); m.position.z = s * 10.6; m.userData.moves = true; m.frustumCulled = false; m.castShadow = false; hub.add(m); return m; });
     S.ticks.push((dt) => { const G = RK.game, f = !G ? 0 : G.jet > 90 ? clamp(G.jet / 480, 0, 1.06) : G.order[0].v / 262; a += ((-0.375 + 0.75 * f) * TAU - a) * Math.min(1, dt * 2.4); l[0].rotation.z = -a; l[1].rotation.z = a; for (const m of l) m.updateMatrix(); hub.updateMatrixWorld(true); });
-    P.crowd(S, { x: RK.SPIRAL.c[0], z: RK.SPIRAL.c[1], r: 88, y: S.ground(...RK.SPIRAL.c) + 0.2 }, 60, { kit: ["tourist", "city"], scale: K, avoid: [{ x: RK.SPIRAL.c[0], z: RK.SPIRAL.c[1], r: 40 }], stroll: 0.2 });
+    P.crowd(S, { x: RK.SPIRAL.c[0], z: RK.SPIRAL.c[1], r: 88, y: S.ground(...RK.SPIRAL.c) + 0.2 }, 60, { kit: ["tourist", "city"], scale: K, avoid: [{ x: RK.SPIRAL.c[0], z: RK.SPIRAL.c[1], r: 40 }], stroll: 0.2 }); Z.add(S, { kind: "murmur", x: RK.SPIRAL.c[0], y: S.ground(...RK.SPIRAL.c) + 3, z: RK.SPIRAL.c[1], r: 110, vol: 0.5 });
   };
 
   /* ======================= the park ======================= */
