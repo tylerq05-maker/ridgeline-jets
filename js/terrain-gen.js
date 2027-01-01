@@ -484,7 +484,7 @@
       }
     }
     /** Ground works of a location (js/loc-*.js): a list of ops along capsules from (x0, z0, height e0) to (x1, z1, e1), in metres from
-     *  the site's centre. op: cut (never above e), fill (never below e), set, water (surface at e0), dry (no water), open (no trees), mown (no wild grass and boulders; soft: true only no boulders; lush: true also green in dry country; park: true no fields), snow (white at any height), sand (smooth: true also clears shore rock and harbour stone) or pave.
+     *  the site's centre. op: cut (never above e), fill (never below e), set, water (surface at e0), dry (no water), open (no trees), mown (no wild grass and boulders; soft: true only no boulders; lush: true also green in dry country; park: true no fields), snow (white at any height), sand (smooth: true also clears shore rock and harbour stone), pave, veld (golden grassland) or jungle (rainforest).
      *  A fill with wet: true keeps the water round it (islands).
      *  r: half width; fall: width of the bank; wob: how far noise moves the edge; half: [nx, nz, c] only where x * nx + z * nz < c. */
     function applyWorks(st, o, x, z, dx, dz) {
@@ -500,6 +500,7 @@
         if (w.op === "sand") { if (w.smooth) { o.rocky = (o.rocky || 0) * (1 - k); o.nyc = (o.nyc || 0) * (1 - k); } o.snd = Math.max(o.snd || 0, k); o.urban = Math.max(o.urban, k * 0.09); continue; }
         if (w.op === "mown") { o.urban = Math.max(o.urban, k * (w.soft ? 0.065 : 0.085)); if (w.lush) o.dry *= 1 - k; if (w.park) o.park = Math.max(o.park || 0, k); continue; } // lawns, steps and squares: no wild tufts, the ground keeps its colour
         if (w.op === "veld") { o.vld = Math.max(o.vld || 0, k); continue; } // golden grassland with single trees
+        if (w.op === "jungle") { o.jgl = Math.max(o.jgl || 0, k); if (w.low) { o.jlow = Math.max(o.jlow || 0, k * w.low); continue; } o.dry *= 1 - k; o.forest = Math.max(o.forest, k); continue; } // closed rainforest: broad crowns, palms, wet ground, no fields
         if (w.op === "snow") { o.snw = Math.max(o.snw || 0, k); o.dry *= 1 - k; continue; } // lies there all year, at any height
         if (w.op === "pave") { o.urban = Math.max(o.urban, k * 0.9); continue; } // bare built ground: no trees or grass
         if (w.op === "water") { o.wl = w.e0; o.lakeSite = 1; continue; } if (w.op === "dry") { o.wl = -1e9; continue; }
@@ -945,6 +946,7 @@
       const sl = 2250 + v * 200 - f.dry * 400 - north * 260 + gul * 320 * E;
       let snow = smooth(sl - 150, sl + 450, h) * (1 - f.him);
       if (f.snowZ > 0.01) snow = Math.max(snow, smooth(700, 1150, h + v * 160) * f.snowZ); if (f.snw) { snow = Math.max(snow, f.snw); farm *= 1 - f.snw; } if (f.vld) farm *= 1 - f.vld;
+      if (f.jgl) { farm *= 1 - f.jgl; forest = Math.max(forest, f.jgl * (1 - smooth(0.35, 0.6, slope))); }
       if (f.him > 0.01) { const nn = smooth(-4000, -16000, z - EVZ); snow = Math.max(snow, smooth(-250, 500, h - lerp(5300, 5900, nn) - v * 250) * f.him * (0.8 + 0.2 * smooth(-0.3, 0.4, v2))); }
       let rock = Math.max(smooth(1900, 2500, h) * 0.5, E * smooth(0.0, 0.25, gul) * smooth(900, 1600, h) * 0.5, f.him * smooth(4300, 5600, h) * 0.7, rk * smooth(30, 8, h) * 0.5);
       let dry = Math.max(f.dry, (f.vld || 0) * 0.16, f.him * lerp(0.36, 0.5, smooth(-4000, -16000, z - EVZ)) * smooth(2600, 4200, h));
@@ -957,7 +959,7 @@
           if (st.urban) { const d = Math.hypot(x - st.x, z - st.z); if (d < st.urban * 1.06) { const w = 1 - smooth(st.urban * 0.8, st.urban * 1.06, d); special = Math.max(special, w * 0.55 * smooth(2.5, 6, h)); forest *= 1 - w * 0.8; farm *= 1 - w; } }
         }
       }
-      const wet = clamp((1 - f.dry) * (f.canyon * 0.55 + (f.lush || 0) * 0.5 + 0.35 - big * 0.4 - smooth(700, 1700, h) * 0.3), 0, 1);
+      const wet = clamp((1 - f.dry) * (f.canyon * 0.55 + Math.max(f.lush || 0, (f.jgl || 0) * 1.3) * 0.5 + 0.35 - big * 0.4 - smooth(700, 1700, h) * 0.3), 0, 1);
       o[0] = forest * (1 - special); o[1] = farm * (1 - special); o[2] = dry; o[3] = wet; o[4] = rock; o[5] = snow; o[6] = sand; o[7] = special;
       return o;
     }
@@ -1127,6 +1129,7 @@
             const con = clamp(cold * 1.1 + (st - 0.5) * 0.9 * (1 - cold) + 0.12, 0.05, 0.97);
             if (r2 < con) kind = r4 < 0.05 && h > 900 ? 5 : N2(x / 800 - 3, z / 800 + 9) + r4 * 0.8 > 0.55 ? 1 : r4 < 0.62 ? 0 : 2;
             else kind = r4 < 0.24 + st * 0.35 ? 4 : 3;
+            if (f.jgl > r4) { kind = r2 < 0.24 ? 6 : r2 < 0.3 ? 7 : r2 < 0.38 ? 4 : 3; scale = (kind === 6 ? 0.95 + r3 * 0.5 : 0.8 + r3 * r3 * 0.95) * (1 - (f.jlow || 0)); } // rainforest: uneven crowns with palms between them
             if (e < 0.03) scale *= 0.72; // younger trees along the edge
             if (h > 1500) scale *= 1 - 0.45 * smooth(1500, 2050, h);
           } else if (palmy && r1 < 0.16 && sl2 < 0.3) kind = 6;
@@ -1137,7 +1140,8 @@
           }
           if (kind >= 0) { // slope for the ground shade; a negative sun visibility marks a tree standing in the open
             const gx = (sample(x + 15, z) - h) / 15, gz = (sample(x, z + 15) - h) / 15, vis = Math.max(0.02, bake(bakeV, x, z));
-            trees.push(x - ox, h - 0.6, z - oz, scale, kind + r2 * 0.999, wood > 0.5 ? vis : -vis, gx, gz);
+            let tr = r2 * 0.999; if (f.jgl > 0.3) while ((tr * 71.3) % 1 > 0.96 && tr > 0.004) tr -= 0.003; // no autumn leaves in the rainforest
+            trees.push(x - ox, h - 0.6, z - oz, scale, kind + tr, wood > 0.5 ? vis : -vis, gx, gz);
           }
           if (sl2 > 0.3 && f.mtn > 0.25 && r4 < 0.03 && req.lod === 0) rocks.push(x, h - 1.5, z, 2 + r3 * 5, r1);
         }
