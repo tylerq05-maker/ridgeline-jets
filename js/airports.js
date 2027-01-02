@@ -86,6 +86,9 @@
     void O;
     return Object.assign({ id, name, short, kind, x: ab.x, z: ab.z, elev: ab.elev, ab, runways: [rw], paved, R: L / 2 + 700 }, extra || {});
   }
+  /** A runway on something a place builds itself (a floating isle): no ground works, no buildings of ours. paved: [x, z, half width, half length] beside its middle. */
+  AP.add = function (o) { const dx = -Math.sin(o.yaw), dz = -Math.cos(o.yaw), at = (v, u) => [o.x - dz * v - dx * u, o.z + dx * v - dz * u]; AP.list.push({ id: o.id, name: o.name, short: o.short, kind: o.kind, x: o.x, z: o.z, elev: o.elev, ab: { x: o.x, z: o.z, dx, dz, yaw: o.yaw, len: o.len, elev: o.elev, halfW: 60, side: 40 }, runways: [runway(o.x, o.z, dx, dz, o.len, o.wid, o.elev, 3)], R: o.R, hard: o.hard, afloat: true,
+    paved: [rect(o.x, o.z, dx, dz, o.len / 2, o.wid / 2 + 20)].concat((o.paved || []).map(([v, u, hw, hl]) => { const p = at(v, u); return rect(p[0], p[1], dx, dz, hl, hw); })) }); };
   /** The living world's city airports: two parallel runways each (A departures, B arrivals). */
   function livingEntry(a) {
     const C = RJ.cities, nm = a.city === "nyc" ? "New York" : a.city === "sf" ? "San Francisco" : (C && C.SPEC[a.city] && C.SPEC[a.city].name) || a.city;

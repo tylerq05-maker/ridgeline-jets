@@ -445,8 +445,9 @@
         RJ.emit("liftoff", this);
       }
       // rolled off the pad into rough ground
-      const K = RJ.carrier, onShip = K && K.site && K.heightAt(this.pos.x, this.pos.z) > 0; // deck edges are ledges, not rough ground
-      if (this.groundSlope() > 0.25 && this.speed > 25 && !onShip) this.destroy(null, "terrain");
+      const K = RJ.carrier, onShip = K && K.site && K.heightAt(this.pos.x, this.pos.z) > 0, slope = this.groundSlope(); // deck edges are ledges, not rough ground
+      const brink = slope > 2 && RJ.lifekit && RJ.lifekit.afloat && RJ.lifekit.afloat(this.pos.x, this.pos.z) > -1e8; // so is the rim of a floating isle
+      if (slope > 0.25 && this.speed > 25 && !onShip && !brink) this.destroy(null, "terrain");
       this.timers(dt);
     }
 

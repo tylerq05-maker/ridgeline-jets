@@ -472,6 +472,7 @@
   W.isWaterAt = function (x, z) {
     if (RJ.carrier && RJ.carrier.site && RJ.carrier.onDeck(x, z)) return false;
     if (RJ.realms && RJ.realms.diveAt(x, z)) return false;
+    if (RJ.lifekit && RJ.lifekit.afloat && RJ.lifekit.afloat(x, z) > -1e8) return false; // on a floating isle
     if (RJ.atlas && RJ.atlas.built && RJ.atlas.waterAt(x, z)) return true;
     const f = gen.fields(x, z);
     return f.h < 0.5 || (f.wl > -1e8 && f.wl > f.h);
